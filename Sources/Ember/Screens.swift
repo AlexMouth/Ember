@@ -174,9 +174,32 @@ enum ClaudeLink {
 struct QuotaHero: View {
     @EnvironmentObject var store: Store
     let pid: String
+
+    /// One line of the card. `used` is nil when the level is unknown.
+    struct Row: Identifiable {
+        let id: String
+        let title: String
+        var used: Double?
+        let reset: String
+        var estimated = false
+        var left: Double? { used.map { max(0, 100 - $0) } }
+        var leftText: String { left.map { (estimated ? "≈ " : "") + String(format: "%.0f", $0) } ?? "—" }
+    }
+
+    var rows: [Row] {
+        let real = store.quotas(for: pid).sorted { $0.windowMinutes < $1.windowMinutes }
+            .map { Row(id: $0.id, title: $0.title, used: $0.usedPercent, reset: resetText($0.resetsAt)) }
+        guard pid == "claude", let e = store.sessionEstimate else { return real }
+        let w = QuotaWindow(provider: pid, label: SessionEstimate.label, usedPercent: 0, resetsAt: e.resetsAt, source: "")
+        // With no open session there is nothing to estimate: the next message starts a full one.
+        return [Row(id: w.id, title: w.title, used: e.used,
+                    reset: e.resetsAt == nil ? "aucune session ouverte" : resetText(e.resetsAt),
+                    estimated: e.resetsAt != nil)] + real
+    }
+
     var body: some View {
-        let qs = store.quotas(for: pid).sorted { $0.windowMinutes < $1.windowMinutes }
-        let tight = qs.min { $0.usedPercent > $1.usedPercent }
+        let qs = rows
+        let tight = qs.filter { $0.used != nil }.max { $0.used! < $1.used! }
         let stale = pid == "claude" && store.liveClaude && store.liveProblem != nil
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -193,26 +216,28 @@ struct QuotaHero: View {
             }
             if let t = tight {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(String(format: "%.0f", max(0, 100 - t.usedPercent)))
+                    Text(t.leftText)
                         .font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
                     Text("% restant").font(.callout).foregroundStyle(.secondary)
                     if qs.count > 1 { Text("· \(t.title)").font(.callout).foregroundStyle(.tertiary) }
                 }
             }
             ForEach(qs) { q in
-                let left = max(0, 100 - q.usedPercent)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Text(q.title).font(.caption)
                         Spacer()
-                        Text(resetText(q.resetsAt)).font(.caption).foregroundStyle(.tertiary)
-                        Text(String(format: "%.0f %%", left)).font(.caption.weight(.semibold)).monospacedDigit().frame(minWidth: 34, alignment: .trailing)
+                        Text(q.reset).font(.caption).foregroundStyle(.tertiary)
+                        Text(q.left == nil ? "—" : q.leftText + " %").font(.caption.weight(.semibold)).monospacedDigit()
+                            .frame(minWidth: 34, alignment: .trailing)
                     }
-                    shareBar(left / 100, quotaColor(used: q.usedPercent))
+                    shareBar((q.left ?? 0) / 100, q.used.map(quotaColor) ?? .clear)
                 }
+                .help(q.estimated ? "Estimation d'après la dépense Claude Code de ce Mac. L'usage sur d'autres appareils ou sur claude.ai n'est pas compté." : "")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(store.providerName(pid)), \(q.title)")
-                .accessibilityValue(String(format: "%.0f %% restants, %@", left, resetText(q.resetsAt)))
+                .accessibilityValue((q.left.map { String(format: "%.0f %% restants", $0) } ?? "niveau inconnu")
+                    + (q.estimated && q.left != nil ? " (estimation), " : ", ") + q.reset)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
