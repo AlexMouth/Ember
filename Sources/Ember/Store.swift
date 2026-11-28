@@ -22,6 +22,8 @@ final class Store: ObservableObject {
     @Published var liveStatus = ""
     /// Why the live Claude quota cannot be read, nil when it can (or when the reading is off).
     @Published var liveProblem: LiveError.Kind?
+    /// Stands in for Claude's 5 h window while no valid reading covers it.
+    @Published var sessionEstimate: SessionEstimate?
     /// Expiry of the newest Claude Code access token seen in the Keychain.
     @Published var liveTokenExpiry: Date?
     @Published var session: SessionInfo?
@@ -168,6 +170,8 @@ final class Store: ObservableObject {
             QuotaWindow(provider: $0.provider, label: $0.label, usedPercent: $0.used,
                         resetsAt: Date(timeIntervalSince1970: $0.resets), source: $0.src)
         }.sorted { ($0.provider, $0.windowMinutes) < ($1.provider, $1.windowMinutes) }
+        let hasReading = quotas.contains { $0.provider == "claude" && $0.label == SessionEstimate.label }
+        sessionEstimate = hasReading ? nil : SessionEstimate.make(samples: Array(index.values), costs: claudeCosts, now: now)
     }
 
     /// Writes the quota history, at most every 10 min (and on quit) instead of on every new sample.

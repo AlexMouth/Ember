@@ -55,6 +55,50 @@ import Testing
         #expect((i.projected ?? 0) < 0)
     }
 
+    // MARK: 5 h session estimate
+
+    /// Three past sessions at $0.20 per point, the last one resetting at t = 600 000.
+    private var pastSamples: [QuotaSample] {
+        [200_400.0, 400_200, 600_000].map {
+            QuotaSample(provider: "claude", label: "5 h", t: $0 - 60, used: 10, resets: $0, src: "live")
+        }
+    }
+    private let pastCosts: [(ts: Double, cost: Double)] = [200_400.0, 400_200, 600_000].map { ($0 - 3_600, 2) }
+
+    @Test func noMessageSinceResetMeansNoOpenSession() {
+        let e = SessionEstimate.make(samples: pastSamples, costs: pastCosts, now: 610_000)
+        #expect(e == SessionEstimate(used: 0, resetsAt: nil))
+    }
+
+    @Test func openSessionIsEstimatedFromSpend() throws {
+        let costs = pastCosts + [(ts: 605_000, cost: 3), (ts: 609_000, cost: 1)]
+        let e = try #require(SessionEstimate.make(samples: pastSamples, costs: costs, now: 610_000))
+        #expect(abs((e.used ?? -1) - 20) < 1e-6)
+        #expect(e.resetsAt == Date(timeIntervalSince1970: 604_800 + 18_000))  // first message rounded down to 10 min
+    }
+
+    @Test func messageAfterTheSessionEndsOpensANewOne() throws {
+        let costs = pastCosts + [(ts: 605_000, cost: 3), (ts: 623_000, cost: 1)]
+        let e = try #require(SessionEstimate.make(samples: pastSamples, costs: costs, now: 624_000))
+        #expect(abs((e.used ?? -1) - 5) < 1e-6)
+        #expect(e.resetsAt == Date(timeIntervalSince1970: 622_800 + 18_000))
+        // Past its own end, that session is closed too.
+        #expect(SessionEstimate.make(samples: pastSamples, costs: costs, now: 650_000)?.resetsAt == nil)
+    }
+
+    @Test func weeklyOnlyReadingMeansNoSessionWasOpen() {
+        let weekly = QuotaSample(provider: "claude", label: "7 j", t: 606_000, used: 22, resets: 900_000, src: "live")
+        let e = SessionEstimate.make(samples: pastSamples + [weekly], costs: pastCosts + [(ts: 605_000, cost: 3)], now: 610_000)
+        #expect(e == SessionEstimate(used: 0, resetsAt: nil))
+    }
+
+    @Test func estimateNeedsEnoughHistory() throws {
+        let costs = pastCosts + [(ts: 605_000, cost: 3)]
+        let e = try #require(SessionEstimate.make(samples: Array(pastSamples.suffix(1)), costs: costs, now: 610_000))
+        #expect(e.used == nil && e.resetsAt != nil)
+        #expect(SessionEstimate.make(samples: [], costs: costs, now: 610_000) == nil)
+    }
+
     @Test func slowBurnIsAhead() {
         #expect(info(used: 10, hoursElapsed: 3).ahead > 0)
     }
