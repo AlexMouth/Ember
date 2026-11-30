@@ -65,9 +65,13 @@ Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages �
 
 ### Quota Claude en direct
 
-Ember affiche le **vrai pourcentage** de ton abonnement Claude, lu sur `api.anthropic.com` avec le jeton de Claude Code. Ce jeton est lu dans le trousseau **en lecture seule** : Ember ne le renouvelle et ne l'écrit jamais.
+Ember affiche le **vrai pourcentage** de ton abonnement Claude. Il le demande à **Claude Code**, qu'il lance brièvement en arrière-plan, sans outils ni serveurs MCP et sans envoyer de message à Claude. Claude Code utilise sa propre connexion : **Ember n'accède ni au jeton ni au trousseau.**
 
-Si le jeton a expiré, Ember le signale et estime le quota à partir de ta consommation. Relancer `claude` suffit à le renouveler.
+Il faut avoir installé [Claude Code](https://code.claude.com/docs/fr/setup) (la version du Terminal) et s'y être connecté avec un abonnement Claude. Les relevés sont espacés d'au moins 4 minutes, et davantage après plusieurs échecs.
+
+Si la lecture échoue, Ember le signale, réessaie tout seul, estime la session de 5 h à partir de ta consommation et affiche la date des relevés anciens. Si la connexion de Claude Code a pris fin, reconnecte-toi avec `/login`.
+
+Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage`) : une mise à jour de Claude Code peut l'interrompre.
 
 ### Alertes
 
@@ -118,9 +122,8 @@ Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, C
 > **Tout est calculé sur ton Mac.** Ember n'a ni compte ni serveur, ne collecte rien et n'envoie aucune statistique d'usage.
 
 - **Fichiers :** les journaux des agents sont ouverts en lecture seule. Le cache et l'historique de quota (35 jours) restent dans `~/Library/Application Support/Ember`.
-- **Réseau :** deux appels seulement.
-  - La lecture du quota Claude sur `api.anthropic.com`, avec ton propre jeton. Elle se désactive dans *Réglages › Compte Claude*.
-  - La vérification des mises à jour, via l'API publique de GitHub.
+- **Réseau :** Ember ne contacte que GitHub, pour ses mises à jour.
+- **Claude Code :** pour lire le quota, Ember lance Claude Code. Celui-ci communique avec Anthropic et peut mettre à jour ses propres fichiers et sa connexion. Cette lecture se désactive dans *Réglages › Compte Claude*.
 
 ## Prix des modèles
 
@@ -232,6 +235,7 @@ La mise à jour intégrée refuse tout ZIP dont la signature est absente ou inva
 | Commande | Effet |
 | --- | --- |
 | `Ember --dump` | affiche les totaux lus pour chaque agent |
+| `Ember --live` | lit une fois le quota Claude avec Claude Code |
 | `Ember --snapshot <dossier>` | rend les écrans principaux et les 4 styles de graphique en PNG |
 | `Ember --open-settings --settings-pane data` | ouvre directement une page des Réglages |
 

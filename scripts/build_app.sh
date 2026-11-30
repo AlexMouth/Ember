@@ -5,7 +5,7 @@
 #   VERSION        marketing version (default: latest git tag without the "v", else 0.0.0)
 #   BUILD_NUMBER   CFBundleVersion (default: number of commits on HEAD)
 #   BUNDLE_ID      bundle identifier (default: local.ember.app — changing it resets
-#                  preferences, notification permission and keychain access)
+#                  preferences and notification permission)
 #   SIGN_IDENTITY  codesign identity, e.g. "Developer ID Application: Name (TEAMID)".
 #                  When set, the app is signed with the hardened runtime and a secure
 #                  timestamp, as notarization requires. Default: ad-hoc ("-").

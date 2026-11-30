@@ -37,7 +37,20 @@ enum QuotaMath {
 struct QuotaInfo {
     let q: QuotaWindow
     let samples: [QuotaSample]
+    /// Age (seconds) past which a live reading no longer describes the current level.
+    var staleAfter = 1800.0
     let now = Date()
+
+    /// Time of the last real reading; reconstructed points are not readings.
+    var readAt: Date? {
+        samples.filter { $0.src != "reconstitué" && $0.t <= now.timeIntervalSince1970 }.map(\.t).max()
+            .map { Date(timeIntervalSince1970: $0) }
+    }
+    /// Only live readings go stale: a local log stays current as long as its tool is not used.
+    var isStale: Bool {
+        guard q.source == "live", let r = readAt else { return false }
+        return now.timeIntervalSince(r) > staleAfter
+    }
 
     var end: Date { q.resetsAt ?? now }
     var start: Date { end.addingTimeInterval(-Double(q.windowMinutes) * 60) }
@@ -49,8 +62,8 @@ struct QuotaInfo {
     var expectedRemaining: Double { 100 * (1 - elapsed) }
     /// Points of quota left beyond an even burn down to the reset.
     var ahead: Double { remaining - expectedRemaining }
-    /// Remaining % at reset if the burn rate so far continues.
-    var projected: Double? { elapsed > 0.02 ? 100 - q.usedPercent / elapsed : nil }
+    /// Remaining % at reset if the burn rate so far continues. Unknown when the reading is stale.
+    var projected: Double? { !isStale && elapsed > 0.02 ? 100 - q.usedPercent / elapsed : nil }
     var willRunOut: Bool { (projected ?? 1) < 0 }
 
     func pace(at d: Date) -> Double {
@@ -58,14 +71,15 @@ struct QuotaInfo {
         return span > 0 ? 100 * (1 - d.timeIntervalSince(start) / span) : 0
     }
 
-    /// Remaining-% series for this window instance, starting at 100 % and ending now.
+    /// Remaining-% series for this window instance, starting at 100 % and ending now
+    /// (or at the last reading when it is stale: the level since then is unknown).
     var series: [(Date, Double)] {
         let s = start.timeIntervalSince1970, e = end.timeIntervalSince1970
         var pts: [(Date, Double)] = [(start, 100)]
         for x in samples.sorted(by: { $0.t < $1.t }) where x.t >= s && x.t <= e && x.t <= now.timeIntervalSince1970 {
             pts.append((Date(timeIntervalSince1970: x.t), max(0, 100 - x.used)))
         }
-        pts.append((now, remaining))
+        if !isStale { pts.append((now, remaining)) }
         return pts
     }
 }
@@ -80,6 +94,16 @@ struct SessionEstimate: Equatable {
     var resetsAt: Date?
 
     static let label = "5 h"
+    static let note = "Estimation d'après la dépense Claude Code de ce Mac. L'usage sur d'autres appareils ou sur claude.ai n'est pas compté."
+
+    /// The window this estimate stands in for.
+    var window: QuotaWindow {
+        QuotaWindow(provider: "claude", label: Self.label, usedPercent: used ?? 0, resetsAt: resetsAt, source: "")
+    }
+    /// With no open session there is nothing to estimate: the next message starts a full one.
+    var isEstimated: Bool { resetsAt != nil }
+    var left: Double? { used.map { max(0, 100 - $0) } }
+    var resetLabel: String { isEstimated ? resetText(resetsAt) : "aucune session ouverte" }
     private static let span = 5 * 3600.0
     /// Sessions start at their first message, rounded down to 10 min.
     private static let grid = 600.0

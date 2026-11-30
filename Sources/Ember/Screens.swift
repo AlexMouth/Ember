@@ -105,12 +105,13 @@ struct QuotaMissing: View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Quota indisponible", systemImage: "gauge.with.dots.needle.0percent").font(.headline)
             if provider == "claude" {
-                Text("Ember n'a pas de relevé récent du quota Claude. Activez la lecture en direct (jeton Claude Code lu en lecture seule dans le trousseau) pour voir les courbes. L'historique se construit ensuite tout seul.")
+                Text("Ember n'a pas de relevé récent du quota Claude. La lecture en direct passe par Claude Code, qui doit être installé et connecté avec un abonnement Claude. L'historique se construit ensuite tout seul.")
                     .font(.callout).foregroundStyle(.secondary)
                 HStack {
                     Button(store.liveClaude ? "Lecture activée — actualiser" : "Activer la lecture en direct") {
-                        store.liveClaude = true; store.refresh()
+                        if store.liveClaude { store.retryLive() } else { store.liveClaude = true; store.refresh() }
                     }
+                    .disabled(store.liveRetrying)
                     if !store.liveStatus.isEmpty { Text(store.liveStatus).font(.caption).foregroundStyle(.secondary) }
                 }
             } else {
@@ -157,14 +158,44 @@ func durationText(_ t: TimeInterval) -> String {
 }
 
 /// Opens Terminal on Claude Code through a throwaway .command file (no Automation permission needed).
-/// Launching `claude` is enough to renew an expired token; `/login` is only for a signed-out account.
+/// `/login` is for an account that is signed out or has no usable sign-in.
 enum ClaudeLink {
+    static let installPage = URL(string: "https://code.claude.com/docs/fr/setup")!
+
+    /// Uses the same `claude` as the readings: nvm and others only add theirs to the PATH of interactive shells.
+    static func script(login: Bool, path: String?) -> String {
+        func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        var lines = ["#!/bin/zsh -l", "clear"]
+        if let path { lines.append("export PATH=\(quoted((path as NSString).deletingLastPathComponent)):\"$PATH\"") }
+        if login { lines.append("echo \"Connexion de Claude Code…\"") }
+        lines.append((path.map(quoted) ?? "claude") + (login ? " /login" : ""))
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     static func open(login: Bool) {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("ember-claude.command")
-        let script = "#!/bin/zsh -l\nclear\n" + (login ? "echo \"Reconnexion de Claude Code…\"\nclaude /login\n" : "claude\n")
-        try? script.write(to: f, atomically: true, encoding: .utf8)
+        try? script(login: login, path: ClaudeCLI.locate()).write(to: f, atomically: true, encoding: .utf8)
         try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: f.path)
         NSWorkspace.shared.open(f)
+    }
+}
+
+extension LiveError.Kind {
+    /// What the user can do about the problem.
+    var fixTitle: String {
+        switch self {
+        case .notInstalled: "Installer Claude Code"
+        case .unavailable: "Se connecter"
+        case .failed: "Ouvrir Claude Code"
+        }
+    }
+
+    func fix() {
+        switch self {
+        case .notInstalled: NSWorkspace.shared.open(ClaudeLink.installPage)
+        case .unavailable: ClaudeLink.open(login: true)
+        case .failed: ClaudeLink.open(login: false)
+        }
     }
 }
 
@@ -190,28 +221,26 @@ struct QuotaHero: View {
         let real = store.quotas(for: pid).sorted { $0.windowMinutes < $1.windowMinutes }
             .map { Row(id: $0.id, title: $0.title, used: $0.usedPercent, reset: resetText($0.resetsAt)) }
         guard pid == "claude", let e = store.sessionEstimate else { return real }
-        let w = QuotaWindow(provider: pid, label: SessionEstimate.label, usedPercent: 0, resetsAt: e.resetsAt, source: "")
-        // With no open session there is nothing to estimate: the next message starts a full one.
-        return [Row(id: w.id, title: w.title, used: e.used,
-                    reset: e.resetsAt == nil ? "aucune session ouverte" : resetText(e.resetsAt),
-                    estimated: e.resetsAt != nil)] + real
+        return [Row(id: e.window.id, title: e.window.title, used: e.used, reset: e.resetLabel, estimated: e.isEstimated)] + real
     }
 
     var body: some View {
         let qs = rows
         let tight = qs.filter { $0.used != nil }.max { $0.used! < $1.used! }
-        let stale = pid == "claude" && store.liveClaude && store.liveProblem != nil
+        let problem = pid == "claude" && store.liveClaude ? store.liveProblem : nil
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 ProviderIcon(id: pid, symbol: store.providers.first { $0.id == pid }?.symbol ?? "sparkles", size: 16)
                 Text(store.providerName(pid)).font(.callout.weight(.semibold))
                 Spacer()
-                if stale {
-                    Button { ClaudeLink.open(login: store.liveProblem == .signedOut) } label: {
+                if let problem {
+                    // A failed reading is usually temporary: ask again. The other problems need the user.
+                    Button { if problem == .failed { store.retryLive() } else { problem.fix() } } label: {
                         Label("Estimation", systemImage: "exclamationmark.triangle.fill")
                     }
                     .buttonStyle(.plain).font(.caption.weight(.medium)).foregroundStyle(.orange)
-                    .help(store.liveStatus + (store.liveProblem == .signedOut ? "\nCliquer pour se reconnecter." : "\nCliquer pour lancer Claude Code."))
+                    .disabled(store.liveRetrying)
+                    .help(store.liveStatus + "\nCliquer pour : " + (problem == .failed ? "Réessayer" : problem.fixTitle))
                 }
             }
             if let t = tight {
@@ -233,7 +262,7 @@ struct QuotaHero: View {
                     }
                     shareBar((q.left ?? 0) / 100, q.used.map(quotaColor) ?? .clear)
                 }
-                .help(q.estimated ? "Estimation d'après la dépense Claude Code de ce Mac. L'usage sur d'autres appareils ou sur claude.ai n'est pas compté." : "")
+                .help(q.estimated ? SessionEstimate.note : "")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(store.providerName(pid)), \(q.title)")
                 .accessibilityValue((q.left.map { String(format: "%.0f %% restants", $0) } ?? "niveau inconnu")
@@ -511,20 +540,44 @@ struct ProviderPage: View {
     var body: some View {
         let qs = store.quotas(for: id)
         let infos = qs.map { store.info($0) }
+        let estimate = id == "claude" ? store.sessionEstimate : nil
         let cost = store.totalCost(data), tok = store.totalTokens(data)
         let models = store.breakdown(data, by: \.model)
         return VStack(alignment: .leading, spacing: gridSpacing) {
             if infos.isEmpty {
                 if id == "claude" || id == "codex" { QuotaMissing(provider: id) }
+                if let estimate { SessionEstimatePanel(e: estimate) }
             } else {
                 Section_(title: "Compte " + store.providerName(id)) {
                     AnyView(VStack(alignment: .leading, spacing: 10) {
                         let run = infos.first { $0.willRunOut }
-                        Label(run == nil ? "Dans les clous. Au rythme actuel, les limites tiennent jusqu'au reset."
-                                         : "Attention : au rythme actuel, « \(run!.q.title) » sera épuisée avant le reset.",
-                              systemImage: run == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .font(.callout).foregroundStyle(run == nil ? Color.green : Color.red)
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: gridSpacing), GridItem(.flexible(), spacing: gridSpacing)], spacing: gridSpacing) { ForEach(infos, id: \.q.id) { QuotaPanel(info: $0, height: 150) } }
+                        let problem = id == "claude" ? store.liveProblem : nil
+                        if run == nil, infos.contains(where: \.isStale) {
+                            // No verdict from an old reading: say why, and offer the way back to real ones.
+                            HStack(alignment: .firstTextBaseline) {
+                                Label("Relevé ancien : impossible de dire si les limites tiendront jusqu'au reset."
+                                      + (problem == nil ? "" : " " + store.liveStatus),
+                                      systemImage: "clock.badge.exclamationmark")
+                                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                                Spacer()
+                                if let problem {
+                                    if problem == .failed {
+                                        Button("Réessayer") { store.retryLive() }.emberGlass().disabled(store.liveRetrying)
+                                    } else {
+                                        Button(problem.fixTitle) { problem.fix() }.emberGlass()
+                                    }
+                                }
+                            }
+                        } else {
+                            Label(run == nil ? "Dans les clous. Au rythme actuel, les limites tiennent jusqu'au reset."
+                                             : "Attention : au rythme actuel, « \(run!.q.title) » sera épuisée avant le reset.",
+                                  systemImage: run == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .font(.callout).foregroundStyle(run == nil ? Color.green : Color.red)
+                        }
+                        LazyVGrid(columns: [GridItem(.flexible(), spacing: gridSpacing), GridItem(.flexible(), spacing: gridSpacing)], spacing: gridSpacing) {
+                            if let estimate { SessionEstimatePanel(e: estimate) }
+                            ForEach(infos, id: \.q.id) { QuotaPanel(info: $0, height: 150) }
+                        }
                     })
                 }
             }

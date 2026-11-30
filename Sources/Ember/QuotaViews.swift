@@ -143,6 +143,12 @@ func aheadText(_ i: QuotaInfo) -> String {
     String(format: i.ahead >= 0 ? "+%.1f pts d'avance" : "%.1f pts de retard", i.ahead)
 }
 
+/// "relevé du 28/11 à 8 h 04"
+func readingText(_ d: Date) -> String {
+    let c = Calendar.current.dateComponents([.day, .month, .hour, .minute], from: d)
+    return String(format: "relevé du %d/%02d à %d h %02d", c.day ?? 0, c.month ?? 0, c.hour ?? 0, c.minute ?? 0)
+}
+
 struct QuotaChart: View {
     let info: QuotaInfo
     var height: CGFloat = 160
@@ -207,7 +213,7 @@ struct QuotaChart: View {
                 .annotation(position: .top, alignment: .center, spacing: 2) {
                     Text("Maintenant").font(.system(size: 9, weight: .medium)).foregroundStyle(Color.orange)
                 }
-            PointMark(x: .value("t", info.now), y: .value("v", info.remaining)).foregroundStyle(Color.orange).symbolSize(40)
+            PointMark(x: .value("t", info.isStale ? info.readAt ?? info.now : info.now), y: .value("v", info.remaining)).foregroundStyle(Color.orange).symbolSize(40)
             if let h = hover.date, let s = hoverSample(h) {
                 RuleMark(x: .value("t", s.t)).foregroundStyle(Color.primary.opacity(0.35))
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
@@ -242,6 +248,9 @@ struct QuotaChart: View {
 
     /// What the chart shows, in one sentence, for VoiceOver.
     var accessibilitySummary: String {
+        if info.isStale, let r = info.readAt {
+            return String(format: "%.0f %% restants, ", info.remaining) + readingText(r) + ". Niveau inconnu depuis."
+        }
         var s = String(format: "%.0f %% restants, %.0f %% attendus à ce stade", info.remaining, info.pace(at: info.now))
         if let p = info.projected {
             s += p >= 0 ? String(format: ". Projection : %.0f %% au reset", p) : ". Projection : limite atteinte avant le reset"
@@ -270,7 +279,13 @@ struct QuotaPanel: View {
                 Text(String(format: "%.0f %%", info.remaining)).font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5)
                 Text("restants").font(.callout).foregroundStyle(.secondary)
                 Spacer()
-                Badge(text: aheadText(info), good: info.ahead >= 0)
+                if info.isStale, let r = info.readAt {
+                    Label(readingText(r), systemImage: "clock.badge.exclamationmark")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                        .help("Ce relevé n'est plus à jour." + (info.q.provider == "claude" && store.liveProblem != nil ? " " + store.liveStatus : ""))
+                } else {
+                    Badge(text: aheadText(info), good: info.ahead >= 0)
+                }
             }
             .accessibilityElement(children: .combine)
             QuotaChart(info: info, height: height)
@@ -281,6 +296,40 @@ struct QuotaPanel: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .card()
+    }
+}
+
+/// Claude's 5 h session while no valid reading covers it: a level, but no curve (there is nothing measured to draw).
+struct SessionEstimatePanel: View {
+    let e: SessionEstimate
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                ProviderIcon(id: "claude", symbol: "sparkles", size: 18)
+                Text("CLAUDE CODE · " + e.window.title.uppercased())
+                    .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Text(e.resetLabel).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text(e.left.map { (e.isEstimated ? "≈ " : "") + String(format: "%.0f %%", $0) } ?? "—")
+                    .font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5)
+                Text(e.left == nil ? "niveau inconnu" : "restants").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                if e.isEstimated, e.left != nil {
+                    Text("Estimation").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                }
+            }
+            shareBar((e.left ?? 0) / 100, e.used.map(quotaColor) ?? .clear)
+            Text(!e.isEstimated ? "La prochaine session s'ouvrira à ton prochain message."
+                 : e.left == nil ? "Pas assez de sessions passées pour estimer le niveau." : SessionEstimate.note)
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
         .card()
     }
 }

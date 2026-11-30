@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Diagnostic entry points, triggered from the command line:
 ///   Ember --dump              prints per-provider totals and exits
+///   Ember --live              reads the Claude quota once through Claude Code, prints it and exits
 ///   Ember --snapshot <dir>    renders the main screens to PNG files and exits
 extension EmberApp {
     /// Headless scan for diagnostics: prints per-provider totals and exits.
@@ -18,6 +19,17 @@ extension EmberApp {
             print(String(format: "%-16@ entries=%5d records=%4d tokens=%@ cost=$%.2f quotas=%@", p.name as NSString, o.entries.count, rs.count,
                          compact(rs.reduce(0) { $0 + $1.totalTokens }) as NSString, cost,
                          o.quotas.map { "\($0.label):\(Int($0.usedPercent))%" }.joined(separator: ",") as NSString))
+        }
+    }
+
+    /// Runs one live Claude reading and prints its outcome.
+    static func live() async {
+        print("claude:", ClaudeCLI.locate() ?? "not found")
+        switch await LiveClaude.shared.read() {
+        case .success(let reading):
+            for w in reading.windows { print("\(w.label): \(Int(w.usedPercent)) % used, resets \(w.resetsAt?.formatted() ?? "—")") }
+            if reading.windows.isEmpty { print("OK, no window reported") }
+        case .failure(let e): print("failed (\(e.kind)): \(e.message)")
         }
     }
 
@@ -48,6 +60,7 @@ extension EmberApp {
                         for s in SpendStyle.allCases {
                             save(SpendChart(data: store.filtered(.all), ui: ui, stacked: true, styleOverride: s).padding(20), "spend-" + s.rawValue, w: 980)
                         }
+                        save(ProviderPage(id: "claude", data: store.filtered(.all, provider: "claude"), ui: ui).padding(20), "claude-light", w: 980, dark: false)
                         save(MenuBarView(), "popover-general-light", w: 340, dark: false)
                         exit(0)
                     }
