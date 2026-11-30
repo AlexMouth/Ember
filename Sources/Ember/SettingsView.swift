@@ -491,13 +491,10 @@ private struct ClaudePane: View {
     var body: some View {
         if store.liveClaude { statusCard }
         SettingsGroup("Quota en direct",
-                      footer: "Ember lit le jeton de Claude Code dans le trousseau, en lecture seule, et interroge api.anthropic.com. Il ne le renouvelle jamais : c'est Claude Code qui le fait quand il tourne. Désactivé, le quota est estimé à partir de ta consommation.") {
+                      footer: "Ember demande le quota à Claude Code, qu'il lance brièvement en arrière-plan, sans envoyer de message à Claude. Claude Code utilise sa propre connexion : Ember n'a pas accès à tes identifiants. Il faut l'avoir installé et connecté avec un abonnement Claude. Désactivé, la session 5 h est estimée à partir de ta consommation.") {
             SettingsRow(symbol: "antenna.radiowaves.left.and.right", title: "Lire le quota réel du compte Claude") {
                 Toggle("", isOn: store.$liveClaude).labelsHidden().toggleStyle(.switch)
-            }
-            if store.liveClaude, let e = store.liveTokenExpiry {
-                SettingsRow(symbol: "key", title: e < Date() ? "Jeton expiré depuis" : "Jeton valide jusqu'à",
-                            detail: e.formatted(date: .complete, time: .shortened).capitalizedFirst)
+                    .onChange(of: store.liveClaude) { store.retryLive() }
             }
         }
     }
@@ -508,13 +505,14 @@ private struct ClaudePane: View {
             (.green, "checkmark", "Connecté", "Le quota affiché est celui de ton compte, lu en direct.")
         case nil:
             (.gray, "hourglass", "En attente", "Première lecture en cours…")
-        case .expired:
-            (.orange, "clock.arrow.circlepath", "Jeton expiré",
-             "Le jeton de Claude Code a expiré. Lancer Claude Code suffit à le renouveler ; en attendant, le quota est estimé.")
-        case .signedOut:
-            (.red, "xmark", "Déconnecté", "Anthropic refuse le jeton : reconnecte-toi avec /login dans Claude Code.")
-        case .other:
-            (.orange, "wifi.exclamationmark", "Injoignable", store.liveStatus)
+        case .notInstalled:
+            (.orange, "arrow.down.circle", "Claude Code introuvable",
+             "Ember lit le quota avec Claude Code, la version du Terminal. Installe-le, puis connecte-toi avec ton abonnement Claude.")
+        case .unavailable:
+            (.red, "xmark", "Pas de quota", store.liveStatus)
+        case .failed:
+            (.orange, "exclamationmark.triangle", "Lecture impossible",
+             store.liveStatus + " Ember réessaiera tout seul. Si cela dure, ouvre Claude Code pour vérifier ta connexion.")
         }
         return HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol)
@@ -524,14 +522,11 @@ private struct ClaudePane: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if store.liveProblem != nil {
+                if let problem = store.liveProblem {
                     HStack {
-                        if store.liveProblem == .signedOut {
-                            Button("Se reconnecter (/login)") { ClaudeLink.open(login: true) }.emberProminent().tint(.orange)
-                        } else {
-                            Button("Lancer Claude Code") { ClaudeLink.open(login: false) }.emberProminent().tint(.orange)
-                        }
-                        Button("Réessayer") { store.refresh() }
+                        Button(problem.fixTitle) { problem.fix() }.emberProminent().tint(.orange)
+                        Button("Réessayer") { store.retryLive() }.disabled(store.liveRetrying)
+                        if store.liveRetrying { ProgressView().controlSize(.small) }
                     }
                     .padding(.top, 6)
                 }
@@ -550,9 +545,9 @@ struct ClaudeLinkStatus: View {
     var body: some View {
         let (c, t): (Color, String) = switch store.liveProblem {
         case nil: store.liveStatus == "OK" ? (.green, "Connecté") : (.gray, "En attente")
-        case .expired: (.orange, "Jeton expiré")
-        case .signedOut: (.red, "Déconnecté")
-        case .other: (.orange, "Injoignable")
+        case .notInstalled: (.orange, "Introuvable")
+        case .unavailable: (.red, "Pas de quota")
+        case .failed: (.orange, "Lecture impossible")
         }
         HStack(spacing: 6) {
             Circle().fill(c).frame(width: 8, height: 8)
@@ -824,8 +819,8 @@ private struct AboutPane: View {
             UpdateRow().padding(.horizontal, 14).padding(.vertical, 12)
         }
         SettingsGroup("Confidentialité") {
-            SettingsRow(symbol: "lock.shield", tint: .green, title: "Tout reste sur ton Mac",
-                        detail: "Seul le quota Claude en direct contacte api.anthropic.com, avec ton propre jeton, en lecture seule.")
+            SettingsRow(symbol: "lock.shield", tint: .green, title: "Calculé sur ton Mac",
+                        detail: "Ember ne contacte que GitHub, pour ses mises à jour. Pour lire le quota Claude, il lance Claude Code, qui communique avec Anthropic.")
             SettingsRow(symbol: "chevron.left.forwardslash.chevron.right", title: "Code source") {
                 Link("GitHub", destination: URL(string: "https://github.com/AlexMouth/Ember")!)
             }

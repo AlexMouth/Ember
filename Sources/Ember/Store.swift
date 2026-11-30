@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 import UserNotifications
-import Security
 
 enum Range: String, CaseIterable, Identifiable {
     case today = "Aujourd'hui", week = "7 jours", month = "30 jours", all = "Tout"
@@ -22,10 +21,10 @@ final class Store: ObservableObject {
     @Published var liveStatus = ""
     /// Why the live Claude quota cannot be read, nil when it can (or when the reading is off).
     @Published var liveProblem: LiveError.Kind?
+    /// A reading asked with "Réessayer" is in progress.
+    @Published var liveRetrying = false
     /// Stands in for Claude's 5 h window while no valid reading covers it.
     @Published var sessionEstimate: SessionEstimate?
-    /// Expiry of the newest Claude Code access token seen in the Keychain.
-    @Published var liveTokenExpiry: Date?
     @Published var session: SessionInfo?
 
     @AppStorage("monthlyBudget") var monthlyBudget: Double = 0
@@ -42,7 +41,6 @@ final class Store: ObservableObject {
 
     private let cache = FileCache()
     private var timer: Timer?
-    private var lastLive = Date.distantPast
     private var index: [String: QuotaSample] = [:] { didSet { seriesDirty = true } }
     private var seriesDirty = true
     private var seriesCache: [String: [QuotaSample]] = [:]
@@ -189,7 +187,8 @@ final class Store: ObservableObject {
         }
         let r = q.resetsAt?.timeIntervalSince1970 ?? 0
         let s = (seriesCache[q.provider + "|" + q.label] ?? []).filter { abs($0.resets - r) < 600 }
-        return QuotaInfo(q: q, samples: s)
+        // Three missed refreshes, and never less than 30 min (a short sleep or network cut is not worth a warning).
+        return QuotaInfo(q: q, samples: s, staleAfter: max(1800, Double(refreshMinutes) * 180))
     }
 
     func quotas(for provider: String) -> [QuotaWindow] { quotas.filter { $0.provider == provider } }
@@ -277,30 +276,37 @@ final class Store: ObservableObject {
 
     func providerName(_ id: String) -> String { providers.first { $0.id == id }?.name ?? id }
 
-    // MARK: live Claude quota (opt-in, read-only: never refreshes or rewrites the token)
+    // MARK: live Claude quota (read by Claude Code, see LiveClaude.swift)
 
-    nonisolated func refreshLive() async {
-        let on = await MainActor.run { self.liveClaude }
-        let last = await MainActor.run { self.lastLive }
-        // While failing, retry every minute: Claude Code may have renewed its token in the meantime.
-        let failing = await MainActor.run { self.liveProblem != nil }
-        guard on, Date().timeIntervalSince(last) > (failing ? 55 : 300) else { return }
-        let (result, expiry) = await LiveClaude.fetch()
-        await MainActor.run {
-            self.lastLive = Date()
-            self.liveTokenExpiry = expiry
-            switch result {
-            case .success(let q):
-                self.liveStatus = "OK"
-                self.liveProblem = nil
-                let now = Date().timeIntervalSince1970
-                self.merge(q.compactMap { w in
-                    w.resetsAt.map { QuotaSample(provider: w.provider, label: w.label, t: now, used: w.usedPercent,
-                                                 resets: $0.timeIntervalSince1970, src: "live") }
-                })
-                self.backfillClaude()
-            case .failure(let e): self.liveStatus = e.message; self.liveProblem = e.kind
-            }
+    /// "Réessayer": asks again without waiting for the next refresh.
+    func retryLive() {
+        guard !liveRetrying else { return }
+        liveRetrying = true
+        Task {
+            await refreshLive(force: true)
+            liveRetrying = false
+        }
+    }
+
+    func refreshLive(force: Bool = false) async {
+        let outcome = liveClaude ? await LiveClaude.shared.read(force: force) : nil
+        guard let outcome, liveClaude else {  // off, or switched off meanwhile
+            liveStatus = ""
+            liveProblem = nil
+            return
+        }
+        switch outcome {
+        case .success(let reading):
+            liveStatus = "OK"
+            liveProblem = nil
+            merge(reading.windows.compactMap { w in
+                w.resetsAt.map { QuotaSample(provider: w.provider, label: w.label, t: reading.at.timeIntervalSince1970,
+                                             used: w.usedPercent, resets: $0.timeIntervalSince1970, src: "live") }
+            })
+            backfillClaude()
+        case .failure(let e):
+            liveStatus = e.message
+            liveProblem = e.kind
         }
     }
 
@@ -421,133 +427,6 @@ final class Store: ObservableObject {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("ember-export.csv")
         try? s.write(to: url, atomically: true, encoding: .utf8)
         return url
-    }
-}
-
-// MARK: - Live Claude usage (read-only)
-
-struct LiveError: Error {
-    enum Kind: Equatable {
-        /// A token exists but its validity ran out: Claude Code renews it on its next launch.
-        case expired
-        /// No token, or the server refused it: a new sign-in (`/login`) is needed.
-        case signedOut
-        /// Network or server trouble: nothing to do on the user's side.
-        case other
-    }
-    var kind: Kind = .other
-    var message: String
-}
-
-/// Drops every redirect: the request carries a bearer token that must only ever reach api.anthropic.com.
-final class RefuseRedirects: NSObject, URLSessionTaskDelegate, Sendable {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest) async -> URLRequest? { nil }
-}
-
-enum LiveClaude {
-    /// Ephemeral: no cookies, no credential store, no disk cache for responses fetched with the token.
-    static let session: URLSession = {
-        let c = URLSessionConfiguration.ephemeral
-        c.urlCache = nil
-        c.requestCachePolicy = .reloadIgnoringLocalCacheData
-        c.httpShouldSetCookies = false
-        return URLSession(configuration: c, delegate: RefuseRedirects(), delegateQueue: nil)
-    }()
-    static let endpoint = URL(string: "https://api.anthropic.com/api/oauth/usage")!
-
-    /// The result, plus the expiry of the newest token found (valid or not).
-    static func fetch() async -> (Result<[QuotaWindow], LiveError>, Date?) {
-        let (tokens, newest) = readTokens()
-        return (await fetch(tokens: tokens, newest: newest), newest)
-    }
-
-    private static func fetch(tokens: [String], newest: Date?) async -> Result<[QuotaWindow], LiveError> {
-        guard !tokens.isEmpty else {
-            if let newest {
-                return .failure(LiveError(kind: .expired, message: "Jeton Claude Code expiré depuis \(newest.formatted(date: .abbreviated, time: .shortened)). Il se renouvelle tout seul au prochain lancement de Claude Code."))
-            }
-            return .failure(LiveError(kind: .signedOut, message: "Aucun jeton Claude Code dans le trousseau. Connecte-toi avec `claude` puis /login."))
-        }
-        var req = URLRequest(url: endpoint)
-        req.timeoutInterval = 15
-        req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
-        do {
-            var data = Data(), code = 0
-            for t in tokens {
-                req.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization")
-                let (d, resp) = try await session.data(for: req)
-                // Refused redirects surface as the 3xx response itself: never treat it as data.
-                guard resp.url?.host == endpoint.host else { code = 0; continue }
-                data = d; code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                if code == 200 { break }
-            }
-            if code == 401 { return .failure(LiveError(kind: .signedOut, message: "Jeton Claude Code refusé par Anthropic. Reconnecte-toi avec `claude` puis /login.")) }
-            guard code == 200 else { return .failure(LiveError(message: "Réponse HTTP \(code)")) }
-            guard let d = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .failure(LiveError(message: "Format inattendu")) }
-            var out: [QuotaWindow] = []
-            for (key, label) in [("five_hour", "5 h"), ("seven_day", "7 j")] {
-                if let w = d[key] as? [String: Any], let u = w["utilization"] as? Double {
-                    out.append(QuotaWindow(provider: "claude", label: label, usedPercent: u,
-                                           resetsAt: (w["resets_at"] as? String).flatMap(Day.parse), source: "live"))
-                }
-            }
-            return .success(out)
-        } catch { return .failure(LiveError(message: error.localizedDescription)) }
-    }
-
-    /// Keychain service names Claude Code uses (one per config directory, e.g. "Claude Code-credentials-ab12cd34").
-    /// Lists attributes only (never the secret), so it never triggers a Keychain prompt. Cached 10 min.
-    nonisolated(unsafe) private static var servicesCache: (names: [String], at: Date)?
-    private static let servicesLock = NSLock()
-
-    static func credentialServices() -> [String] {
-        servicesLock.lock(); defer { servicesLock.unlock() }
-        if let c = servicesCache, Date().timeIntervalSince(c.at) < 600 { return c.names }
-        var names = ["Claude Code-credentials"]
-        let query: [CFString: Any] = [
-            kSecClass: kSecClassGenericPassword,
-            kSecMatchLimit: kSecMatchLimitAll,
-            kSecReturnAttributes: true,
-        ]
-        var result: CFTypeRef?
-        if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-           let items = result as? [[String: Any]] {
-            for item in items {
-                if let svc = item[kSecAttrService as String] as? String,
-                   svc.hasPrefix("Claude Code-credentials"), !names.contains(svc) { names.append(svc) }
-            }
-        }
-        servicesCache = (names, Date())
-        return names
-    }
-
-    /// Reads still-valid access tokens (newest first) and the expiry of the newest token seen, valid or not.
-    /// Never writes to the Keychain and never calls the refresh endpoint.
-    private static func readTokens() -> (tokens: [String], newest: Date?) {
-        var found: [(token: String, exp: Double)] = []
-        var newest: Double = 0
-        for service in credentialServices() {
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-            p.arguments = ["find-generic-password", "-s", service, "-w"]
-            let pipe = Pipe()
-            p.standardOutput = pipe
-            p.standardError = FileHandle.nullDevice
-            do { try p.run() } catch { continue }
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            p.waitUntilExit()
-            guard p.terminationStatus == 0,
-                let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                let oauth = o["claudeAiOauth"] as? [String: Any],
-                let token = oauth["accessToken"] as? String, !token.isEmpty
-            else { continue }
-            let exp = oauth["expiresAt"] as? Double ?? 0
-            newest = max(newest, exp)
-            if exp > 0, exp < Date().timeIntervalSince1970 * 1000 { continue }
-            found.append((token, exp))
-        }
-        return (found.sorted { $0.exp > $1.exp }.map(\.token), newest > 0 ? Date(timeIntervalSince1970: newest / 1000) : nil)
     }
 }
 

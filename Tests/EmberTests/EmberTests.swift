@@ -99,6 +99,38 @@ import Testing
         #expect(SessionEstimate.make(samples: [], costs: costs, now: 610_000) == nil)
     }
 
+    // MARK: stale readings
+
+    private func weekly(readings: [(age: Double, src: String)], source: String = "live") -> QuotaInfo {
+        let now = Date().timeIntervalSince1970, reset = now + 3 * 86_400
+        let s = readings.map { QuotaSample(provider: "claude", label: "7 j", t: now - $0.age, used: 22, resets: reset, src: $0.src) }
+        return QuotaInfo(q: QuotaWindow(provider: "claude", label: "7 j", usedPercent: 22,
+                                        resetsAt: Date(timeIntervalSince1970: reset), source: source), samples: s)
+    }
+
+    @Test func recentReadingIsNotStale() {
+        let i = weekly(readings: [(600, "live")])
+        #expect(!i.isStale && i.projected != nil)
+        #expect(i.series.last?.0 == i.now)
+    }
+
+    @Test func oldReadingHasNoProjectionNorFlatTail() {
+        let i = weekly(readings: [(90_000, "live"), (86_400, "live")])
+        #expect(i.isStale && i.projected == nil && !i.willRunOut)
+        #expect(i.series.last?.0 == i.readAt)
+        #expect(i.remaining == 78)
+    }
+
+    @Test func reconstructedPointsAreNotReadings() {
+        #expect(weekly(readings: [(86_400, "live"), (60, "reconstitué")]).isStale)
+        #expect(weekly(readings: [(60, "reconstitué")]).readAt == nil)
+    }
+
+    @Test func localLogsNeverGoStale() {
+        let i = weekly(readings: [(86_400, "journal local")], source: "journal local")
+        #expect(!i.isStale && i.projected != nil)
+    }
+
     @Test func slowBurnIsAhead() {
         #expect(info(used: 10, hoursElapsed: 3).ahead > 0)
     }
@@ -492,5 +524,151 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         let byProject = Store.breakdown(rs, by: \.project) { Double($0.input) }
         #expect(byProject.map(\.name) == ["p1", "p2", "p3"])
         #expect(Store.breakdown([], by: \.model) { _ in 1 }.isEmpty)
+    }
+}
+
+// MARK: - Live Claude quota, through Claude Code
+
+@Suite struct LiveClaudeTests {
+    func parse(_ json: String) throws -> Result<[QuotaWindow], LiveError> {
+        LiveClaude.parse(try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]))
+    }
+
+    @Test func parsesBothWindows() throws {
+        let q = try parse(#"""
+        {"rate_limits_available":true,"rate_limits":{"limits":[],"seven_day_opus":null,
+         "five_hour":{"utilization":44,"resets_at":"2026-12-01T01:20:00.123456+00:00"},
+         "seven_day":{"utilization":57.5,"resets_at":"2026-12-03T08:00:00Z"}}}
+        """#).get()
+        #expect(q.map(\.label) == ["5 h", "7 j"])
+        #expect(q.map(\.usedPercent) == [44, 57.5])
+        #expect(q.allSatisfy { $0.provider == "claude" && $0.resetsAt != nil })
+        let reset = try #require(q[0].resetsAt)
+        #expect(abs(reset.timeIntervalSince(try #require(Day.parse("2026-12-01T01:20:00Z")))) < 1)
+    }
+
+    @Test func windowsMayBeEmpty() throws {
+        let q = try parse(#"""
+        {"rate_limits_available":true,"rate_limits":{"limits":null,"five_hour":null,
+         "seven_day":{"utilization":10,"resets_at":null}}}
+        """#).get()
+        #expect(q.count == 1 && q[0].label == "7 j" && q[0].resetsAt == nil)
+        #expect(try parse(#"{"rate_limits_available":true,"rate_limits":{"limits":[],"five_hour":{"utilization":null}}}"#).get().isEmpty)
+    }
+
+    /// Anything unclear must be an error, never a made-up level.
+    @Test func refusesWhatIsNotAFreshReading() throws {
+        #expect(try parse(#"{"rate_limits_available":false,"rate_limits":null}"#).problem?.kind == .unavailable)
+        for bad in [
+            #"{"rate_limits_available":true,"rate_limits":null}"#,
+            #"{"rate_limits_available":true}"#,
+            #"{"rate_limits_available":true,"rate_limits":{"limits":[]}}"#,
+            #"{"rate_limits_available":true,"rate_limits":{"limits":[],"five_hour":"44"}}"#,
+            #"{"rate_limits_available":true,"rate_limits":{"limits":[],"five_hour":{"utilization":"44"}}}"#,
+            #"{"rate_limits_available":true,"rate_limits":{"limits":[],"five_hour":{"utilization":44,"resets_at":"soon"}}}"#,
+            // Cached level (up to 1 h old): no `limits`, even if `model_scoped` is there.
+            #"{"rate_limits_available":true,"rate_limits":{"model_scoped":[],"five_hour":{"utilization":44,"resets_at":null}}}"#,
+            "{}",
+        ] {
+            #expect(try parse(bad).problem?.kind == .failed, "\(bad)")
+        }
+    }
+
+    @Test func readsOnlyControlResponses() {
+        func response(_ s: String) -> (id: String, answer: Result<[String: Any], LiveError>)? { LiveClaude.response(in: Data(s.utf8)) }
+        #expect(response("not json") == nil)
+        #expect(response(#"{"type":"system","subtype":"init"}"#) == nil)
+        let ok = response(#"{"type":"control_response","response":{"subtype":"success","request_id":"usage","response":{"a":1}}}"#)
+        #expect(ok?.id == "usage" && ok?.answer.problem == nil)
+        let refused = response(#"{"type":"control_response","response":{"subtype":"error","request_id":"usage","error":"unknown"}}"#)
+        #expect(refused?.answer.problem?.kind == .failed)
+    }
+
+    @Test func repeatedFailuresAreSpacedOut() {
+        #expect([0, 1, 2, 3, 4, 50].map { LiveClaude.delay(failures: $0) } == [240, 240, 480, 960, 1800, 1800])
+    }
+
+    // MARK: finding and starting Claude Code
+
+    /// Writes an executable script and returns its path.
+    func fake(_ body: String, at url: URL, date: Date = Date()) throws -> String {
+        let fm = FileManager.default
+        try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try ("#!/bin/sh\n" + body + "\n").write(to: url, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.posixPermissions: 0o755, .modificationDate: date], ofItemAtPath: url.path)
+        return url.path
+    }
+
+    @Test func picksTheNewestInstall() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(ClaudeCLI.locate(home: dir.path, systemDirs: []) == nil)
+        func bin(_ p: String) -> URL { dir.appendingPathComponent(p + "/claude") }
+        _ = try fake("", at: bin(".local/bin"), date: Date(timeIntervalSince1970: 1_000))
+        _ = try fake("", at: bin(".nvm/versions/node/v24.1.0/bin"), date: Date(timeIntervalSince1970: 2_000))
+        // The date that counts is the one of the real file behind a link.
+        let real = try fake("", at: dir.appendingPathComponent("lib/real"), date: Date(timeIntervalSince1970: 3_000))
+        let link = bin(".nvm/versions/node/v9.0.0/bin")
+        try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: real)
+        // Not executable: ignored, however recent.
+        let plain = try fake("", at: bin(".bun/bin"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: plain)
+        #expect(ClaudeCLI.locate(home: dir.path, systemDirs: []) == link.path)
+    }
+
+    @Test func environmentIsMinimal() {
+        let env = ClaudeCLI.environment(for: "/x/bin/claude")
+        #expect(Set(env.keys).isSubset(of: ["HOME", "USER", "LOGNAME", "PATH", "DISABLE_AUTOUPDATER", "TMPDIR"]))
+        #expect(env["PATH"]?.hasPrefix("/x/bin:") == true)
+    }
+
+    @Test func asksAndIgnoresOtherLines() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Answers each request only once it has been received, then notes that its input was closed.
+        let path = try fake(#"""
+        read -r a; case "$a" in *initialize*) ;; *) exit 1;; esac
+        echo 'noise'; echo '{"type":"system"}'
+        echo '{"type":"control_response","response":{"subtype":"success","request_id":"init","response":{}}}'
+        read -r b; case "$b" in *get_usage*) ;; *) exit 1;; esac
+        printf '{"type":"control_response","response":{"subtype":"success",'
+        sleep 0.2
+        echo '"request_id":"usage","response":{"ok":true}}}'
+        read -r c || echo closed > ended
+        """#, at: dir.appendingPathComponent("claude"))
+        let answer = try LiveClaude.ask(path, cwd: dir.path, timeout: 10, exitGrace: 5).get()
+        #expect(answer["ok"] as? Bool == true)
+        #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("ended").path))
+    }
+
+    @Test func survivesAnEarlyExit() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let path = try fake("exit 1", at: dir.appendingPathComponent("claude"))
+        for _ in 0..<5 { #expect(LiveClaude.ask(path, cwd: dir.path, timeout: 5, exitGrace: 1).problem?.kind == .failed) }
+        #expect(LiveClaude.ask(dir.path + "/missing", cwd: dir.path).problem?.kind == .failed)
+    }
+
+    @Test func givesUpOnASilentProcess() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        // Ignores the end of its input and SIGTERM: only SIGKILL stops it.
+        let path = try fake("echo $$ > pid; trap '' TERM; while :; do sleep 0.1; done", at: dir.appendingPathComponent("claude"))
+        let start = ContinuousClock.now
+        #expect(LiveClaude.ask(path, cwd: dir.path, timeout: 1.5, exitGrace: 0.3).problem?.kind == .failed)
+        let took = start.duration(to: .now)
+        #expect(took > .seconds(1.4) && took < .seconds(6))
+        let pid = try #require(Int32(try String(contentsOf: dir.appendingPathComponent("pid"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)))
+        Thread.sleep(forTimeInterval: 0.5)
+        #expect(kill(pid, 0) == -1)
+    }
+
+    @Test func terminalScriptQuotesThePath() {
+        #expect(ClaudeLink.script(login: true, path: nil).hasSuffix("\nclaude /login\n"))
+        let s = ClaudeLink.script(login: false, path: "/Users/l'ami $x/bin/claude")
+        #expect(s.contains(#"export PATH='/Users/l'\''ami $x/bin':"$PATH""#))
+        #expect(s.hasSuffix(#"'/Users/l'\''ami $x/bin/claude'"# + "\n"))
     }
 }

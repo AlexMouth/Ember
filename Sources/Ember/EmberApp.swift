@@ -8,6 +8,10 @@ struct EmberApp: App {
 
     init() {
         if CommandLine.arguments.contains("--dump") { Self.dump(); exit(0) }
+        if CommandLine.arguments.contains("--live") {
+            Task.detached { await Self.live(); exit(0) }
+            dispatchMain()
+        }
         if let i = CommandLine.arguments.firstIndex(of: "--snapshot"), i + 1 < CommandLine.arguments.count {
             Self.snapshot(dir: CommandLine.arguments[i + 1])
         }
