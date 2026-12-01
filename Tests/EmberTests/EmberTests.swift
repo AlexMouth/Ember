@@ -1368,6 +1368,32 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         #expect(SpendChart.ordered(want.reversed(), by: ["b", "a", "Autres"]) == want)
     }
 
+    @Test func calendarFindsTheDayUnderThePointer() {
+        func at(_ x: CGFloat, _ y: CGFloat) -> Int? { SpendHeatmap.index(at: CGPoint(x: x, y: y), cols: 10, count: 66) }
+        // Squares are 16 points apart, below 15 points for the months.
+        #expect(at(0, 15) == 0)
+        #expect(at(5, 15 + 16) == 1)
+        #expect(at(16, 15) == 7)
+        #expect(at(15, 15 + 15) == 0)                  // the gap belongs to the square before it
+        #expect(at(9 * 16, 15 + 2 * 16) == 65)         // today
+        #expect(at(9 * 16, 15 + 3 * 16) == nil)        // tomorrow
+        #expect(at(5, 14) == nil)                      // the months
+        #expect(at(-1, 20) == nil)
+        #expect(at(10 * 16, 20) == nil)
+        #expect(at(5, 15 + 7 * 16) == nil)
+    }
+
+    @Test func calendarDetailsAddUpToTheTotal() {
+        func lines(_ r: [(name: String, cost: Double)]) -> [String] { SpendHeatmap.tipLines(r).map { "\($0.0)=\($0.1)" } }
+        #expect(lines([]) == ["Dépense=0.0"])
+        #expect(lines([("a", 2)]) == ["a=2.0"])
+        #expect(lines([("a", 2), ("b", 3)]) == ["Total=5.0", "b=3.0", "a=2.0"])
+        // "Autres" never stands for a single line.
+        #expect(lines([("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5)]) == ["Total=15.0", "e=5.0", "d=4.0", "c=3.0", "b=2.0", "a=1.0"])
+        #expect(lines([("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5), ("f", 6)])
+                == ["Total=21.0", "f=6.0", "e=5.0", "d=4.0", "c=3.0", "Autres=3.0"])
+    }
+
     @Test func projectionCountsTheHoursElapsedToday() throws {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = try #require(TimeZone(identifier: "UTC"))

@@ -388,14 +388,39 @@ struct SpendChart: View {
     // MARK: 3. calendar heatmap
 
     @ViewBuilder var heatmapView: some View {
-        let daily = Dictionary(grouping: store.filtered(allDays), by: \.day).mapValues { store.totalCost($0) }
-        SpendHeatmap(daily: daily)
+        let details = Dictionary(grouping: store.filtered(allDays), by: \.day).mapValues { day in
+            Dictionary(grouping: day) { stacked ? store.providerName($0.provider) : $0.model }
+                .map { (name: $0.key, cost: store.totalCost($0.value)) }
+        }
+        SpendHeatmap(details: details)
     }
 }
 
 struct SpendHeatmap: View {
-    let daily: [String: Double]
-    let cell: CGFloat = 13, gap: CGFloat = 3
+    /// Cost of each agent or model, by day.
+    let details: [String: [(name: String, cost: Double)]]
+    static let cell: CGFloat = 13, gap: CGFloat = 3, monthHeight: CGFloat = 12
+    var cell: CGFloat { Self.cell }
+    var gap: CGFloat { Self.gap }
+
+    /// The day under the pointer. The gap after a square belongs to it, so the details don't flicker between two squares.
+    static func index(at p: CGPoint, cols: Int, count: Int) -> Int? {
+        let step = cell + gap, y = p.y - monthHeight - gap
+        guard p.x >= 0, y >= 0 else { return nil }
+        let c = Int(p.x / step), r = Int(y / step)
+        guard c < cols, r < 7, c * 7 + r < count else { return nil }
+        return c * 7 + r
+    }
+
+    /// The total, then the most expensive lines. The others are added up.
+    static func tipLines(_ rows: [(name: String, cost: Double)], limit: Int = 4) -> [(String, Double)] {
+        let sorted = rows.sorted { ($0.cost, $1.name) > ($1.cost, $0.name) }
+        guard sorted.count > 1 else { return sorted.isEmpty ? [("Dépense", 0)] : sorted.map { ($0.name, $0.cost) } }
+        let shown = sorted.count <= limit + 1 ? sorted.count : limit
+        var lines = [("Total", sorted.reduce(0) { $0 + $1.cost })] + sorted.prefix(shown).map { ($0.name, $0.cost) }
+        if shown < sorted.count { lines.append(("Autres", sorted.dropFirst(shown).reduce(0) { $0 + $1.cost })) }
+        return lines
+    }
 
     static func level(_ c: Double, max m: Double) -> Int {
         guard c > 0, m > 0 else { return 0 }
@@ -422,7 +447,7 @@ struct SpendHeatmap: View {
             let d = cal.date(byAdding: .day, value: i, to: start)!
             return d > today ? nil : (d, Day.string(d))
         }
-        let costs = days.map { daily[$0.key] ?? 0 }
+        let costs = days.map { (details[$0.key] ?? []).reduce(0) { $0 + $1.cost } }
         let mx = costs.max() ?? 0
         let total = costs.reduce(0, +), active = costs.filter { $0 > 0 }.count
         let rec = zip(days, costs).max { $0.1 < $1.1 }
@@ -436,7 +461,7 @@ struct SpendHeatmap: View {
             }
             HStack(alignment: .top, spacing: 4) {
                 VStack(alignment: .leading, spacing: gap) {
-                    Text(" ").font(.system(size: 9)).frame(height: 12)
+                    Text(" ").font(.system(size: 9)).frame(height: Self.monthHeight)
                     ForEach(0..<7, id: \.self) { r in
                         Text(r == 0 ? "L" : r == 2 ? "M" : r == 4 ? "V" : "").font(.system(size: 9)).foregroundStyle(.tertiary).frame(width: 14, height: cell)
                     }
@@ -450,14 +475,13 @@ struct SpendHeatmap: View {
                             : cal.component(.month, from: first) != cal.component(.month, from: prevFirst)
                         VStack(spacing: gap) {
                             Text(newMonth && c < cols - 2 ? first.formatted(.dateTime.month(.abbreviated)) : "")
-                                .font(.system(size: 9)).foregroundStyle(.tertiary).fixedSize().frame(width: cell, height: 12, alignment: .leading)
+                                .font(.system(size: 9)).foregroundStyle(.tertiary).fixedSize().frame(width: cell, height: Self.monthHeight, alignment: .leading)
                             ForEach(0..<7, id: \.self) { r in
                                 let i = c * 7 + r
                                 if i < days.count {
                                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                                         .fill(Self.fill(Self.level(costs[i], max: mx)))
                                         .frame(width: cell, height: cell)
-                                        .help(days[i].date.formatted(fmt) + " : " + money(costs[i]))
                                 } else {
                                     Color.clear.frame(width: cell, height: cell)
                                 }
@@ -465,7 +489,9 @@ struct SpendHeatmap: View {
                         }
                     }
                 }
+                .overlay { HeatmapHover(days: days, details: details, cols: cols) }
             }
+            .zIndex(1)                                                        // the details go over the legend
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Calendrier des dépenses")
             .accessibilityValue("Jours avec une dépense : \(active) sur \(days.count)")
@@ -475,6 +501,46 @@ struct SpendHeatmap: View {
                 Text("plus").font(.caption2).foregroundStyle(.tertiary)
             }
             .accessibilityHidden(true)
+        }
+    }
+}
+
+final class HeatmapSel: ObservableObject { @Published var index: Int? }
+
+/// Follows the pointer over the calendar. It is a view of its own, so moving the pointer does not redraw every square.
+struct HeatmapHover: View {
+    let days: [(date: Date, key: String)]
+    let details: [String: [(name: String, cost: Double)]]
+    let cols: Int
+    @StateObject private var sel = HeatmapSel()
+
+    var body: some View {
+        Rectangle().fill(Color.clear).contentShape(Rectangle())
+            .onContinuousHover { phase in
+                var i: Int?
+                if case .active(let p) = phase { i = SpendHeatmap.index(at: p, cols: cols, count: days.count) }
+                if i != sel.index { sel.index = i }
+            }
+            .overlay(alignment: .topLeading) {
+                if let i = sel.index, i < days.count { tip(i).allowsHitTesting(false) }
+            }
+    }
+
+    func tip(_ i: Int) -> some View {
+        let cell = SpendHeatmap.cell, step = cell + SpendHeatmap.gap, top = SpendHeatmap.monthHeight + SpendHeatmap.gap
+        let c = i / 7, r = i % 7, left = c >= cols / 2
+        let x = CGFloat(c) * step
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.7), lineWidth: 1.5)
+                .frame(width: cell, height: cell)
+                .offset(x: x, y: top + CGFloat(r) * step)
+            // Beside the square, on the side with more room, and level with its half of the calendar.
+            HoverTip(lines: SpendHeatmap.tipLines(details[days[i].key] ?? []).map { ($0.0, money($0.1)) },
+                     title: days[i].date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()).capitalizedFirst)
+                .fixedSize()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: Alignment(horizontal: left ? .trailing : .leading, vertical: r > 3 ? .bottom : .top))
+                .padding(left ? .trailing : .leading, left ? CGFloat(cols) * step - SpendHeatmap.gap - x + 6 : x + cell + 6)
         }
     }
 }
