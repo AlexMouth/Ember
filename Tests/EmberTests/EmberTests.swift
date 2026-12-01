@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import SQLite3
 import Testing
 
 @testable import Ember
@@ -27,6 +28,152 @@ import Testing
         let r = UsageRecord(provider: "x", model: "totally-unknown-model", project: "", day: "", input: 5_000, output: 5_000, cacheRead: 0, cacheWrite: 0)
         #expect(Pricing.shared.cost(r) == 0)
         #expect(Pricing.shared.lookup("<synthetic>") == nil)
+    }
+}
+
+@Suite struct PriceBookTests {
+    private let model = "anthropic/claude-sonnet-4-5"
+    private func p(_ input: Double) -> Price { Price(input: input, output: input * 5, cacheRead: 0, cacheWrite: 0) }
+    private func day(_ s: String) -> Date { Day.date(s)!.addingTimeInterval(12 * 3600) }
+    private func record(_ day: String, _ model: String = "claude-sonnet-4-5") -> UsageRecord {
+        UsageRecord(provider: "claude", model: model, project: "", day: day, input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0)
+    }
+
+    @Test func pastDaysKeepTheirPrice() {
+        var b = PriceBook()
+        b.merge(["m": p(3), "gone": p(1)], day: "2026-10-01")
+        b.merge(["m": p(4)], day: "2026-11-01")
+        #expect(b.prices["m"] == [DatedPrice(from: "", price: p(3)), DatedPrice(from: "2026-11-01", price: p(4))])
+        #expect(b.prices["gone"]?.last?.price == p(1), "a model no longer listed keeps its price")
+        for (day, price) in [("2020-01-01", 3.0), ("2026-10-31", 3), ("2026-11-01", 4), ("2027-01-01", 4), ("", 4)] {
+            #expect(PriceBook.price(b.prices["m"]!, on: day) == p(price), "\(day)")
+        }
+    }
+
+    @Test func olderTablesOnlyAddMissingModels() {
+        var b = PriceBook()
+        b.merge(["m": p(4)], day: "2026-11-01")
+        b.merge(["m": p(3), "old": p(1)], day: "2026-10-01")
+        #expect(b.prices["m"] == [DatedPrice(from: "", price: p(4))])
+        #expect(b.prices["old"] == [DatedPrice(from: "", price: p(1))])
+        #expect(b.day == "2026-11-01")
+    }
+
+    @Test func aPriceCorrectedTheSameDayIsReplaced() {
+        var b = PriceBook()
+        b.merge(["m": p(3)], day: "2026-10-01")
+        b.merge(["m": p(30)], day: "2026-11-01")
+        b.merge(["m": p(4)], day: "2026-11-01")
+        #expect(b.prices["m"]?.map(\.price) == [p(3), p(4)])
+        b.merge(["m": p(3)], day: "2026-11-01")
+        #expect(b.prices["m"] == [DatedPrice(from: "", price: p(3))])
+    }
+
+    @Test func aPaidModelNeverBecomesFree() {
+        var b = PriceBook()
+        b.merge(["paid": p(3), "free": p(0)], day: "2026-10-01")
+        b.merge(["paid": p(0), "free": p(2)], day: "2026-11-01")
+        #expect(b.prices["paid"]?.map(\.price) == [p(3)])
+        #expect(b.prices["free"]?.map(\.price) == [p(0), p(2)])
+    }
+
+    // MARK: models.dev
+
+    private func api(_ makers: [String], input: String = "3") -> Data {
+        let body = makers.map { #""\#($0)":{"models":{"Big-1":{"cost":{"input":\#(input),"output":15}},"none":{}}}"# }
+        return Data("{\(body.joined(separator: ","))}".utf8)
+    }
+
+    @Test func readsOnlyCompleteAnswers() {
+        let main = ["anthropic", "openai", "google"]
+        let t = PriceBook.parse(api(main + ["a-reseller"]))
+        #expect(t?.count == 3)
+        #expect(t?["anthropic/big-1"] == Price(input: 3, output: 15, cacheRead: 0, cacheWrite: 0))
+        #expect(PriceBook.parse(api(["anthropic", "openai"])) == nil)
+        for bad in ["-1", "99999", "true", "\"3\""] { #expect(PriceBook.parse(api(main, input: bad)) == nil, "\(bad)") }
+        #expect(PriceBook.parse(Data("<html>".utf8)) == nil)
+    }
+
+    @Test func readsEveryKindOfResponse() {
+        let ok = api(["anthropic", "openai", "google"])
+        if case .unchanged = PriceDownload.read(Data(), status: 304, etag: nil) {} else { Issue.record("304") }
+        if case .table(let t, let tag) = PriceDownload.read(ok, status: 200, etag: "v1") {
+            #expect(t.count == 3 && tag == "v1")
+        } else { Issue.record("200") }
+        for (data, status) in [(ok, 500), (Data("{}".utf8), 200)] {
+            if case .failed = PriceDownload.read(data, status: status, etag: nil) {} else { Issue.record("\(status)") }
+        }
+    }
+
+    // MARK: Pricing
+
+    @Test func downloadedPricesApplyFromTheirDayAndSurviveARestart() throws {
+        let path = try tempDir().appendingPathComponent("price-history.json").path
+        let pricing = Pricing(overridesPath: nil, historyPath: path)
+        let old = pricing.cost(record("2026-11-30"))  // memoized before the new price
+        #expect(old > 0)
+        #expect(pricing.apply(.table([model: p(100)], etag: "v1"), now: day("2030-01-02")))
+        #expect(pricing.cost(record("2030-01-01")) == old)
+        #expect(pricing.cost(record("2030-01-02")) == 100)
+        #expect(pricing.lookup("claude-sonnet-4-5")?.price == p(100))
+
+        let again = Pricing(overridesPath: nil, historyPath: path)
+        #expect(again.cost(record("2030-01-01")) == old && again.cost(record("2030-01-02")) == 100)
+        #expect(again.checked.etag == "v1")
+        #expect(!again.apply(.unchanged, now: day("2030-01-03")))
+        #expect(again.checked.date == day("2030-01-03") && again.checked.etag == "v1")
+        #expect(!again.apply(.failed("x"), now: day("2030-01-04")))
+        #expect(again.checked.date == day("2030-01-03"), "a failure is not a check")
+    }
+
+    @Test func customPricesApplyToEveryDay() throws {
+        let dir = try tempDir()
+        let custom = dir.appendingPathComponent("custom.json")
+        try Data(#"{"claude-sonnet-4-5": [7, 7, 7, 7]}"#.utf8).write(to: custom)
+        let pricing = Pricing(overridesPath: custom.path, historyPath: dir.appendingPathComponent("h.json").path)
+        pricing.apply(.table([model: p(100)], etag: nil), now: day("2030-01-02"))
+        #expect(pricing.cost(record("2020-01-01")) == 7 && pricing.cost(record("2030-01-03")) == 7)
+    }
+
+    @Test func anInvalidHistoryIsSetAside() throws {
+        let dir = try tempDir(), file = dir.appendingPathComponent("price-history.json")
+        try Data("pas du json".utf8).write(to: file)
+        let pricing = Pricing(overridesPath: nil, historyPath: file.path)
+        pricing.saveHistory()
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        let aside = try #require(names.first { $0.hasPrefix("price-history-illisible-") })
+        #expect(try String(contentsOf: dir.appendingPathComponent(aside), encoding: .utf8) == "pas du json")
+        #expect(try JSONDecoder().decode(PriceBook.self, from: Data(contentsOf: file)).prices[model] != nil)
+    }
+
+    @Test(arguments: [true, false])
+    func anUnreadableHistoryIsKeptThenUsed(download: Bool) throws {
+        let file = try tempDir().appendingPathComponent("price-history.json")
+        Pricing(overridesPath: nil, historyPath: file.path).apply(.table([model: p(100)], etag: "v1"), now: day("2030-01-02"))
+        let saved = try Data(contentsOf: file)
+        let fm = FileManager.default
+        try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: file.path)
+        let pricing = Pricing(overridesPath: nil, historyPath: file.path)
+        pricing.apply(.table(["openai/new": p(2)], etag: "v2"), now: day("2030-01-03"))
+        #expect(pricing.lookup("new")?.price == p(2))
+        try fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        #expect(try Data(contentsOf: file) == saved)
+
+        #expect(download ? pricing.apply(.unchanged, now: day("2030-01-04")) : pricing.saveHistory())
+        #expect(pricing.lookup("claude-sonnet-4-5")?.price == p(100))
+        let book = try JSONDecoder().decode(PriceBook.self, from: Data(contentsOf: file))
+        #expect(book.prices[model]?.last == DatedPrice(from: "2030-01-02", price: p(100)))
+        #expect(book.prices["openai/new"] != nil)
+    }
+
+    @Test func modelsWithoutAPriceAreListedOnce() {
+        let pricing = Pricing(overridesPath: nil)
+        var empty = record("", "another-unknown")
+        empty.input = 0
+        let gaps = PriceGaps([record("a", "unknown-b"), record("b", "unknown-b"), record("", "unknown-a"), record("", "<synthetic>"),
+                              record("", ""), record(""), record("", "claude-opus-99"), empty], lookup: pricing.lookup)
+        #expect(gaps.missing == ["unknown-a", "unknown-b"])
+        #expect(gaps.approximate == ["claude-opus-99"])
     }
 }
 
@@ -114,6 +261,26 @@ import Testing
         #expect(i.series.last?.0 == i.now)
     }
 
+    @Test func aPointIsAddedOnlyWhereTheSeriesCrossesThePace() {
+        let now = Date().timeIntervalSince1970
+        func info(_ readings: [(hoursAgo: Double, used: Double)]) -> QuotaInfo {
+            QuotaInfo(q: QuotaWindow(provider: "test", label: "5 h", usedPercent: readings.last!.used,
+                                     resetsAt: Date(timeIntervalSince1970: now + 3600), source: "live"),
+                      samples: readings.map { QuotaSample(provider: "test", label: "5 h", t: now - $0.hoursAgo * 3600, used: $0.used,
+                                                          resets: now + 3600, src: "live") })
+        }
+        // Four hours in: more used than the even pace at one hour (20 %), less at four (80 %).
+        let crossing = info([(3, 40), (0.01, 60)])
+        let added = crossing.seriesAndCrossings.filter { p in !crossing.series.contains { $0.0 == p.0 } }
+        #expect(added.count == 1)
+        if let p = added.first {
+            #expect(abs(p.1 - crossing.pace(at: p.0)) < 0.001)
+            #expect(p.0.timeIntervalSince1970 > now - 3 * 3600 && p.0.timeIntervalSince1970 < now)
+        }
+        let ahead = info([(3, 40), (0.01, 90)])
+        #expect(ahead.seriesAndCrossings.count == ahead.series.count)
+    }
+
     @Test func oldReadingHasNoProjectionNorFlatTail() {
         let i = weekly(readings: [(90_000, "live"), (86_400, "live")])
         #expect(i.isStale && i.projected == nil && !i.willRunOut)
@@ -137,6 +304,31 @@ import Testing
 }
 
 @Suite struct ParsingTests {
+    @Test func quickDatesMatchTheSystemFormatters() throws {
+        // 1 000 003 s steps reach every month, leap days and century years included
+        for i in 0..<5000 {
+            let ms = (i * 1_000_003 % 4_200_000_000) * 1000 + i * 37 % 1000
+            let date = Date(timeIntervalSince1970: Double(ms) / 1000)
+            for s in [Day.iso.string(from: date), Day.isoPlain.string(from: date)] {
+                let quick = try #require(Day.utc(s))
+                let system = try #require(Day.iso.date(from: s) ?? Day.isoPlain.date(from: s))
+                #expect(abs(quick.timeIntervalSince(system)) < 0.0001, "\(s)")
+            }
+        }
+        for s in ["1970-01-01T00:00:00Z", "2000-02-29T23:59:59.999Z", "2024-02-29T00:00:00Z", "2100-03-01T00:00:00Z"] {
+            let quick = try #require(Day.utc(s))
+            let system = try #require(Day.iso.date(from: s) ?? Day.isoPlain.date(from: s))
+            #expect(abs(quick.timeIntervalSince(system)) < 0.0001, "\(s)")
+        }
+        // Left to the formatters
+        for s in ["", "2026-05-01", "2026-05-01T10:00:00+02:00", "2026-02-29T10:00:00Z", "2100-02-29T10:00:00Z",
+                  "2026-13-01T10:00:00Z", "2026-05-01T24:00:00Z", "2026-05-01T10:00:60Z", "2026-05-01T10:00:00.12aZ",
+                  "2026-05-01 10:00:00Z", "2026-05-01T10:00:00.123456Z", "２026-05-01T10:00Z"] {
+            #expect(Day.utc(s) == nil, "\(s)")
+        }
+        #expect(Day.parse("2026-05-01T10:00:00+02:00") == Day.parse("2026-05-01T08:00:00Z"))
+    }
+
     @Test func claudeLogDedupesStreamedMessages() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ember-test-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -158,11 +350,11 @@ import Testing
         func e(_ ts: Double, _ s: String) -> Entry {
             Entry(key: "\(ts)\(s)", ts: ts, model: "claude-sonnet-4-5", project: "p", input: 100, output: 100, cacheRead: 0, cacheWrite: 0, session: s)
         }
-        let s = SessionInfo.latest(from: [e(10, "a"), e(20, "b"), e(30, "b"), e(5, "a")])
+        let s = SessionInfo.all(from: [e(10, "a"), e(20, "b"), e(30, "b"), e(5, "a")]).first
         #expect(s?.messages == 2)
         #expect(s?.tokens == 400)
         #expect(s?.active == 10)
-        #expect(SessionInfo.latest(from: []) == nil)
+        #expect(SessionInfo.all(from: []).isEmpty)
     }
 
     @Test func activeTimeLeavesBreaksOut() {
@@ -217,6 +409,24 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         #expect(AppDelegate.alertLevel(used: 94.9) == 1)
         #expect(AppDelegate.alertLevel(used: 95) == 2)
         #expect(AppDelegate.alertLevel(used: 120) == 2)
+    }
+
+    @Test func aFailedCheckKeepsTheUpdateFound() throws {
+        let url = try #require(URL(string: "https://example.com/Ember.zip"))
+        let found = Updater.State.available(version: "9.0", url: url)
+        let failure = Updater.Found.failure("hors ligne")
+        for silent in [true, false] {
+            #expect(Updater.next(found, after: failure, silent: silent) == found)
+            #expect(Updater.next(.idle, after: .update(version: "9.0", url: url), silent: silent) == found)
+            #expect(Updater.next(.installing, after: failure, silent: silent) == .installing)
+            #expect(Updater.next(.installing, after: .update(version: "9.0", url: url), silent: silent) == .installing)
+            #expect(Updater.next(.upToDate, after: .nothing, silent: silent) == .upToDate)
+        }
+        #expect(Updater.next(.idle, after: failure, silent: true) == .idle)
+        #expect(Updater.next(.checking, after: failure, silent: false) == .failed("hors ligne"))
+        #expect(Updater.next(.checking, after: .nothing, silent: true) == .checking)
+        #expect(Updater.next(.checking, after: .nothing, silent: false) == .upToDate)
+        #expect(Updater.next(found, after: .nothing, silent: true) == .idle)  // withdrawn release
     }
 
     @Test func signatureVerification() throws {
@@ -292,6 +502,30 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         #expect(cost(p, "claude-sonnet-4-5") > 0)   // bundled table still loads
     }
 
+    @Test func oneBadOverrideDoesNotHideTheOthers() throws {
+        let (p, dir) = try pricing(overrides: #"{"Good": [1, 2, 3, 4], "a": [1, 2, 3], "b": [-1, 0, 0, 0], "c": [true, 0, 0, 0], "d": "x"}"#)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        #expect(abs(cost(p, "good") - 1) < 1e-9)
+        #expect(p.problems.count == 4 && p.problems.first?.hasPrefix("« a » ignoré") == true)
+        for m in ["a", "b", "c", "d"] { #expect(p.lookup(m)?.source != .custom) }
+
+        let url = dir.appendingPathComponent("overrides.json")
+        for broken in ["{", "[1]", ""] {
+            try Data(broken.utf8).write(to: url)
+            p.reload()
+            #expect(p.problems.count == 1 && p.lookup("good") == nil && cost(p, "claude-sonnet-4-5") > 0)
+        }
+        try Data(#"{"good": [5, 0, 0, 0]}"#.utf8).write(to: url)
+        p.reload()
+        #expect(p.problems.isEmpty && abs(cost(p, "good") - 5) < 1e-9)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        p.reload()
+        #expect(p.problems.count == 1 && p.lookup("good") == nil)
+        try FileManager.default.removeItem(at: url)
+        p.reload()
+        #expect(p.problems.isEmpty)
+    }
+
     @Test func familyFallbackIsApproximate() throws {
         let (p, dir) = try pricing(overrides: nil)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -335,7 +569,7 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         #expect(recs.count == 1 && r.cacheWrite == 300 && r.cacheWrite1h == 160 && r.totalTokens == 303)
         let total = Pricing.shared.cost(r)
         #expect(abs(hours.reduce(0) { $0 + $1.cost } - total) < 1e-9)
-        #expect(abs((SessionInfo.latest(from: es)?.cost ?? 0) - total) < 1e-9)
+        #expect(abs((SessionInfo.all(from: es).first?.cost ?? 0) - total) < 1e-9)
     }
 
     @Test func lookupsAreStable() throws {
@@ -371,16 +605,78 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
             #"{"timestamp":"2026-05-01T10:05:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":300,"cached_input_tokens":100,"output_tokens":20}},"rate_limits":{"primary":{"used_percent":12,"window_minutes":300},"secondary":{"used_percent":3.5,"window_minutes":10080}}}}"#,
         ].joined(separator: "\n")
         let es = Codex.parse(lines: lines(fixture), path: path)
-        let usage = es.first { $0.key.hasPrefix("codex|") }
-        #expect(usage?.key == "codex|0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")
-        #expect(usage?.model == "gpt-5-codex")
-        #expect(usage?.project == "codexproj")
-        #expect(usage?.input == 200 && usage?.cacheRead == 100 && usage?.output == 20)   // last cumulative total wins
+        let usage = es.filter { $0.key.hasPrefix("codex|") }
+        let id = "codex|0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+        #expect(usage.map(\.key) == [id + "|0", id + "|1"])
+        #expect(usage.allSatisfy { $0.model == "gpt-5-codex" && $0.project == "codexproj" && $0.dir == "/w/codexproj" })
+        #expect(usage.map(\.input) == [60, 140] && usage.map(\.cacheRead) == [40, 60] && usage.map(\.output) == [7, 13])
+        #expect(usage.map(\.ts) == ["2026-05-01T10:00:02Z", "2026-05-01T10:05:00Z"].map { Day.parse($0)!.timeIntervalSince1970 })
         #expect(es.contains { $0.key.hasPrefix("quota|") })   // integer used_percent accepted
         #expect(Codex.parse(lines: lines(#"{"type":"session_meta","payload":{}}"#), path: path).isEmpty)
     }
 
-    @Test func geminiKeysAreStableWithoutIds() {
+    private let rollout = "/x/rollout-2026-05-01T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl"
+    private func tokens(_ time: String, _ input: Int, _ output: Int, last: Int? = nil) -> String {
+        let l = last.map { #","last_token_usage":{"input_tokens":\#($0),"output_tokens":1}"# } ?? ""
+        return #"{"timestamp":"\#(time)","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":\#(input),"output_tokens":\#(output)}\#(l)}}}"#
+    }
+    private func turn(_ model: String) -> String { #"{"type":"turn_context","payload":{"model":"\#(model)"}}"# }
+
+    @Test func codexSplitsASessionByDayAndModel() {
+        let es = Codex.parse(lines: lines([
+            #"{"type":"session_meta","payload":{"cwd":"/w/child"}}"#,
+            #"{"type":"session_meta","payload":{"cwd":"/w/parent"}}"#,
+            tokens("2026-05-01T10:00:00Z", 10, 1),   // before the first model is known
+            turn("model-a"),
+            tokens("2026-05-01T11:00:00Z", 30, 3),
+            tokens("2026-05-01T11:00:01Z", 30, 3),   // repeated
+            turn("model-b"),
+            tokens("2026-05-02T10:00:00Z", 100, 10),
+        ].joined(separator: "\n")), path: rollout)
+        #expect(es.map(\.input) == [10, 20, 70] && es.map(\.output) == [1, 2, 7])
+        #expect(es.map(\.model) == ["model-a", "model-a", "model-b"])
+        #expect(es[2].ts - es[0].ts == 86_400)
+        #expect(es.allSatisfy { $0.dir == "/w/child" })
+        #expect(Set(es.map(\.key)).count == 3)
+    }
+
+    @Test func codexTotalsCanStartOver() {
+        let es = Codex.parse(lines: lines([
+            tokens("2026-05-01T10:00:00Z", 100, 10),
+            tokens("2026-05-01T10:01:00Z", 40, 4, last: 5),
+            tokens("2026-05-01T10:02:00Z", 50, 5),
+            tokens("2026-05-01T10:03:00Z", 20, 2),
+        ].joined(separator: "\n")), path: rollout)
+        #expect(es.map(\.input) == [100, 5, 10, 20])
+        #expect(es.allSatisfy { $0.model == "gpt-5" && $0.dir == nil })
+    }
+
+    @Test func codexKeepsAQuotaWithoutUsage() {
+        let es = Codex.parse(lines: lines(
+            #"{"timestamp":"2026-05-01T10:00:00Z","type":"event_msg","payload":{"type":"token_count","info":null,"rate_limits":{"primary":{"used_percent":12,"window_minutes":300}}}}"#
+        ), path: rollout)
+        #expect(es.map(\.key) == ["quota|" + rollout])
+    }
+
+    @Test func codexKeepsTheMostDetailedVersionOfASession() {
+        func e(_ key: String, estimated: Bool = false) -> Entry {
+            Entry(key: key, ts: 0, model: "m", project: "p", input: 1, output: 1, cacheRead: 0, cacheWrite: 0, estimated: estimated)
+        }
+        let kept = Codex.mostDetailed([e("codex|a|0"), e("codex|a|1"), e("codex|a"), e("codex|b"), e("codex|c", estimated: true)])
+        #expect(kept.map(\.key) == ["codex|a|0", "codex|a|1", "codex|b", "codex|c"])
+    }
+
+    @Test func codexSaysWhatItCouldNotRead() throws {
+        #expect(Codex.warning(unread: [], database: true, zstd: false) == nil)
+        let missing = try #require(Codex.warning(unread: ["a.jsonl.zst", "b.jsonl.zst"], database: true, zstd: false))
+        #expect(missing.contains("2 sessions compressées") && missing.contains("brew install zstd"))
+        #expect(!missing.contains("lecture impossible"))
+        let damaged = try #require(Codex.warning(unread: ["a.jsonl.zst"], database: false, zstd: true))
+        #expect(damaged.hasPrefix("Un journal et la base locale") && !damaged.contains("brew"))
+        #expect(unreadWarning(0) == nil)
+    }
+
+    @Test func geminiKeysAreStableWithoutIds() throws {
         let json = #"""
         {"sessionId":"sess-1","messages":[
           {"type":"user","timestamp":"2026-05-01T10:00:00Z"},
@@ -389,15 +685,78 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         ]}
         """#
         let path = "/u/.gemini/tmp/myproj/chats/session-1.json"
-        let a = GeminiCLI.parse(data: Data(json.utf8), path: path)
-        let b = GeminiCLI.parse(data: Data(json.utf8), path: path)
+        let a = try #require(GeminiCLI.parse(data: Data(json.utf8), path: path))
+        let b = try #require(GeminiCLI.parse(data: Data(json.utf8), path: path))
         #expect(a.count == 2)
         #expect(a.map(\.key) == b.map(\.key))
         #expect(a[0].key == "gemini|sess-1#1@2026-05-01T10:00:01Z")
         #expect(a[1].key == "gemini|abc")
-        #expect(a[0].input == 40 && a[0].cacheRead == 10 && a[0].output == 9)
+        #expect(a[0].input == 41 && a[0].cacheRead == 10 && a[0].output == 8)  // tool results are input
         #expect(a[0].project == "myproj")
-        #expect(GeminiCLI.parse(data: Data("[]".utf8), path: path).isEmpty)
+        #expect(GeminiCLI.parse(data: Data("[]".utf8), path: path)?.isEmpty == true)
+        // Read while Gemini is writing it: not the same as a chat without usage.
+        #expect(GeminiCLI.parse(data: Data(json.utf8.dropLast(20)), path: path) == nil)
+        #expect(GeminiCLI.parse(data: Data(), path: path) == nil)
+        let named = try #require(GeminiCLI.parse(data: Data(json.utf8), path: path, dir: "/w/app"))
+        #expect(named.allSatisfy { $0.project == "app" && $0.dir == "/w/app" })
+    }
+
+    private func geminiMessage(_ id: String, output: Int?) -> String {
+        let tokens = output.map { #","tokens":{"input":50,"cached":10,"output":\#($0),"thoughts":3,"tool":1}"# } ?? ""
+        return #"{"id":"\#(id)","type":"gemini","timestamp":"2026-05-01T10:00:01.000Z","model":"gemini-2.5-pro"\#(tokens)}"#
+    }
+
+    @Test func geminiLogsKeepEveryTokenUsed() throws {
+        let log = [
+            #"{"sessionId":"s","projectHash":"h","messages":[\#(geminiMessage("first", output: 1))]}"#,
+            geminiMessage("a", output: nil), geminiMessage("a", output: 5),   // written again with its tokens
+            geminiMessage("a", output: nil),                                  // and once more without them
+            geminiMessage("b", output: 6), #"{"$rewindTo":"a"}"#,             // removed from the chat, but used
+            #"{"$set":{"messages":[\#(geminiMessage("a", output: 5)),\#(geminiMessage("c", output: 7))]}}"#,
+            #"{"id":"a","$patch":{"tokens":1},"type":"gemini"}"#,
+            #"{"type":"user","id":"u","content":"\"tokens\""}"#, "{broken \"tokens\"", "",
+        ].joined(separator: "\n")
+        let path = "/u/.gemini/tmp/myproj/chats/parent/sub.jsonl"
+        let es = GeminiCLI.parse(log: Data(log.utf8), path: path, dir: nil).sorted { $0.key < $1.key }
+        #expect(es.map(\.key) == ["gemini|a", "gemini|b", "gemini|c", "gemini|first"])
+        #expect(es.map(\.output) == [8, 9, 10, 4])
+        #expect(es.allSatisfy { $0.input == 41 && $0.cacheRead == 10 && $0.project == "myproj" })
+        #expect(GeminiCLI.parse(log: Data(log.utf8), path: path, dir: "/w/app").allSatisfy { $0.project == "app" && $0.dir == "/w/app" })
+    }
+
+    @Test func geminiLogsAreReadAsTheyGrowAndCountedOnceWithTheOldFile() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = dir.appendingPathComponent("session.jsonl")
+        let cache = FileCache(url: dir.appendingPathComponent("c.json"))
+        func read() -> [Entry] {
+            cache.appendedEntries(for: log.path, parse: { GeminiCLI.parse(log: $0, path: log.path) }, merge: ClaudeCode.merge)
+        }
+        let second = geminiMessage("b", output: 6)
+        let start = geminiMessage("a", output: nil) + "\n" + second.prefix(40)
+        try start.write(to: log, atomically: false, encoding: .utf8)
+        #expect(read().isEmpty)
+        let h = try FileHandle(forWritingTo: log)
+        try h.seekToEnd()
+        try h.write(contentsOf: Data((second.dropFirst(40) + "\n" + geminiMessage("a", output: 5) + "\n").utf8))
+        try h.close()
+        let es = read()
+        #expect(Set(es.map(\.key)) == ["gemini|a", "gemini|b"])
+
+        let old = try #require(GeminiCLI.parse(data: Data(#"{"sessionId":"s","messages":[\#(geminiMessage("a", output: 5))]}"#.utf8),
+                                               path: "/u/.gemini/tmp/p/chats/session.json"))
+        #expect(old.count == 1 && cache.includingHistory(old + es, provider: "gemini").count == 2)
+    }
+
+    @Test func geminiReadsTheProjectPath() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let chat = dir.path + "/chats/session.json", root = dir.appendingPathComponent(".project_root")
+        #expect(GeminiCLI.projectRoot(chat) == nil)
+        try "/w/app\n".write(to: root, atomically: true, encoding: .utf8)
+        #expect(GeminiCLI.projectRoot(chat) == "/w/app")
+        try "app".write(to: root, atomically: true, encoding: .utf8)
+        #expect(GeminiCLI.projectRoot(chat) == nil)
     }
 
     @Test func kiroTurnCounting() {
@@ -441,9 +800,9 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         let c = FileCache(url: cacheURL)
         #expect(!c.isDirty)
         var parses = 0
-        _ = c.entries(for: a) { parses += 1; return [entry("a")] }
-        _ = c.entries(for: b) { parses += 1; return [entry("b")] }
-        _ = c.entries(for: a) { parses += 1; return [] }
+        _ = c.read( a) { parses += 1; return [entry("a")] }
+        _ = c.read( b) { parses += 1; return [entry("b")] }
+        _ = c.read( a) { parses += 1; return [] }
         #expect(parses == 2)            // second read of `a` is a hit
         #expect(c.isDirty)
         c.save()
@@ -464,12 +823,12 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         let reloaded = FileCache(url: cacheURL)
         #expect(reloaded.count == 1)
         var reparsed = false
-        #expect(reloaded.entries(for: a) { reparsed = true; return [] }.first?.key == "a")
+        #expect(reloaded.read(a) { reparsed = true; return [] }.entries.first?.key == "a")
         #expect(!reparsed)
 
         // A modified file is parsed again.
         try "changed!".write(toFile: a, atomically: true, encoding: .utf8)
-        #expect(reloaded.entries(for: a) { [entry("a2")] }.first?.key == "a2")
+        #expect(reloaded.read(a) { [entry("a2")] }.entries.first?.key == "a2")
     }
 
     @Test func appendedLogsParseOnlyNewBytes() throws {
@@ -547,7 +906,7 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         defer { try? FileManager.default.removeItem(at: dir) }
         let c = FileCache(url: dir.appendingPathComponent("c.json"))
         let other = dir.appendingPathComponent("logs-other/x.jsonl").path
-        _ = c.entries(for: other) { [entry("o")] }
+        _ = c.read( other) { [entry("o")] }
         c.save()
         c.prune(keeping: [], prefix: dir.appendingPathComponent("logs").path, provider: "p")
         #expect(c.count == 1 && !c.isDirty)   // "/logs" must not match "/logs-other"
@@ -571,6 +930,106 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
     }
 }
 
+// MARK: - SQLite
+
+@Suite struct SQLiteTests {
+    private func sql(_ db: URL, _ text: String) throws {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+        p.arguments = [db.path, text]
+        p.standardOutput = FileHandle.nullDevice
+        try p.run()
+        p.waitUntilExit()
+        #expect(p.terminationStatus == 0)
+    }
+
+    @Test func noDataIsNotAFailedRead() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = dir.appendingPathComponent("d.sqlite"), c = FileCache(url: dir.appendingPathComponent("c.json"))
+        let absent = c.readDatabase(db.path) { Codex.totals(db.path) }
+        #expect(absent.entries.isEmpty && absent.ok)
+        #expect(!FileManager.default.fileExists(atPath: db.path))
+        try sql(db, "create table other(x)")
+        #expect(Codex.totals(db.path)?.isEmpty == true)
+        #expect(KiroCLI.conversations(db.path)?.isEmpty == true)
+        #expect(CursorIDE.conversations(db.path)?.isEmpty == true)
+    }
+
+    @Test func failedReadsAreReported() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let text = dir.appendingPathComponent("text"), old = dir.appendingPathComponent("old")
+        try String(repeating: "not a database ", count: 100).write(to: text, atomically: true, encoding: .utf8)
+        #expect(Codex.totals(text.path) == nil)
+        try sql(old, "create table threads(id)")
+        #expect(Codex.totals(old.path) == nil)   // a column is missing
+        // Fails on its second row.
+        var rows = 0
+        try sql(old, "create table t(v); insert into t values('{}'), ('broken')")
+        #expect(!SQL.read(old.path, table: "t", [("select json_extract(v, '$.a') from t", { _ in rows += 1 })]))
+        #expect(rows == 1)
+    }
+
+    @Test func aLockedDatabaseKeepsWhatWasRead() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = dir.appendingPathComponent("d.sqlite"), c = FileCache(url: dir.appendingPathComponent("c.json"))
+        try sql(db, "create table threads(id, model, cwd, tokens_used, updated_at); insert into threads values('a', '', '/w/app', 100, 5)")
+        var reads = 0
+        func read() -> (entries: [Entry], ok: Bool) { c.readDatabase(db.path) { reads += 1; return Codex.totals(db.path) } }
+        let first = read()
+        #expect(first.ok && first.entries.map(\.key) == ["codex|a"])
+        #expect(first.entries.first?.input == 85 && first.entries.first?.estimated == true && first.entries.first?.dir == "/w/app")
+        #expect(read().ok && reads == 1)   // unchanged
+
+        try sql(db, "insert into threads values('b', 'm', '', 100, 5)")
+        var handle: OpaquePointer?
+        defer { sqlite3_close(handle) }
+        #expect(sqlite3_open(db.path, &handle) == SQLITE_OK)
+        #expect(sqlite3_exec(handle, "begin exclusive", nil, nil, nil) == SQLITE_OK)
+        let locked = read()
+        #expect(!locked.ok && locked.entries.map(\.key) == ["codex|a"])
+        #expect(sqlite3_exec(handle, "rollback", nil, nil, nil) == SQLITE_OK)
+        let after = read()
+        #expect(after.ok && after.entries.map(\.key).sorted() == ["codex|a", "codex|b"])
+    }
+
+    @Test func changesStillInTheWriteAheadLogAreRead() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = dir.appendingPathComponent("d.sqlite"), c = FileCache(url: dir.appendingPathComponent("c.json"))
+        var handle: OpaquePointer?
+        defer { sqlite3_close(handle) }
+        #expect(sqlite3_open(db.path, &handle) == SQLITE_OK)
+        func run(_ s: String) { #expect(sqlite3_exec(handle, s, nil, nil, nil) == SQLITE_OK) }
+        run("pragma journal_mode = wal")
+        run("create table threads(id, model, cwd, tokens_used, updated_at)")
+        run("insert into threads values('a', 'm', '', 100, 5)")
+        #expect(c.readDatabase(db.path) { Codex.totals(db.path) }.entries.count == 1)
+        run("insert into threads values('b', 'm', '', 100, 5)")
+        let after = c.readDatabase(db.path) { Codex.totals(db.path) }
+        #expect(after.ok && after.entries.count == 2)
+    }
+
+    @Test func cursorSkipsValuesThatAreNotJSON() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let db = dir.appendingPathComponent("state.vscdb"), id = UUID().uuidString
+        try sql(db, """
+        create table cursorDiskKV(key, value);
+        insert into cursorDiskKV values
+          ('composerData:\(id)', '{"composerId":"\(id)","contextTokensUsed":500,"createdAt":1000,"modelConfig":{"modelName":"m"}}'),
+          ('composerData:broken', 'oops'), ('composerData:null', null), ('composerData:blob', x'00ff00'),
+          ('bubbleId:\(id):1', '{"type":2,"text":"12345678"}'), ('bubbleId:\(id):2', 'oops'),
+          ('bubbleId:\(id):3', cast('{"type":2,"text":"1234"}' as blob)), ('bubbleId:\(id):4', x'00ff00')
+        """)
+        let es = try #require(CursorIDE.conversations(db.path))
+        #expect(es.map(\.key) == ["cursor|" + id])
+        #expect(es.first?.input == 500 && es.first?.output == 3 && es.first?.model == "m" && es.first?.ts == 1)
+    }
+}
+
 @Suite struct UsageHistoryTests {
     private func entry(_ k: String, out: Int = 1, estimated: Bool = false) -> Entry {
         Entry(key: k, ts: 0, model: "m", project: "p", input: 1, output: out, cacheRead: 0, cacheWrite: 0, estimated: estimated)
@@ -591,7 +1050,7 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         func readAndDelete(_ c: FileCache, _ name: String, _ es: [Entry]) throws {
             let f = logs.appendingPathComponent(name)
             try name.write(to: f, atomically: true, encoding: .utf8)
-            _ = c.entries(for: f.path) { es }
+            _ = c.read( f.path) { es }
             try FileManager.default.removeItem(at: f)
         }
         func prune(_ c: FileCache) { c.prune(keeping: [], prefix: logs.path, provider: "p") }
@@ -644,19 +1103,25 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         defer { x.clean() }
         let c = x.open(), f = x.logs.appendingPathComponent("a")
         try "1".write(to: f, atomically: true, encoding: .utf8)
-        _ = c.entries(for: f.path) { [entry("a")] }
+        _ = c.read( f.path) { [entry("a")] }
         try "22".write(to: f, atomically: true, encoding: .utf8)
-        #expect(c.entries(for: f.path) { nil }.map(\.key) == ["a"])
-        #expect(c.entries(for: f.path) { [entry("b")] }.map(\.key) == ["b"])   // tried again
+        var got = c.read(f.path) { nil }
+        #expect(got.entries.map(\.key) == ["a"] && !got.ok)
+        got = c.read(f.path) { [entry("b")] }
+        #expect(got.entries.map(\.key) == ["b"] && got.ok)   // tried again
 
-        // Never read: empty, and not tried again until it changes.
+        // Never read: empty, not recorded, and tried again although it did not change.
         let g = x.logs.appendingPathComponent("g")
         try "1".write(to: g, atomically: true, encoding: .utf8)
-        #expect(c.entries(for: g.path) { nil }.isEmpty)
-        var parsed = false
-        _ = c.entries(for: g.path) { parsed = true; return [] }
-        #expect(!parsed && c.count == 2)
-        #expect(c.entries(for: x.logs.path + "/gone") { nil }.isEmpty && c.count == 2)
+        got = c.read(g.path) { nil }
+        #expect(got.entries.isEmpty && !got.ok && c.count == 1)
+        c.save()
+        #expect(x.open().count == 1)
+        got = c.read(g.path) { [entry("g")] }
+        #expect(got.entries.map(\.key) == ["g"] && got.ok && c.count == 2)
+        // Deleted between the listing and the read: not a failure.
+        got = c.read(x.logs.path + "/gone") { nil }
+        #expect(got.entries.isEmpty && got.ok && c.count == 2)
 
         // Append-only log deleted between the listing and the read.
         let s = x.logs.appendingPathComponent("s")
@@ -739,6 +1204,136 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
 
     @Test func onlyLogBasedSourcesKeepAHistory() {
         #expect(Set(Discovery.providers().filter(\.keepsHistory).map(\.id)) == ["claude", "codex", "gemini"])
+    }
+}
+
+// MARK: - Projects
+
+@Suite struct ProjectNamesTests {
+    private func record(_ provider: String, _ project: String, _ key: String, _ n: Int = 1) -> UsageRecord {
+        UsageRecord(provider: provider, model: "m", project: project, day: "2026-05-01", input: n, projectKey: key)
+    }
+
+    @Test func sameNameShowsJustEnoughParents() {
+        let n = ProjectNames(["/a/client/site", "/a/perso/site", "/b/perso/site", "/x/solo", home, home + "/api", "/w/y/api", "—"])
+        #expect(n.label("/a/client/site") == "client/site")
+        #expect(n.label("/a/perso/site") == "a/perso/site" && n.label("/b/perso/site") == "b/perso/site")
+        #expect(n.label("/x/solo") == "solo" && n.label(home) == "~" && n.label("—") == "—")
+        #expect(n.label(home + "/api") == "~/api" && n.label("/w/y/api") == "y/api")   // not the account's name
+        // One path ends with the whole other one.
+        let nested = ProjectNames(["/a/app", "/b/a/app", "/app"])
+        #expect(Set(["/a/app", "/b/a/app", "/app"].map(nested.label)).count == 3)
+    }
+
+    @Test func usageWithoutAFolderJoinsTheOnlyOneOfThatName() {
+        let one = Store.namingProjects([record("claude", "site", "site", 1), record("claude", "site", "/a/site", 2),
+                                        record("codex", "site", "/a/site", 4), record("cursor", "cursor", "cursor")])
+        let site = one.filter { $0.project == "site" }
+        #expect(site.allSatisfy { $0.projectKey == "/a/site" } && site.count == 2)   // one per AI, merged by day
+        #expect(site.first { $0.provider == "claude" }?.input == 3)
+        #expect(Store.breakdown(one, by: \.projectKey, name: \.project) { Double($0.input) }.map(\.name) == ["site", "cursor"])
+
+        let two = Store.namingProjects([record("claude", "site", "site"), record("claude", "site", "/a/site"),
+                                        record("claude", "site", "/b/site"), record("cursor", "cursor", "cursor"),
+                                        record("claude", "cursor", "/a/cursor")])
+        #expect(Set(two.map(\.project)) == ["site (dossier inconnu)", "a/site", "b/site", "cursor (dossier inconnu)", "cursor"])
+        #expect(Set(two.map(\.id)).count == two.count)
+    }
+
+    @Test func aTrailingSlashIsTheSameFolder() {
+        #expect(ProjectNames.key(dir: "/a/site/", name: "site") == "/a/site")
+        #expect(ProjectNames.key(dir: "/", name: "/") == "/")
+        #expect(ProjectNames.key(dir: nil, name: "site") == "site")
+        #expect(ProjectNames.key(dir: "", name: "—") == "—")
+    }
+
+    @Test func entriesKeepTheirFolderUpToTheRecordsAndSessions() {
+        func e(_ k: String, _ dir: String?, _ ts: Double, _ s: String) -> Entry {
+            Entry(key: k, ts: ts, model: "claude-sonnet-4-5", project: "site", input: 1, output: 0, cacheRead: 0, cacheWrite: 0,
+                  session: s, dir: dir)
+        }
+        let es = [e("1", "/a/site", 1, "s1"), e("2", "/b/site", 2, "s2"), e("3", nil, 3, "s3")]
+        let (recs, _) = Store.aggregate([(ClaudeCode(), ScanOutput(entries: es))])
+        #expect(Set(recs.map(\.project)) == ["a/site", "b/site", "site (dossier inconnu)"])
+        let sessions = SessionInfo.all(from: es, names: ProjectNames(recs.map(\.projectKey)))
+        #expect(sessions.map(\.project) == ["site (dossier inconnu)", "b/site", "a/site"])
+    }
+}
+
+// MARK: - Filters
+
+@MainActor @Suite struct FilterTests {
+    func r(_ day: String, _ model: String, _ key: String, provider: String = "claude") -> UsageRecord {
+        var r = UsageRecord(provider: provider, model: model, project: "site", day: day, input: 1)
+        r.projectKey = key
+        return r
+    }
+
+    @Test func everyConditionApplies() {
+        let a = r("2026-05-01", "m1", "/a/site"), b = r("2026-05-03", "m2", "/b/site", provider: "codex")
+        #expect(UsageFilter().contains(a) && UsageFilter().contains(b))
+        #expect(UsageFilter(project: "/a/site").contains(a) && !UsageFilter(project: "/a/site").contains(b))
+        #expect(UsageFilter(model: "m2").contains(b) && !UsageFilter(model: "m2").contains(a))
+        #expect(!UsageFilter(provider: "codex", model: "m1").contains(a))
+        let days = UsageFilter(from: "2026-05-01", to: "2026-05-03")
+        #expect(days.contains(a) && days.contains(b))   // both ends included
+        #expect(!UsageFilter(from: "2026-05-02").contains(a) && !UsageFilter(to: "2026-05-02").contains(b))
+    }
+
+    @Test func periodsGiveDays() throws {
+        let now = try #require(Day.date("2026-05-10")), start = try #require(Day.date("2026-04-02"))
+        #expect(Period(range: .week).days(now: now) == ("2026-05-04", nil))
+        #expect(Period(range: .all).days(now: now) == (nil, nil))
+        #expect(Period(range: .custom, from: now, to: start).days() == ("2026-04-02", "2026-05-10"))
+    }
+
+    @Test func storeFollowsNewRecords() throws {
+        let store = Store(disk: QuotaDisk(url: try tempDir().appendingPathComponent("q.json")), start: false)
+        store.records = [r("2026-05-01", "m1", "/a/site"), r("2026-05-01", "m1", "/b/site")]
+        let f = UsageFilter(project: "/b/site")
+        #expect(store.filtered(f).count == 1)
+        store.records.append(r("2026-05-02", "m1", "/b/site"))
+        #expect(store.filtered(f).count == 2)
+    }
+}
+
+@MainActor @Suite struct ExportTests {
+    @Test func exportFollowsItsChoicesAndHidesFolders() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("q.json")), start: false)
+        func r(_ provider: String, _ day: String, _ model: String, _ project: String) -> UsageRecord {
+            UsageRecord(provider: provider, model: model, project: project, day: day, input: 1, projectKey: "/secret/path/" + project)
+        }
+        store.records = [r("codex", "2026-05-03", "m2", "site"), r("claude", "2026-05-02", "m1", "site"),
+                         r("claude", "2026-05-01", "m1", "api")]
+        func rows(_ s: String) -> [Substring] { s.split(whereSeparator: \.isNewline) }
+        let all = store.csv(store.filtered(ExportOptions().filter))
+        #expect(rows(all).count == 4 && !all.contains("/secret"))
+        #expect(rows(all)[1].hasPrefix("2026-05-01"))   // oldest first
+        let one = ExportOptions(provider: "claude", project: "/secret/path/site")
+        #expect(rows(store.csv(store.filtered(one.filter))).count == 2)
+        one.period = Period(range: .custom, from: try #require(Day.date("2026-05-03")), to: try #require(Day.date("2026-05-04")))
+        #expect(store.filtered(one.filter).isEmpty)
+        one.provider = nil
+        #expect(store.filtered(one.filter).map(\.provider) == ["codex"])
+    }
+}
+
+@Suite struct SessionListTests {
+    @Test func sessionsTouchingThePeriodAreKept() throws {
+        func s(_ id: String, _ start: String, _ last: String, _ key: String) throws -> SessionInfo {
+            SessionInfo(id: id, projectKey: key, project: "p", model: "m", start: try #require(Day.date(start)),
+                        last: try #require(Day.date(last)).addingTimeInterval(86_399), messages: 1, tokens: 1, cost: 1, active: 0)
+        }
+        let list = [try s("new", "2026-05-06", "2026-05-06", "/a"), try s("over", "2026-05-01", "2026-05-03", "/a"),
+                    try s("old", "2026-05-01", "2026-05-01", "/b")]
+        func ids(_ f: UsageFilter) -> [String] { SessionInfo.matching(list, f).map(\.id) }
+        #expect(ids(UsageFilter()) == ["new", "over", "old"])
+        #expect(ids(UsageFilter(from: "2026-05-03")) == ["new", "over"])
+        #expect(ids(UsageFilter(from: "2026-05-02", to: "2026-05-05")) == ["over"])
+        #expect(ids(UsageFilter(to: "2026-05-01")) == ["over", "old"])
+        #expect(ids(UsageFilter(model: "other", project: "/b")) == ["old"])
     }
 }
 
@@ -1034,7 +1629,79 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
 
     private func due(_ quotas: [QuotaWindow], sent: [String] = [], threshold: Int = 20, full: Bool = true,
                      now: Date? = nil) -> (alerts: [QuotaAlert], sent: [String]) {
-        QuotaAlert.due(quotas, sent: sent, threshold: threshold, full: full, now: now ?? self.now)
+        due(quotas, sent: sent, .init(threshold: threshold, full: full), now: now)
+    }
+
+    private func due(_ quotas: [QuotaWindow], sent: [String] = [], _ wanted: QuotaAlert.Wanted,
+                     now: Date? = nil) -> (alerts: [QuotaAlert], sent: [String]) {
+        let now = now ?? self.now
+        return QuotaAlert.due(quotas.map { QuotaInfo(q: $0, samples: [], now: now) }, sent: sent, wanted: wanted, now: now)
+    }
+
+    @Test func aQuotaIsBackAfterItsLimitOnly() {
+        let back = QuotaAlert.Wanted(back: true)
+        let later = Date(timeIntervalSince1970: reset + 1)
+        #expect(due([window(99)], back).sent.isEmpty)
+        let blocked = due([window(100)], back)
+        #expect(blocked.alerts.isEmpty && blocked.sent == ["claude|5 h@16667?"])
+        // Still blocked, a moving reset time, rounding, or a reading missing before the reset.
+        for q in [[window(100)], [window(100, reset: reset + 61)], [window(98)], []] {
+            let r = due(q, sent: blocked.sent, back)
+            #expect(r.alerts.isEmpty && r.sent == blocked.sent)
+        }
+        // At the reset, with or without a new window, or earlier if the provider gives it back.
+        for (q, t) in [([], later), ([window(3, reset: reset + 18_000)], later), ([window(0)], now)] {
+            let r = due(q, sent: blocked.sent, back, now: t)
+            #expect(r.alerts.map(\.kind) == [.back] && r.alerts.first?.q.provider == "claude" && r.alerts.first?.q.label == "5 h")
+            #expect(r.sent == blocked.sent)  // until macOS takes it
+        }
+        // Much later than the reset, but still within the delay.
+        #expect(due([], sent: blocked.sent, back, now: later.addingTimeInterval(QuotaAlert.backFor - 60)).alerts.count == 1)
+        for (wanted, t) in [(back, later.addingTimeInterval(QuotaAlert.backFor)), (QuotaAlert.Wanted(full: true), now)] {
+            let r = due([], sent: blocked.sent, wanted, now: t)
+            #expect(r.alerts.isEmpty && r.sent.isEmpty)
+        }
+    }
+
+    @Test func aQuotaIsNotBackWhileAnotherWindowBlocks() {
+        let back = QuotaAlert.Wanted(back: true)
+        let later = Date(timeIntervalSince1970: reset + 1)
+        let week = window(100, reset: reset + 86_400, label: "7 j")
+        let sent = due([window(100), week, window(100, provider: "codex")], back).sent
+        #expect(sent.count == 3)
+        let r = due([week], sent: sent, back, now: later)
+        #expect(r.alerts.map(\.q.provider) == ["codex"])
+        #expect(r.sent == ["claude|7 j@18107?", "codex|5 h@16667?"])
+        // Both end together: one notification.
+        let both = due([window(100), window(100, label: "7 j")], back).sent
+        let one = due([], sent: both, back, now: later)
+        #expect(one.alerts.count == 1 && one.sent.count == 1)
+    }
+
+    @Test func runningOutIsToldOncePerWindow() {
+        let wanted = QuotaAlert.Wanted(runOut: true)
+        // 2 h into a 5 h window: 60 % used lasts 3 h 20 min.
+        let t = Date(timeIntervalSince1970: reset - 3 * 3600)
+        let r = due([window(60)], wanted, now: t)
+        #expect(r.alerts.map(\.kind) == [.runOut] && r.sent == ["claude5 h@16667~"])
+        #expect(abs(r.alerts[0].runsOutAt!.timeIntervalSince1970 - (reset - 6000)) < 1)
+        #expect(due([window(70, reset: reset + 1)], sent: r.sent, wanted, now: t).alerts.isEmpty)
+        #expect(due([window(39)], wanted, now: t).alerts.isEmpty)
+        #expect(due([window(60)], wanted, now: Date(timeIntervalSince1970: reset - 4.5 * 3600)).alerts.isEmpty)  // too early
+        #expect(due([window(60)], .init(threshold: 20, full: true, back: true), now: t).alerts.isEmpty)  // off
+        #expect(due([window(100)], wanted, now: t).alerts.isEmpty)
+        // The low alert says it all.
+        #expect(due([window(85)], .init(threshold: 20, runOut: true), now: t).alerts.map(\.kind) == [.low])
+        let stale = QuotaInfo(q: window(60), samples: [QuotaSample(provider: "claude", label: "5 h", t: t.timeIntervalSince1970 - 3600,
+                                                                   used: 60, resets: reset, src: "live")], now: t)
+        #expect(QuotaAlert.due([stale], sent: [], wanted: wanted, now: t).alerts.isEmpty)
+    }
+
+    @Test func theBudgetForecastNeedsAFewDaysAndABudgetLeft() {
+        #expect(Store.willExceed(100, spent: 30, projection: 150, day: 5))
+        #expect(!Store.willExceed(100, spent: 30, projection: 150, day: 4))
+        #expect(!Store.willExceed(100, spent: 30, projection: 100, day: 20))
+        #expect(!Store.willExceed(100, spent: 100, projection: 150, day: 20))
     }
 
     @Test func aMovingResetTimeDoesNotAlertTwice() {
@@ -1057,7 +1724,7 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
     @Test func thresholdAndLimitAlertOnceEach() {
         let low = due([window(85)])
         let full = due([window(100)], sent: low.sent)
-        #expect(full.alerts.map(\.exhausted) == [true] && full.alerts.first?.id.hasSuffix("!") == true)
+        #expect(full.alerts.map(\.kind) == [.full] && full.alerts.first?.id.hasSuffix("!") == true)
         #expect(due([window(100, reset: reset - 1)], sent: full.sent).alerts.isEmpty)
         #expect(due([window(79)]).alerts.isEmpty)
         #expect(due([window(80)]).alerts.count == 1)
@@ -1117,14 +1784,83 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         let disk = QuotaDisk(url: dir.appendingPathComponent("quota.json"))
         #expect(disk.load().isEmpty)
         // Big writes first: run side by side, they would finish after the small ones.
-        for n in stride(from: 4000, through: 0, by: -200) { disk.save((0...n).map(sample)) }
+        for n in stride(from: 4000, through: 0, by: -200) {
+            var x = sample(0)
+            x.used = Double(n)
+            disk.save([x] + (1...(n + 1)).map(sample), now: Date(timeIntervalSince1970: 0))
+        }
         disk.wait()
-        #expect(disk.load() == [sample(0)])
+        #expect(disk.load().first { $0.key == sample(0).key }?.used == 0)
+    }
+
+    private struct Refused: Error {}
+
+    @Test func undecodableQuotaHistoryIsSetAside() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk = QuotaDisk(url: dir.appendingPathComponent("quota.json"))
+        let broken = Data("[{\"provider\":".utf8)
+        try broken.write(to: disk.url)
+        #expect(disk.load().isEmpty)
+        disk.save([sample(1)], now: Date(timeIntervalSince1970: 0))
+        disk.wait()
+        #expect(disk.load() == [sample(1)])
+        #expect(disk.files.count == 2)
+        #expect(try Data(contentsOf: #require(disk.files.last)) == broken)
+
+        #expect(disk.reset { if $0 == disk.url { throw Refused() }; try FileManager.default.removeItem(at: $0) } == (false, false))
+        #expect(disk.files == [disk.url] && disk.load() == [sample(1)])
+        #expect(disk.reset(remove: FileManager.default.removeItem(at:)) == (true, true))
+        #expect(disk.load().isEmpty)
+    }
+
+    @Test func unreadableQuotaHistoryIsKeptThenMerged() async throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk = QuotaDisk(url: dir.appendingPathComponent("quota.json"))
+        let now = Date().timeIntervalSince1970
+        func reading(_ ago: Double) -> QuotaSample {
+            QuotaSample(provider: "p", label: "5 h", t: now - ago, used: ago, resets: now + 3600, src: "live")
+        }
+        disk.save([reading(60), reading(QuotaSample.kept + 60)])
+        disk.wait()
+        let access = { (mode: Int) in try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: disk.url.path) }
+        try access(0o000)
+        let store = Store(disk: disk, start: false)
+        store.merge([reading(30)])
+        store.flushAndWait()
+        try access(0o600)
+        #expect(Set(disk.load()) == [reading(60), reading(QuotaSample.kept + 60)])
+        // The failed write is tried again without a new reading, and what could not be loaded comes back.
+        for _ in 0..<200 where Set(disk.load()) != [reading(60), reading(30)] {
+            store.flushAndWait()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(Set(disk.load()) == [reading(60), reading(30)])
+        for _ in 0..<200 where store.quotaSamples.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(Set(store.quotaSamples) == [reading(60), reading(30)])
+    }
+
+    @Test func erasingKeepsOnScreenWhatIsStillOnDisk() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk = QuotaDisk(url: dir.appendingPathComponent("quota.json"))
+        let store = Store(disk: disk, start: false)
+        let now = Date().timeIntervalSince1970
+        store.merge([QuotaSample(provider: "p", label: "5 h", t: now, used: 10, resets: now + 3600, src: "live")])
+        store.flushAndWait()
+        #expect(store.resettableBytes() > 0)
+        #expect(!store.resetHistory { _ in throw Refused() })
+        #expect(store.quotas.count == 1 && disk.load().count == 1)
+        #expect(store.resetHistory(remove: FileManager.default.removeItem(at:)))
+        store.flushAndWait()
+        #expect(store.quotas.isEmpty && disk.load().isEmpty && store.resettableBytes() == 0)
     }
 
     /// Puts back the preferences of the test process that the store writes.
     private func keepingPreferences(_ body: () -> Void) {
-        let keys = ["alertedQuotas", "quotaAlert", "quotaAlertFull"], d = UserDefaults.standard
+        let keys = ["alertedQuotas", "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack", "monthlyBudget",
+                    "hidden", "projectBudgets", "projectBudgetsSent"], d = UserDefaults.standard
         let old = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, old) { d.set(v, forKey: k) } }
         body()
@@ -1136,9 +1872,11 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         keepingPreferences {
             let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
             var posted: [String] = []
-            store.post = { _, body, _ in posted.append(body) }
+            store.post = { notice, done in posted.append(notice.body); done(.sent) }
             store.quotaAlert = 20
             store.quotaAlertFull = true
+            store.quotaAlertRunOut = false
+            store.quotaAlertBack = false
             let provider = "test-" + UUID().uuidString
             // Just before a minute boundary, then just after it.
             let reset = (Date().timeIntervalSince1970 / 60).rounded(.up) * 60 + 7200
@@ -1160,13 +1898,213 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         }
     }
 
+    @Test func anAlertMacOSRefusedIsSentLater() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [Notice] = []
+            var answers: [@MainActor (NoticeResult) -> Void] = []
+            store.post = { notice, done in posted.append(notice); answers.append(done) }
+            store.quotaAlert = 20
+            store.quotaAlertFull = false
+            store.quotaAlertRunOut = false
+            store.quotaAlertBack = false
+            let provider = "test-" + UUID().uuidString
+            let reset = Date().addingTimeInterval(7200)
+            @MainActor func read(_ used: Double, ago: Double) {
+                let w = QuotaWindow(provider: provider, label: "5 h", usedPercent: used, resetsAt: reset, source: "live")
+                store.apply(.success(LiveReading(windows: [w], at: Date().addingTimeInterval(-ago))))
+            }
+            read(85, ago: 50)
+            read(86, ago: 40)  // macOS has not answered yet
+            #expect(posted.count == 1 && posted.first?.page == provider)
+            answers[0](.refused)
+            #expect(store.noticeProblem != nil)
+            read(87, ago: 30)
+            #expect(posted.count == 2 && posted.last?.id == posted.first?.id)
+            answers[1](.sent)
+            #expect(store.noticeProblem == nil)
+            read(88, ago: 20)
+            #expect(posted.count == 2)
+        }
+    }
+
+    @Test func aQuotaBackIsToldUntilMacOSTakesIt() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [Notice] = []
+            var answer = NoticeResult.refused
+            store.post = { notice, done in posted.append(notice); done(answer) }
+            store.quotaAlert = 0
+            store.quotaAlertFull = false
+            store.quotaAlertRunOut = false
+            store.quotaAlertBack = true
+            let provider = "test-" + UUID().uuidString
+            let reset = Date().addingTimeInterval(7200)
+            @MainActor func read(_ used: Double, ago: Double) {
+                let w = QuotaWindow(provider: provider, label: "5 h", usedPercent: used, resetsAt: reset, source: "live")
+                store.apply(.success(LiveReading(windows: [w], at: Date().addingTimeInterval(-ago))))
+            }
+            read(100, ago: 50)
+            #expect(posted.isEmpty)
+            read(0, ago: 40)
+            #expect(posted.count == 1 && posted.first?.page == provider)
+            #expect(posted.first?.body == "Le quota est de nouveau disponible.")
+            answer = .sent
+            read(1, ago: 30)
+            #expect(posted.count == 2)
+            read(2, ago: 20)
+            #expect(posted.count == 2)
+        }
+    }
+
+    /// Costs a known amount: the price of a million input tokens times `millions`.
+    private func usage(_ provider: String, _ key: String, millions: Int = 1) -> UsageRecord {
+        UsageRecord(provider: provider, model: "claude-opus-4-1", project: (key as NSString).lastPathComponent,
+                    day: Day.string(Date()), input: millions * 1_000_000, messages: 1, projectKey: key)
+    }
+
+    @Test func hiddenAgentsAndProjectsAreKeptButNotCounted() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            store.post = { _, done in done(.sent) }
+            store.monthlyBudget = 0
+            let now = Date()
+            func session(_ id: String, _ key: String) -> SessionInfo {
+                SessionInfo(id: id, projectKey: key, project: key, model: "m", start: now, last: now,
+                            messages: 1, tokens: 1, cost: 1, active: 0)
+            }
+            let scan = Scan(records: [usage("claude", "/w/a"), usage("claude", "/w/b"), usage("codex", "/w/a")],
+                            hours: [HourBucket(provider: "claude", hour: 1, tokens: 1, cost: 1, projectKey: "/w/a"),
+                                    HourBucket(provider: "codex", hour: 1, tokens: 1, cost: 1, projectKey: "/w/b")],
+                            providers: ["claude", "codex"].map {
+                                ProviderInfo(id: $0, name: $0.uppercased(), symbol: "x", status: .active(records: 1), paths: [])
+                            },
+                            sessions: [session("1", "/w/a"), session("2", "/w/b")])
+            store.show(scan)
+            let total = store.monthCost
+            #expect(store.records.count == 3 && total > 0)
+
+            store.hide(project: "/w/a", true)
+            #expect(store.records.map(\.projectKey) == ["/w/b"])
+            #expect(store.hours.map(\.projectKey) == ["/w/b"] && store.sessions.map(\.id) == ["2"])
+            #expect(abs(store.monthCost - total / 3) < 1e-9)  // no figure kept from before
+            #expect(store.all.records.count == 3 && store.allProjects.count == 2)
+            #expect(store.projectName("/w/a") == "a")
+
+            store.hide(provider: "claude", true)
+            #expect(store.records.isEmpty && store.sessions.isEmpty && store.providers.map(\.id) == ["codex"])
+            #expect(store.providerName("claude") == "CLAUDE" && store.all.providers.count == 2)
+            #expect(Hidden.load() == Hidden(providers: ["claude"], projects: ["/w/a"]))
+
+            // A new launch and a new scan hide the same things.
+            let again = Store(disk: QuotaDisk(url: dir.appendingPathComponent("other.json")), start: false)
+            again.show(scan)
+            #expect(again.records.isEmpty)
+
+            store.hide(project: "/w/a", false)
+            store.hide(provider: "claude", false)
+            #expect(store.records.count == 3 && Hidden.load().isEmpty)
+        }
+    }
+
+    @Test func hidingAnAgentHidesItsQuotaWithoutAFalseAlert() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [Notice] = []
+            store.post = { notice, done in posted.append(notice); done(.sent) }
+            store.monthlyBudget = 0
+            store.quotaAlert = 0
+            store.quotaAlertFull = true
+            store.quotaAlertRunOut = false
+            store.quotaAlertBack = true
+            let provider = "test-" + UUID().uuidString
+            func waiting() -> Bool {
+                "\(UserDefaults.standard.object(forKey: "alertedQuotas") ?? "")".contains(provider + "|")
+            }
+            let w = QuotaWindow(provider: provider, label: "5 h", usedPercent: 100,
+                                resetsAt: Date().addingTimeInterval(7200), source: "live")
+            store.apply(.success(LiveReading(windows: [w], at: Date().addingTimeInterval(-30))))
+            let before = posted.count
+            #expect(before == 1 && store.quotas.count == 1 && waiting())
+            store.hide(provider: provider, true)
+            #expect(store.quotas.isEmpty && posted.count == before && !waiting())
+            store.hide(provider: provider, false)
+            #expect(store.quotas.count == 1 && posted.count == before)
+        }
+    }
+
+    @Test func projectBudgetsAlertOncePerLevelWithoutAGeneralBudget() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            for k in [Hidden.key, ProjectBudgetDisk.budgets, ProjectBudgetDisk.sent] { UserDefaults.standard.removeObject(forKey: k) }
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [Notice] = []
+            var answer = NoticeResult.refused
+            store.post = { notice, done in posted.append(notice); done(answer) }
+            store.monthlyBudget = 0
+            let key = "/w/a, b|c"
+            store.show(Scan(records: [usage("claude", key), usage("claude", "/w/other", millions: 50)]))
+            let spent = store.cost(store.records[0])
+
+            store.setBudget(0, project: key)
+            #expect(store.budgetsFollowed.isEmpty && posted.isEmpty && store.projectBudgets[key] == 0)
+
+            store.setBudget(spent / 0.9, project: key)
+            #expect(posted.count == 1 && ProjectBudgetDisk.loadSent().isEmpty)  // refused: tried again
+            answer = .sent
+            store.checkProjectBudgets()
+            store.checkProjectBudgets()
+            #expect(posted.count == 2 && posted.last?.title.contains("80 %") == true)
+
+            store.setBudget(spent, project: key)
+            store.checkProjectBudgets()
+            #expect(posted.count == 3 && posted.last?.title.contains("100 %") == true)
+            #expect(ProjectBudgetDisk.load() == [key: spent] && ProjectBudgetDisk.loadSent().keys.sorted() == [key])
+
+            // Hidden: kept, not followed. Without any usage left, it can still be found and removed.
+            UserDefaults.standard.removeObject(forKey: ProjectBudgetDisk.sent)
+            store.hide(project: key, true)
+            #expect(store.budgetsFollowed.isEmpty && posted.count == 3 && store.projectBudgets[key] == spent)
+            store.show(Scan())
+            #expect(store.allProjects.map(\.key) == [key])
+            store.setBudget(nil, project: key)
+            store.hide(project: key, false)
+            #expect(store.allProjects.isEmpty && ProjectBudgetDisk.load().isEmpty)
+        }
+    }
+
+    @Test func hoursAndRecordsShareTheirProjectKeys() {
+        func entry(_ key: String, _ project: String, _ dir: String?) -> Entry {
+            Entry(key: key, ts: 1_780_000_000, model: "gpt-5", project: project, input: 10, output: 0,
+                  cacheRead: 0, cacheWrite: 0, dir: dir)
+        }
+        let (records, hours) = Store.aggregate([(Codex(), ScanOutput(entries: [
+            entry("1", "site", "/w/site"), entry("2", "site", nil), entry("3", "api", "/w/api"),
+        ]))])
+        #expect(Set(records.map(\.projectKey)) == ["/w/site", "/w/api"])
+        #expect(Set(hours.map(\.projectKey)) == ["/w/site", "/w/api"])
+        #expect(hours.reduce(0) { $0 + $1.tokens } == 30)
+    }
+
     @Test func csvExportReportsAWriteError() throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
-        let url = try store.exportCSV(to: dir)
+        let url = dir.appendingPathComponent("export.csv")
+        try store.writeCSV([], to: url)
         #expect(try String(contentsOf: url, encoding: .utf8).hasPrefix("day,provider,model"))
-        #expect(throws: (any Error).self) { try store.exportCSV(to: dir.appendingPathComponent("absent")) }
+        #expect(throws: (any Error).self) { try store.writeCSV([], to: dir.appendingPathComponent("absent/export.csv")) }
     }
 
     @Test func quittingSavesTheLastReadings() throws {

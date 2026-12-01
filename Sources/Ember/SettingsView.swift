@@ -12,8 +12,11 @@ final class SettingsFlags: ObservableObject {
     @Published var resetTyped = ""
     /// Result of the last reset, shown under the Danger zone (nil = nothing done yet).
     @Published var resetDone: Bool? = nil
+    @Published var export: ExportOptions?
     @Published var pricesAllTime = false
     @Published var pricesReloaded = false
+    @Published var noticeTesting = false
+    @Published var noticeTested = false
     /// `--settings-pane <name>` opens a given pane (used for screenshots).
     @Published var pane: SettingsPage? = CommandLine.arguments.firstIndex(of: "--settings-pane")
         .flatMap { $0 + 1 < CommandLine.arguments.count ? SettingsPage(rawValue: CommandLine.arguments[$0 + 1]) : nil } ?? .general
@@ -37,10 +40,10 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         switch self {
         case .general: "Démarrage et fréquence d'actualisation."
         case .menuBar: "Ce qu'Ember affiche à côté de la flamme."
-        case .alerts: "Budget mensuel et seuils de quota."
+        case .alerts: "Budgets mensuels et seuils de quota."
         case .claude: "Lecture du quota réel de ton abonnement Claude."
         case .data: "Prix appliqués à chaque modèle, export et historique."
-        case .sources: "Les IA détectées sur ce Mac et les fichiers lus."
+        case .sources: "Les IA détectées, les fichiers lus et ce qu'Ember affiche."
         case .about: "Version, mises à jour et confidentialité."
         }
     }
@@ -181,7 +184,7 @@ struct SidebarMaterial: NSViewRepresentable {
 struct SettingsView: View {
     @EnvironmentObject var store: Store
     @StateObject private var login = LoginState()
-    @StateObject private var flags = SettingsFlags()
+    @ObservedObject var flags: SettingsFlags
 
     var body: some View {
         HStack(spacing: 0) {
@@ -252,7 +255,7 @@ struct SettingsView: View {
         switch p {
         case .general: GeneralPane(login: login)
         case .menuBar: MenuBarPane()
-        case .alerts: AlertsPane()
+        case .alerts: AlertsPane(flags: flags)
         case .claude: ClaudePane()
         case .data: DataPane(flags: flags)
         case .sources: SourcesPane()
@@ -266,6 +269,7 @@ struct SettingsView: View {
 private struct GeneralPane: View {
     @EnvironmentObject var store: Store
     @ObservedObject var login: LoginState
+    @ObservedObject private var hotKey = HotKey.shared
 
     var body: some View {
         SettingsGroup("Démarrage") {
@@ -290,6 +294,19 @@ private struct GeneralPane: View {
                 } else {
                     Button("Actualiser maintenant") { store.refresh() }
                 }
+            }
+        }
+        SettingsGroup("Raccourci clavier", footer: "Ouvre ou ferme le menu d'Ember depuis n'importe quelle app.") {
+            SettingsRow(symbol: "keyboard", title: "Raccourci",
+                        detail: "Choisis-en un que tes autres apps n'utilisent pas.") {
+                Picker("Raccourci", selection: Binding { hotKey.choice } set: { hotKey.choose($0) }) {
+                    ForEach(HotKey.Choice.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            if let problem = hotKey.problem {
+                WarningText(problem).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
             }
         }
         SettingsGroup("Tableau de bord", footer: "Le style s'applique au graphique « Dépense » de l'aperçu et des pages par agent.") {
@@ -347,8 +364,9 @@ private struct MenuBarPane: View {
     @EnvironmentObject var store: Store
 
     var quotaProviders: [ProviderInfo] {
-        let ids = Set(store.quotas.map(\.provider)).union(["claude", "codex"])
-        return store.providers.filter { ids.contains($0.id) }
+        let ids = Set(store.quotas.map(\.provider)).union(["claude", "codex"]).subtracting(store.hidden.providers)
+        // The one chosen stays in the list even hidden, else the picker would look empty.
+        return store.all.providers.filter { ids.contains($0.id) || $0.id == store.menuProvider }
     }
 
     var body: some View {
@@ -367,7 +385,9 @@ private struct MenuBarPane: View {
                 SettingsRow(symbol: "gauge.with.dots.needle.50percent", title: "Quota suivi",
                             detail: "La fenêtre la plus proche de sa limite (5 h, 7 j…). Elle règle aussi la couleur et la jauge. Un « ? » signale un relevé ancien.") {
                     Picker("", selection: store.$menuProvider) {
-                        ForEach(quotaProviders) { p in Text(p.name).tag(p.id) }
+                        ForEach(quotaProviders) { p in
+                            Text(p.name + (store.hidden.providers.contains(p.id) ? " (masquée)" : "")).tag(p.id)
+                        }
                     }
                     .labelsHidden().fixedSize()
                 }
@@ -435,11 +455,12 @@ struct MenuBarPreview: View {
 
 private struct AlertsPane: View {
     @EnvironmentObject var store: Store
+    @ObservedObject var flags: SettingsFlags
 
     var body: some View {
         let budget = store.monthlyBudget
         let spent = store.monthCost
-        SettingsGroup("Budget mensuel", footer: "Notification à 80 % puis à 100 % du budget. Laisse 0 pour désactiver l'alerte.") {
+        SettingsGroup("Budget mensuel", footer: "Notification à 80 % puis à 100 % du budget. Le dépassement prévu est signalé une fois par mois, à partir du 5. Laisse 0 pour désactiver ces alertes.") {
             SettingsRow(symbol: "dollarsign.circle", title: "Budget", detail: "En équivalent API (USD).") {
                 TextField("Aucun", value: store.$monthlyBudget, format: .currency(code: "USD").precision(.fractionLength(0)))
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
@@ -459,8 +480,13 @@ private struct AlertsPane: View {
                 Text("Projection en fin de mois : \(money(store.monthProjection))").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
+            SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: "Prévenir si le budget risque d'être dépassé") {
+                Toggle("", isOn: store.$budgetForecast).labelsHidden().toggleStyle(.switch)
+            }
+            .disabled(budget <= 0)
         }
-        SettingsGroup("Quotas d'abonnement", footer: "Une seule notification par fenêtre (5 h, hebdomadaire…) et par seuil.") {
+        ProjectBudgetsGroup()
+        SettingsGroup("Quotas d'abonnement", footer: "Chaque alerte est envoyée une seule fois par fenêtre (5 h, hebdomadaire…). L'épuisement prévu tient compte du rythme depuis le début de la fenêtre : une courte période intense peut le déclencher.") {
             SettingsRow(symbol: "exclamationmark.triangle", title: "Prévenir quand il reste") {
                 Picker("", selection: store.$quotaAlert) {
                     Text("Jamais").tag(0)
@@ -471,11 +497,36 @@ private struct AlertsPane: View {
             SettingsRow(symbol: "xmark.octagon", title: "Prévenir quand la limite est atteinte") {
                 Toggle("", isOn: store.$quotaAlertFull).labelsHidden().toggleStyle(.switch)
             }
+            SettingsRow(symbol: "chart.line.downtrend.xyaxis", title: "Prévenir si le quota risque de s'épuiser",
+                        detail: "Si, à ce rythme, il ne tient pas jusqu'à sa réinitialisation.") {
+                Toggle("", isOn: store.$quotaAlertRunOut).labelsHidden().toggleStyle(.switch)
+            }
+            SettingsRow(symbol: "arrow.counterclockwise", title: "Prévenir quand le quota est de nouveau disponible",
+                        detail: "Après avoir atteint sa limite.") {
+                Toggle("", isOn: store.$quotaAlertBack).labelsHidden().toggleStyle(.switch)
+            }
         }
         SettingsGroup {
             SettingsRow(symbol: "bell", title: "Tester les notifications",
-                        detail: "Si rien n'apparaît, autorise Ember dans Réglages Système › Notifications.") {
-                Button("Envoyer") { store.notify("Ember", "Les notifications fonctionnent.", id: "test-" + UUID().uuidString) }
+                        detail: flags.noticeTesting ? "Envoi…" : flags.noticeTested && store.noticeProblem == nil
+                            ? "Notification envoyée. Si elle n'apparaît pas, regarde le mode Concentration et le style des alertes d'Ember."
+                            : "Envoie une notification d'essai.") {
+                Button("Envoyer") {
+                    flags.noticeTesting = true
+                    store.notify(Notice(title: "Ember", body: "Les notifications fonctionnent.", id: "test-" + UUID().uuidString)) { _ in
+                        flags.noticeTesting = false
+                        flags.noticeTested = true
+                    }
+                }
+                .disabled(flags.noticeTesting)
+            }
+            if let problem = store.noticeProblem {
+                HStack(spacing: 12) {
+                    WarningText(problem)
+                    Spacer()
+                    Button("Ouvrir les réglages de macOS") { Notifier.openSystemSettings() }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
             }
         }
     }
@@ -568,7 +619,7 @@ struct ModelPriceRow: Identifiable {
     /// Groups records by model, most expensive first.
     static func rows(_ rs: [UsageRecord], cost: (UsageRecord) -> Double) -> [ModelPriceRow] {
         var acc: [String: ModelPriceRow] = [:]
-        for r in rs where !r.model.isEmpty && r.model != "<synthetic>" && r.totalTokens > 0 {
+        for r in rs where r.needsPrice {
             acc[r.model, default: ModelPriceRow(model: r.model)].tokens += r.totalTokens
             acc[r.model]!.cost += cost(r)
             acc[r.model]!.providers.insert(r.provider)
@@ -602,7 +653,7 @@ struct PriceOrigin: View {
         let (c, s, t): (Color, String, String) = {
             guard let r = result else { return (.red, "questionmark.circle.fill", "Sans prix : compté 0 $") }
             let short = r.key.split(separator: "/").last.map(String.init) ?? r.key
-            if r.approximate { return (.orange, "approximately.equal", "Approché : prix de \(short)") }
+            if r.approximate { return (.orange, "equal.circle", "Approché : prix de \(short)") }
             let suffix = entry(r.key).map { " · \($0)" } ?? ""
             switch r.source {
             case .custom: return (.purple, "pencil.circle.fill", "Personnalisé" + suffix)
@@ -634,7 +685,7 @@ private struct DataPane: View {
         }
 
         SettingsGroup(title: "Prix des modèles utilisés",
-                      footer: "Prix en USD par million de tokens. Ordre de priorité : tes prix personnalisés, puis models.dev, puis les prix intégrés à Ember, puis le prix d'un modèle de la même famille (≈). Un modèle sans prix est compté 0 $.") {
+                      footer: "Prix en USD par million de tokens. Ordre de priorité : tes prix personnalisés, puis models.dev, puis les prix intégrés à Ember, puis le prix d'un modèle de la même famille (≈). Un modèle sans prix est compté 0 $. Les prix affichés sont les prix actuels : chaque usage est compté au prix connu de son jour.") {
             Picker("", selection: $flags.pricesAllTime) {
                 Text("30 jours").tag(false)
                 Text("Tout").tag(true)
@@ -661,8 +712,17 @@ private struct DataPane: View {
                 }
             }
             SettingsRow(symbol: "arrow.triangle.2.circlepath", tint: .purple, title: "Appliquer les modifications",
-                        detail: flags.pricesReloaded ? "Prix rechargés, coûts recalculés." : "Relit le fichier et recalcule tous les coûts.") {
+                        detail: !flags.pricesReloaded ? "Relit le fichier et recalcule tous les coûts."
+                            : Pricing.shared.problems.isEmpty ? "Prix rechargés, coûts recalculés."
+                            : "Fichier relu, avec des erreurs : coûts recalculés sans les prix ignorés.") {
                 Button("Recharger") { store.reloadPrices(); flags.pricesReloaded = true }
+            }
+            let problems = Pricing.shared.problems
+            if !problems.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(problems, id: \.self) { WarningText($0) }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
             }
             SettingsRow(symbol: "globe", tint: .blue, title: "Source des prix publics",
                         detail: priceSourcesText) {
@@ -670,13 +730,37 @@ private struct DataPane: View {
             }
         }
 
+        SettingsGroup("Actualiser les prix",
+                      footer: "Ember télécharge la liste publique de models.dev, sans rien envoyer sur ton usage. Un nouveau prix s'applique à partir du jour où Ember l'a vu : les usages plus anciens gardent leur prix. Si tu désactives l'option, Ember garde les prix déjà connus.") {
+            SettingsRow(symbol: "clock.arrow.circlepath", tint: .blue, title: "Actualiser chaque jour",
+                        detail: "Sans attendre une nouvelle version d'Ember.") {
+                Toggle("", isOn: store.$autoPrices).labelsHidden().toggleStyle(.switch)
+                    .accessibilityLabel("Actualiser les prix chaque jour")
+                    .onChange(of: store.autoPrices) { _, on in if on { store.refreshPrices() } }
+            }
+            SettingsRow(symbol: "calendar", tint: .blue, title: "Dernière vérification",
+                        detail: Pricing.shared.checked.date?.formatted(.relative(presentation: .named)).capitalizedFirst ?? "Jamais") {
+                if store.pricesUpdating {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button("Actualiser") { store.refreshPrices(force: true) }
+                }
+            }
+            if let problem = store.pricesProblem {
+                WarningText(problem).padding(.horizontal, 14).padding(.vertical, 12)
+            }
+        }
+
         SettingsGroup("Fichiers") {
-            SettingsRow(symbol: "folder", title: "Dossier de données", detail: "Historiques de quota et de consommation, cache et prix personnalisés.") {
+            SettingsRow(symbol: "folder", title: "Dossier de données", detail: "Historiques de quota, de consommation et de prix, cache et prix personnalisés.") {
                 Button("Afficher dans le Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: Paths.support)) }
             }
-            SettingsRow(symbol: "square.and.arrow.up", title: "Exporter toute la consommation", detail: "Un fichier CSV : jour, source, modèle, projet, tokens, coût.") {
-                Button("Exporter en CSV…") { store.exportAndReveal() }
+            SettingsRow(symbol: "square.and.arrow.up", title: "Exporter la consommation", detail: "Un fichier CSV, pour la période, l'agent, le modèle et le projet de ton choix.") {
+                Button("Exporter en CSV…") { flags.export = ExportOptions() }
             }
+        }
+        .sheet(item: $flags.export) { o in
+            ExportSheet(options: o) { flags.export = nil }.environmentObject(store)
         }
 
         DangerZone(flags: flags)
@@ -716,7 +800,7 @@ private struct DataPane: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             ForEach(r.providers.sorted(), id: \.self) { id in
-                                if let p = store.providers.first(where: { $0.id == id }) {
+                                if let p = store.all.providers.first(where: { $0.id == id }) {
                                     ProviderIcon(id: p.id, symbol: p.symbol, size: 14).help(p.name)
                                 }
                             }
@@ -760,7 +844,7 @@ private struct SourcesPane: View {
     @EnvironmentObject var store: Store
 
     var body: some View {
-        let list = store.providers.filter { $0.status != .notInstalled }
+        let list = store.all.providers.filter { $0.status != .notInstalled }
         SettingsGroup(footer: "Ember lit ces fichiers en lecture seule, directement sur ton Mac. Les IA « sans données » sont installées mais ne laissent aucun compteur lisible.") {
             if list.isEmpty {
                 Text("Aucune IA détectée pour l'instant.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(20)
@@ -773,6 +857,7 @@ private struct SourcesPane: View {
                         if case .detectedNoData(let r) = p.status {
                             Text(r).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
+                        if let w = p.warning { WarningText(w) }
                         ForEach(p.paths, id: \.self) { path in
                             Text(path).font(.caption.monospaced()).foregroundStyle(.tertiary)
                                 .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
@@ -786,10 +871,18 @@ private struct SourcesPane: View {
                         badge("Sans données", .secondary)
                     case .notInstalled: EmptyView()
                     }
+                    Toggle("Afficher \(p.name)", isOn: Binding { !store.hidden.providers.contains(p.id) }
+                           set: { store.hide(provider: p.id, !$0) })
+                        .labelsHidden().toggleStyle(.switch).help("Afficher \(p.name)")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
             }
         }
+        HiddenProjectsGroup()
+        Text("Ce qui est masqué est toujours lu et conservé, mais ne compte plus dans les totaux, les budgets ni l'export. Les quotas d'une IA masquée disparaissent aussi de la barre des menus et des alertes.")
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
     }
 
     private func badge(_ t: String, _ c: Color) -> some View {
@@ -816,7 +909,7 @@ private struct AboutPane: View {
         }
         SettingsGroup("Confidentialité") {
             SettingsRow(symbol: "lock.shield", tint: .green, title: "Calculé sur ton Mac",
-                        detail: "Ember ne contacte que GitHub, pour ses mises à jour. Pour lire le quota Claude, il lance Claude Code, qui communique avec Anthropic.")
+                        detail: "Ember ne contacte que GitHub, pour ses mises à jour, et models.dev, pour les prix, sans envoyer tes données d'usage. Pour lire le quota Claude, il lance Claude Code, qui communique avec Anthropic.")
             SettingsRow(symbol: "chevron.left.forwardslash.chevron.right", title: "Code source") {
                 Link("GitHub", destination: URL(string: "https://github.com/AlexMouth/Ember")!)
             }
@@ -900,7 +993,7 @@ struct ResetConfirmSheet: View {
                 item("xmark.circle.fill", .red, "Historique de quota (35 jours) : perdu, les courbes repartent de zéro.")
                 item("xmark.circle.fill", .red, "Consommation des journaux supprimés (Claude Code, Codex, Gemini CLI) : perdue, totaux et coûts baissent d'autant.")
                 item("arrow.clockwise.circle.fill", .orange, "Cache de lecture : reconstruit au prochain scan, qui sera plus long.")
-                item("checkmark.circle.fill", .green, "Journaux de tes IA, réglages et prix personnalisés : conservés.")
+                item("checkmark.circle.fill", .green, "Journaux de tes IA, réglages, prix personnalisés et historique des prix : conservés.")
                 item("trash.circle.fill", .secondary, "Les fichiers (\(ByteCountFormatter.string(fromByteCount: store.resettableBytes(), countStyle: .file))) vont dans la Corbeille : tu peux encore les récupérer depuis le Finder.")
             }
             .padding(12)
@@ -916,7 +1009,7 @@ struct ResetConfirmSheet: View {
             }
 
             HStack {
-                Button("Exporter en CSV d'abord…") { store.exportAndReveal() }
+                Button("Exporter en CSV d'abord…") { store.export(store.all.records) }
                 Spacer()
                 Button("Annuler") { dismiss() }
                     .keyboardShortcut(.cancelAction)

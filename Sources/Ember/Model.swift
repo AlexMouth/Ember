@@ -15,7 +15,11 @@ struct UsageRecord: Codable, Hashable, Identifiable {
     var messages: Int = 0
     /// True when the token split is unknown and the cost uses a blended rate.
     var estimated: Bool = false
-    var id: String { "\(provider)|\(model)|\(project)|\(day)" }
+    /// Folder of the project, or its name when the folder is unknown (see `ProjectNames`). Never shown nor exported.
+    var projectKey: String = ""
+    var id: String { "\(provider)|\(model)|\(projectKey.isEmpty ? project : projectKey)|\(day)" }
+    /// Claude Code writes `<synthetic>` for its own messages, which cost nothing.
+    var needsPrice: Bool { !model.isEmpty && model != "<synthetic>" && totalTokens > 0 }
     var totalTokens: Int { input + output + cacheRead + cacheWrite }
 
     mutating func add(_ o: UsageRecord) {
@@ -28,11 +32,12 @@ struct UsageRecord: Codable, Hashable, Identifiable {
 }
 
 extension UsageRecord {
-    /// One entry on its own. Every cost starts from here, so no token count is left out.
-    init(_ e: Entry, provider: String, day: String = "") {
-        self.init(provider: provider, model: e.model, project: e.project, day: day, input: e.input, output: e.output,
+    /// One entry on its own. Every cost starts from here, so neither a token count nor the day's price is left out.
+    init(_ e: Entry, provider: String) {
+        self.init(provider: provider, model: e.model, project: e.project,
+                  day: Day.string(Date(timeIntervalSince1970: e.ts)), input: e.input, output: e.output,
                   cacheRead: e.cacheRead, cacheWrite: e.cacheWrite, cacheWrite1h: e.cacheWrite1h ?? 0,
-                  messages: 1, estimated: e.estimated)
+                  messages: 1, estimated: e.estimated, projectKey: ProjectNames.key(dir: e.dir, name: e.project))
     }
 }
 
@@ -42,6 +47,7 @@ struct HourBucket: Codable, Hashable {
     var hour: Int  // unix seconds / 3600
     var tokens: Int
     var cost: Double
+    var projectKey = ""
 }
 
 enum ProviderStatus: Equatable {
@@ -57,6 +63,7 @@ struct ProviderInfo: Identifiable, Equatable {
     var status: ProviderStatus
     var paths: [String]  // what the app reads, shown in the privacy pane
     var installed = true  // false: only the usage of its deleted logs is left
+    var warning: String? = nil  // what the last scan could not read
 }
 
 enum Day {
@@ -76,7 +83,35 @@ enum Day {
         return f
     }()
     static let isoPlain = ISO8601DateFormatter()
-    static func parse(_ s: String) -> Date? { iso.date(from: s) ?? isoPlain.date(from: s) }
+    static func parse(_ s: String) -> Date? { utc(s) ?? iso.date(from: s) ?? isoPlain.date(from: s) }
+
+    /// "2026-05-01T10:00:00Z", with or without milliseconds: what the logs use. The formatters took
+    /// most of a first scan. Anything else, or any invalid date, returns nil and is left to them.
+    static func utc(_ s: String) -> Date? {
+        let u = Array(s.utf8)
+        guard u.count == 20 || u.count == 24, u.last == UInt8(ascii: "Z") else { return nil }
+        for (i, c) in zip([4, 7, 10, 13, 16], "--T::".utf8) where u[i] != c { return nil }
+        if u.count == 24, u[19] != UInt8(ascii: ".") { return nil }
+        func number(_ from: Int, _ count: Int) -> Int? {
+            var n = 0
+            for c in u[from..<from + count] {
+                guard c >= 48, c <= 57 else { return nil }
+                n = n * 10 + Int(c) - 48
+            }
+            return n
+        }
+        guard let y = number(0, 4), let m = number(5, 2), let d = number(8, 2),
+              let h = number(11, 2), let min = number(14, 2), let sec = number(17, 2),
+              let ms = u.count == 24 ? number(20, 3) : 0,
+              y >= 1970, (1...12).contains(m), d >= 1, h < 24, min < 60, sec < 60 else { return nil }
+        let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+        let lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+        guard d <= lengths[m - 1] else { return nil }
+        let before = y - 1
+        let days = before * 365 + before / 4 - before / 100 + before / 400 - 719_162  // up to 1970-01-01
+            + lengths[..<(m - 1)].reduce(0, +) + d - 1
+        return Date(timeIntervalSince1970: Double((days * 86400 + h * 3600 + min * 60 + sec) * 1000 + ms) / 1000)
+    }
 }
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
@@ -93,8 +128,10 @@ func shortProject(_ cwd: String) -> String {
     return (cwd as NSString).lastPathComponent
 }
 
-/// The Claude Code conversation that produced the most recent activity.
-struct SessionInfo: Equatable {
+/// A Claude Code conversation.
+struct SessionInfo: Equatable, Identifiable {
+    var id: String
+    var projectKey: String
     var project: String
     var model: String
     var start: Date
@@ -117,16 +154,19 @@ struct SessionInfo: Equatable {
         return zip(t, t.dropFirst()).reduce(0) { $1.1 - $1.0 < pause ? $0 + $1.1 - $1.0 : $0 }
     }
 
-    static func latest(from entries: [Entry]) -> SessionInfo? {
-        guard let newest = entries.filter({ $0.session != nil }).max(by: { $0.ts < $1.ts }), let id = newest.session
-        else { return nil }
-        let mine = entries.filter { $0.session == id }
-        let cost = mine.reduce(0.0) { $0 + Pricing.shared.cost(UsageRecord($1, provider: "claude")) }
-        return SessionInfo(
-            project: newest.project, model: newest.model,
-            start: Date(timeIntervalSince1970: mine.map(\.ts).min() ?? newest.ts),
-            last: Date(timeIntervalSince1970: newest.ts), messages: mine.count,
-            tokens: mine.reduce(0) { $0 + $1.input + $1.output + $1.cacheRead + $1.cacheWrite }, cost: cost,
-            active: activeTime(mine.map(\.ts)))
+    /// The conversations, most recent first.
+    static func all(from entries: [Entry], names: ProjectNames = ProjectNames([])) -> [SessionInfo] {
+        Dictionary(grouping: entries.filter { $0.session != nil }, by: { $0.session! }).compactMap { id, mine in
+            guard let newest = mine.max(by: { $0.ts < $1.ts }) else { return nil }
+            let key = names.resolve(ProjectNames.key(dir: newest.dir, name: newest.project), provider: "claude")
+            return SessionInfo(
+                id: id, projectKey: key, project: names.label(key), model: newest.model,
+                start: Date(timeIntervalSince1970: mine.map(\.ts).min() ?? newest.ts),
+                last: Date(timeIntervalSince1970: newest.ts), messages: mine.count,
+                tokens: mine.reduce(0) { $0 + $1.input + $1.output + $1.cacheRead + $1.cacheWrite },
+                cost: mine.reduce(0.0) { $0 + Pricing.shared.cost(UsageRecord($1, provider: "claude")) },
+                active: activeTime(mine.map(\.ts)))
+        }
+        .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
     }
 }

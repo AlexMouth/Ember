@@ -46,13 +46,17 @@ Un clic ouvre le popover :
 
 <kbd>⌘R</kbd> actualiser · <kbd>⌘D</kbd> tableau de bord · <kbd>⌘,</kbd> réglages · <kbd>⌘Q</kbd> quitter
 
+Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce popover depuis n'importe quelle app. Choisis-le dans *Réglages › Général*.
+
 ### Tableau de bord
 
-- **Vue d'ensemble :** dépense, tokens, rythme et projection du mois.
+- **Vue d'ensemble :** dépense, tokens, rythme et projection du mois. Les modèles sans prix ou à prix approché sont signalés sous les totaux.
 - **Courbes de quota :** consommation réelle face au rythme idéal, zones d'avance et de retard, projection au rythme actuel et infobulle au survol.
-- **Classements :** modèles et projets triés par coût, avec barre proportionnelle et part du total.
+- **Classements :** modèles et projets triés par coût, avec barre proportionnelle et part du total. Les projets du même nom sont distingués par leur dossier parent. Clique sur une ligne pour ne voir que ce modèle ou ce projet dans toutes les pages.
+- **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix.
 - **Répartition des tokens :** entrée, sortie, lecture et écriture du cache, sur une échelle logarithmique pour que les petites catégories restent lisibles.
 - **Une page par agent,** avec ses propres modèles, projets et tokens.
+- **Sessions Claude Code :** sur la page de Claude, l'historique des sessions avec le projet, la date, le temps actif, les tokens, le coût et le dernier modèle utilisé. Les filtres par période et par projet s'y appliquent. Le coût et les tokens portent toujours sur toute la session.
 
 Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages › Général › Tableau de bord* :
 
@@ -75,14 +79,18 @@ Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage
 
 ### Alertes
 
-- **Budget mensuel :** notification à 80 % puis à 100 %.
-- **Quota :** notification au seuil de ton choix (un seul : 30, 20, 10 ou 5 % restants), puis une autre quand la limite est atteinte. Chacune se désactive séparément.
+- **Budget mensuel :** notification à 80 % puis à 100 %. À partir du 5 du mois, une autre te prévient si la projection dépasse le budget.
+- **Budget par projet :** un montant mensuel pour chaque projet de ton choix, avec les mêmes alertes à 80 % et à 100 %. La dépense de chacun s'affiche dans la vue d'ensemble.
+- **Quota :** notification au seuil de ton choix (un seul : 30, 20, 10 ou 5 % restants), quand la limite est atteinte, puis quand le quota est de nouveau disponible. Une autre, désactivée au départ, te prévient s'il risque de s'épuiser avant sa réinitialisation. Chacune se désactive séparément.
+- **Un clic** sur une notification ouvre la page concernée.
 
 ### Réglages
 
 - Une fenêtre dans l'esprit de Réglages Système, avec un aperçu en direct de l'icône de la barre des menus.
 - **Données et prix :** pour chaque modèle utilisé, le prix appliqué, le coût total et l'origine du prix.
-- **Export CSV** de toute la consommation, et accès en un clic au dossier de données.
+- **Export CSV :** choisis la période, l'agent, le modèle, le projet et l'emplacement du fichier. Depuis le tableau de bord, l'export reprend les filtres affichés. Le fichier contient le nom des projets, jamais leur chemin. Pour Codex, la colonne `messages` compte les relevés d'usage.
+- **Masquage :** dans *Sources*, masque les agents et les projets qui ne t'intéressent pas. Ils disparaissent de l'affichage, des totaux, des alertes et de l'export. Leurs données sont toujours lues et conservées : tu peux les réafficher à tout moment.
+- **Dossier de données** accessible en un clic.
 - **Zone de danger :** effacement des données d'Ember, protégé par une confirmation par saisie.
 
 ### Mises à jour intégrées
@@ -94,10 +102,12 @@ Ember se met à jour depuis les Releases GitHub. Chaque archive porte une **sign
 | Agent | Dépense et tokens | Quota | Source lue |
 | --- | :---: | :---: | --- |
 | **Claude Code** | ✓ | ✓ en direct | `~/.claude/projects/**/*.jsonl` |
-| **Codex** | ✓ | ✓ | `~/.codex/sessions/**/*.jsonl` |
-| **Gemini CLI** | ✓ | — | `~/.gemini/tmp/*/chats/*.json` |
+| **Codex** | ✓ | ✓ | `~/.codex/sessions/**/*.jsonl` et `.jsonl.zst` |
+| **Gemini CLI** | ✓ | — | `~/.gemini/tmp/*/chats/**/*.jsonl` et, pour les anciennes versions, `~/.gemini/tmp/*/chats/*.json` |
 | **Kiro CLI** | ✓ | — | base SQLite locale de Kiro |
 | **Cursor** | ✓ si disponible | — | `state.vscdb` |
+
+Codex compresse ses anciennes sessions : pour les lire, Ember a besoin de `zstd` (`brew install zstd`). Sans lui, il estime leur usage à partir du total enregistré par Codex, quand il existe, et le signale dans les Sources.
 
 Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, ChatGPT, Kimi…) et les liste dans les Sources, même lorsqu'elles ne laissent aucun compteur lisible.
 
@@ -121,9 +131,9 @@ Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, C
 > [!IMPORTANT]
 > **Tout est calculé sur ton Mac.** Ember n'a ni compte ni serveur, ne collecte rien et n'envoie aucune statistique d'usage.
 
-- **Fichiers :** les journaux des agents sont ouverts en lecture seule. Le cache, l'historique de quota (35 jours) et l'historique d'usage restent dans `~/Library/Application Support/Ember`.
-- **Journaux supprimés :** quand un journal de Claude Code, Codex ou Gemini CLI disparaît, l'usage qu'Ember y avait déjà lu est conservé, sans limite de durée et sans être compté deux fois. Seuls les dates, modèles, projets, tokens et identifiants sont enregistrés, jamais le contenu des conversations. Un journal supprimé avant qu'Ember l'ait lu ne peut pas être récupéré. Pour tout effacer, ouvre la *Zone de danger* des réglages.
-- **Réseau :** Ember ne contacte que GitHub, pour ses mises à jour.
+- **Fichiers :** les journaux des agents sont ouverts en lecture seule. Le cache, l'historique de quota (35 jours), l'historique d'usage et l'historique des prix restent dans `~/Library/Application Support/Ember`.
+- **Journaux supprimés :** quand un journal de Claude Code, Codex ou Gemini CLI disparaît, l'usage qu'Ember y avait déjà lu est conservé, sans limite de durée et sans être compté deux fois. Seuls les dates, modèles, projets (nom et chemin du dossier), tokens et identifiants sont enregistrés, jamais le contenu des conversations. Un journal supprimé avant qu'Ember l'ait lu ne peut pas être récupéré. Pour tout effacer, ouvre la *Zone de danger* des réglages.
+- **Réseau :** Ember ne contacte que GitHub, pour ses mises à jour, et models.dev, une fois par jour, pour télécharger la liste publique des prix. Aucune donnée d'usage n'est envoyée. Le téléchargement des prix se désactive dans *Réglages › Données et prix*.
 - **Claude Code :** pour lire le quota, Ember lance Claude Code. Celui-ci communique avec Anthropic et peut mettre à jour ses propres fichiers et sa connexion. Cette lecture se désactive dans *Réglages › Compte Claude*.
 
 ## Prix des modèles
@@ -133,11 +143,18 @@ Les coûts sont exprimés en **équivalent API** : ce que tu aurais payé à l'u
 | # | Source | Emplacement |
 | :---: | --- | --- |
 | 1 | **Tes prix personnalisés** | `~/Library/Application Support/Ember/pricing-overrides.json` |
-| 2 | **[models.dev](https://models.dev)**, copie intégrée à l'app | `Sources/Ember/Resources/pricing.json` |
+| 2 | **[models.dev](https://models.dev)**, copie intégrée à l'app puis actualisée chaque jour | `Sources/Ember/Resources/pricing.json`, puis `~/Library/Application Support/Ember/price-history.json` |
 | 3 | **Prix intégrés** pour les modèles absents de models.dev | `Sources/Ember/Resources/pricing-fallbacks.json` |
 | 4 | **Même famille (≈)** : un nouveau modèle hérite du prix de sa famille (`opus`, `sonnet`, `gpt-5`…) | `Sources/Ember/Resources/pricing-fallbacks.json` |
 
-Un modèle sans prix connu est compté **0 $** et signalé en rouge dans *Réglages › Données et prix*.
+Un modèle sans prix connu est compté **0 $** et signalé dans le popover, sous les totaux du tableau de bord et en rouge dans *Réglages › Données et prix*.
+
+**Changements de prix :** Ember garde les anciens prix de models.dev, et chaque usage est compté au prix connu de son jour. Un modèle retiré de models.dev garde son dernier prix. Tes prix personnalisés, eux, s'appliquent à tous les jours. Quelques limites :
+
+- un nouveau prix s'applique à partir du jour où Ember l'a vu, qui peut être postérieur à sa date officielle ;
+- les prix d'avant le premier relevé ne sont pas connus : le plus ancien prix connu les remplace ;
+- une correction faite par models.dev est traitée comme un changement de prix, et un prix payant qui passe à zéro est ignoré ;
+- les prix par palier (par exemple au-delà de 200 000 tokens de contexte) et le mode rapide ne sont pas pris en compte.
 
 Pour corriger un prix, clique sur **Ouvrir…** dans cette page, modifie le fichier, puis clique sur **Recharger** : pas besoin de relancer Ember. Les valeurs sont en USD par million de tokens, et le nom du modèle est insensible à la casse :
 
@@ -173,7 +190,7 @@ Lancer les tests :
 ./scripts/test.sh
 ```
 
-`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix, projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour. GitHub Actions est configuré pour la lancer à chaque push sur `main` et pour chaque pull request (`.github/workflows/tests.yml`).
+`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix, projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour. GitHub Actions est configuré pour la lancer à chaque push sur `main` et pour chaque pull request, puis pour construire l'app universelle et vérifier qu'elle contient les deux architectures et calcule le bon coût d'un journal fictif (`.github/workflows/tests.yml`).
 
 <details>
 <summary><b>Variables de compilation</b></summary>
@@ -217,9 +234,9 @@ La mise à jour intégrée refuse tout ZIP dont la signature est absente ou inva
 - Pour la créer, une seule fois : `swift scripts/sign_update.swift genkey`.
 - Sauvegarde-la : sans elle, les copies déjà installées ne peuvent plus se mettre à jour.
 
-**Notarisation** (facultative, nécessite un compte Developer ID) :
+**Notarisation** (facultative) : elle évite l'avertissement de macOS au premier lancement. Elle demande un compte Apple Developer payant, un certificat « Developer ID Application » dans le trousseau, ainsi que `notarytool` et `stapler`.
 
-1. Crée une fois un profil :
+1. Crée une fois un profil (`notarytool` demande le mot de passe d'app et le garde dans le trousseau) :
    ```bash
    xcrun notarytool store-credentials <profil> --apple-id <id> --team-id <équipe>
    ```
@@ -227,6 +244,8 @@ La mise à jour intégrée refuse tout ZIP dont la signature est absente ou inva
    ```bash
    SIGN_IDENTITY="Developer ID Application: Nom (TEAMID)" NOTARY_PROFILE=<profil> VERSION=x.y.z ./scripts/release.sh
    ```
+
+Le script vérifie l'identité avant de compiler. Il signe et fait notariser l'app, puis le DMG, et s'arrête si Apple en refuse un.
 
 </details>
 
@@ -239,7 +258,7 @@ La mise à jour intégrée refuse tout ZIP dont la signature est absente ou inva
 | --- | --- |
 | `Ember --dump` | affiche les totaux lus pour chaque agent |
 | `Ember --live` | lit une fois le quota Claude avec Claude Code |
-| `Ember --snapshot <dossier>` | rend les écrans principaux et les 4 styles de graphique en PNG |
+| `Ember --snapshot <dossier>` | rend en PNG les écrans principaux, les 4 styles de graphique, les réglages, les filtres et l'export |
 | `Ember --open-settings --settings-pane data` | ouvre directement une page des Réglages |
 
 Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icns.sh`.
@@ -256,6 +275,12 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Providers/` | lecteurs par agent et découverte automatique |
 | `Sources/Ember/Store.swift` | état, rafraîchissement, alertes |
 | `Sources/Ember/MenuBarState.swift` | contenu de la barre des menus |
+| `Sources/Ember/Filters.swift` | période et filtres des pages et de l'export |
+| `Sources/Ember/Projects.swift` | noms des projets, distingués par leur dossier |
+| `Sources/Ember/ProjectBudgets.swift` | budgets mensuels par projet |
+| `Sources/Ember/Hidden.swift` | agents et projets masqués |
+| `Sources/Ember/Export.swift` | export CSV |
+| `Sources/Ember/HotKey.swift` | raccourci clavier global |
 | `Sources/Ember/Quota.swift` | modèle et calculs de quota (rythme, projection) |
 | `Sources/Ember/LiveClaude.swift` | lecture du quota Claude en direct, avec Claude Code |
 | `Sources/Ember/QuotaViews.swift` | courbes, cartes, infobulles |
@@ -263,6 +288,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Screens.swift` | popover, tableau de bord, pages par agent |
 | `Sources/Ember/SettingsView.swift` | fenêtre des Réglages |
 | `Sources/Ember/Pricing.swift` | résolution des prix (personnalisé, models.dev, intégré, famille) |
+| `Sources/Ember/PriceBook.swift` | historique des prix et téléchargement depuis models.dev |
 | `Sources/Ember/Updater.swift` | mise à jour intégrée (signature Ed25519, retour arrière) |
 | `Sources/Ember/Debug.swift` | `--dump`, `--live` et `--snapshot` |
 | `Tests/EmberTests/` | tests swift-testing |

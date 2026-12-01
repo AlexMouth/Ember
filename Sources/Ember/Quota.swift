@@ -10,6 +10,8 @@ struct QuotaSample: Codable, Hashable, Sendable {
     var src: String
 
     var key: String { "\(provider)|\(label)|\(Int(t))" }
+    /// Seconds a reading is kept.
+    static let kept = 35 * 86_400.0
 }
 
 extension QuotaWindow {
@@ -44,39 +46,96 @@ enum QuotaMath {
 
 /// A quota notification to send.
 struct QuotaAlert: Equatable {
-    /// Also how the alert is remembered: "<window id>@<reset, in minutes>", plus "!" when the limit is reached.
+    /// The raw value ends the identifier of the alert.
+    enum Kind: String, CaseIterable {
+        case low = "", full = "!", runOut = "~", back = "?"
+    }
+
+    /// The alerts the user wants. `threshold`: % left, 0 = off.
+    struct Wanted {
+        var threshold = 0, full = false, runOut = false, back = false
+        var any: Bool { threshold > 0 || full || runOut || back }
+    }
+
+    /// Also how the alert is remembered: "<window id>@<reset, in minutes>", then the kind.
+    /// `back` uses "<provider>|<label>" instead, as its window may be gone, and is remembered while it
+    /// waits for the window to be available again.
     let id: String
     let q: QuotaWindow
-    let exhausted: Bool
+    let kind: Kind
+    /// When the quota should be used up (`runOut` only).
+    var runsOutAt: Date?
 
-    /// The alerts to send now, and the updated list of those already sent. Each window alerts at most once
-    /// for the threshold (`threshold` % left, 0 = off) and once for the limit (`full`).
-    static func due(_ quotas: [QuotaWindow], sent: [String], threshold: Int, full: Bool,
+    /// A quota back for longer than this is no longer news.
+    static let backFor = 12 * 3600.0
+
+    /// The alerts to send now, and the updated list of those sent or waiting. Each window alerts at most once
+    /// of each kind.
+    static func due(_ infos: [QuotaInfo], sent: [String], wanted: Wanted,
                     now: Date) -> (alerts: [QuotaAlert], sent: [String]) {
         let t = now.timeIntervalSince1970
         // Alerts are forgotten once their window is over, never before: a weekly one must outlive many 5 h ones.
-        var sent = sent.filter { (parse($0)?.reset ?? 0) + QuotaMath.resetTolerance > t }
+        var sent = sent.filter {
+            guard let p = parse($0) else { return false }
+            return p.kind == .back ? wanted.back : p.reset + QuotaMath.resetTolerance > t
+        }
         var alerts: [QuotaAlert] = []
-        for q in quotas {
-            guard let reset = q.resetsAt?.timeIntervalSince1970, reset > t else { continue }
-            let left = 100 - q.usedPercent, exhausted = left <= 0.5
-            guard exhausted ? full : threshold > 0 && left <= Double(threshold) else { continue }
-            let known = sent.compactMap(parse).contains {
-                $0.window == q.id && $0.exhausted == exhausted && abs($0.reset - reset) < QuotaMath.resetTolerance
+        let open = infos.filter { ($0.q.resetsAt?.timeIntervalSince1970 ?? 0) > t }
+
+        for id in sent {
+            guard let p = parse(id), p.kind == .back, let q = p.backWindow else { continue }
+            let same = open.first { $0.q.id == q.id }
+            let sameReset = same.map { abs($0.end.timeIntervalSince1970 - p.reset) < QuotaMath.resetTolerance } ?? false
+            // A point or two less is only rounding, not an early reset.
+            if sameReset ? same!.remaining < 5 : same == nil && p.reset > t { continue }
+            // Still blocked by another window, which says when it is over; or already told by this check; or too late.
+            if open.contains(where: { $0.q.provider == q.provider && $0.isExhausted })
+                || alerts.contains(where: { $0.q.provider == q.provider }) || t > p.reset + backFor {
+                sent.removeAll { $0 == id }
+            } else {
+                alerts.append(QuotaAlert(id: id, q: q, kind: .back))
             }
-            guard !known else { continue }
-            let id = q.id + "@" + String(Int(reset / 60)) + (exhausted ? "!" : "")
-            sent.append(id)
-            alerts.append(QuotaAlert(id: id, q: q, exhausted: exhausted))
+        }
+
+        for info in open {
+            let q = info.q, reset = info.end.timeIntervalSince1970
+            func add(_ kind: Kind) -> String? {
+                let window = kind == .back ? q.provider + "|" + q.label : q.id
+                let known = sent.compactMap(parse).contains {
+                    $0.window == window && $0.kind == kind && abs($0.reset - reset) < QuotaMath.resetTolerance
+                }
+                guard !known else { return nil }
+                let id = window + "@" + String(Int(reset / 60)) + kind.rawValue
+                sent.append(id)
+                return id
+            }
+            if info.isExhausted {
+                if wanted.back { _ = add(.back) }  // sent later
+                if wanted.full, let id = add(.full) { alerts.append(QuotaAlert(id: id, q: q, kind: .full)) }
+            } else if wanted.threshold > 0 && info.remaining <= Double(wanted.threshold) {
+                if let id = add(.low) { alerts.append(QuotaAlert(id: id, q: q, kind: .low)) }
+            } else if wanted.runOut, let at = info.runsOutAt, info.elapsed >= 0.2, q.usedPercent >= 20 {
+                // Earlier in the window, a short burst of work would be enough to trigger it.
+                if let id = add(.runOut) { alerts.append(QuotaAlert(id: id, q: q, kind: .runOut, runsOutAt: at)) }
+            }
         }
         return (alerts, sent)
     }
 
-    private static func parse(_ id: String) -> (window: String, reset: Double, exhausted: Bool)? {
-        let exhausted = id.hasSuffix("!")
-        let parts = id.dropLast(exhausted ? 1 : 0).split(separator: "@")
+    struct Parsed {
+        var window: String, reset: Double, kind: Kind
+        /// The window a `back` alert waits for.
+        var backWindow: QuotaWindow? {
+            let p = window.split(separator: "|")
+            return p.count == 2 ? QuotaWindow(provider: String(p[0]), label: String(p[1]), usedPercent: 0, source: "") : nil
+        }
+    }
+
+    static func parse(_ id: String) -> Parsed? {
+        let kind = Kind.allCases.first { $0 != .low && id.hasSuffix($0.rawValue) } ?? .low
+        let parts = id.dropLast(kind.rawValue.count).split(separator: "@")
         guard parts.count == 2, let minutes = Double(parts[1]) else { return nil }
-        return (String(parts[0]), minutes * 60, exhausted)
+        return Parsed(window: String(parts[0]), reset: minutes * 60, kind: kind)
     }
 }
 
@@ -110,6 +169,11 @@ struct QuotaInfo {
     /// Remaining % at reset if the burn rate so far continues. Unknown when the reading is stale.
     var projected: Double? { !isStale && elapsed > 0.02 ? 100 - q.usedPercent / elapsed : nil }
     var willRunOut: Bool { (projected ?? 1) < 0 }
+    /// When nothing will be left at the rate so far, if that is before the reset.
+    var runsOutAt: Date? {
+        willRunOut ? start.addingTimeInterval(now.timeIntervalSince(start) * 100 / q.usedPercent) : nil
+    }
+    var isExhausted: Bool { remaining <= 0.5 }
 
     func pace(at d: Date) -> Double {
         let span = end.timeIntervalSince(start)
@@ -126,6 +190,23 @@ struct QuotaInfo {
         }
         if !isStale { pts.append((now, remaining)) }
         return pts
+    }
+
+    /// The series, plus a point wherever it crosses the even pace between two readings:
+    /// without it, the areas ahead of and behind the pace overlap there.
+    var seriesAndCrossings: [(Date, Double)] {
+        var out: [(Date, Double)] = []
+        for p in series {
+            if let last = out.last {
+                let before = last.1 - pace(at: last.0), after = p.1 - pace(at: p.0)
+                if before * after < 0 {
+                    let t = last.0.addingTimeInterval(p.0.timeIntervalSince(last.0) * before / (before - after))
+                    out.append((t, pace(at: t)))
+                }
+            }
+            out.append(p)
+        }
+        return out
     }
 }
 
@@ -190,22 +271,75 @@ struct SessionEstimate: Equatable {
 }
 
 /// The quota history file. Writes happen in the background, one at a time and in order:
-/// an older version can never replace a newer one.
+/// an older version can never replace a newer one. The readings cannot be rebuilt, so a file that cannot be
+/// read is never overwritten, and one that cannot be decoded is set aside.
 final class QuotaDisk: Sendable {
     let url: URL
     private let queue = DispatchQueue(label: "ember.quota-history", qos: .utility)
+    private static let unreadablePrefix = "quota-history-illisible-"
 
     init(url: URL = URL(fileURLWithPath: Paths.support + "/quota-history.json")) { self.url = url }
 
     func load() -> [QuotaSample] {
-        guard let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode([QuotaSample].self, from: d) else { return [] }
-        return s
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([QuotaSample].self, from: $0) } ?? []
     }
-    func save(_ s: [QuotaSample]) {
-        queue.async { [url] in
-            if let d = try? JSONEncoder().encode(s) { try? d.write(to: url, options: .atomic) }
+
+    /// Merges with the file first: it may hold readings that could not be loaded at launch. `done` receives
+    /// what is now on disk, or nil if the write failed.
+    func save(_ new: [QuotaSample], now: Date = Date(), done: (@Sendable ([QuotaSample]?) -> Void)? = nil) {
+        queue.async { [self] in
+            let saved = try? write(new, now: now)
+            done?(saved)
         }
     }
+
+    private func write(_ new: [QuotaSample], now: Date) throws -> [QuotaSample] {
+        var all: [String: QuotaSample] = [:]
+        if FileManager.default.fileExists(atPath: url.path) {
+            let data = try Data(contentsOf: url)
+            if let old = try? JSONDecoder().decode([QuotaSample].self, from: data) {
+                let cutoff = now.timeIntervalSince1970 - QuotaSample.kept
+                for x in old where x.t >= cutoff { all[x.key] = x }
+            } else {
+                try FileManager.default.setAside(url, prefix: Self.unreadablePrefix)
+            }
+        }
+        for x in new { all[x.key] = x }
+        let merged = Array(all.values)
+        try JSONEncoder().encode(merged).write(to: url, options: .atomic)
+        return merged
+    }
+
     /// Returns once every write asked so far is done.
     func wait() { queue.sync {} }
+
+    /// Every file `reset` would erase.
+    var files: [URL] { [url] + FileManager.default.setAside(nextTo: url, prefix: Self.unreadablePrefix) }
+
+    /// Erases the files with `remove`, after the writes already asked. `cleared` is false while the history
+    /// itself is still on disk, `ok` while any file is.
+    func reset(remove: (URL) throws -> Void) -> (ok: Bool, cleared: Bool) {
+        queue.sync {
+            var ok = true, cleared = true
+            for file in files where FileManager.default.fileExists(atPath: file.path) {
+                do { try remove(file) } catch { ok = false; if file == url { cleared = false } }
+            }
+            return (ok, cleared)
+        }
+    }
+}
+
+extension FileManager {
+    /// Renames a file that cannot be decoded, so it is neither lost nor overwritten.
+    func setAside(_ url: URL, prefix: String) throws {
+        let name = prefix + "\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).json"
+        try moveItem(at: url, to: url.deletingLastPathComponent().appendingPathComponent(name))
+    }
+
+    /// The files set aside next to `url`.
+    func setAside(nextTo url: URL, prefix: String) -> [URL] {
+        let dir = url.deletingLastPathComponent()
+        return ((try? contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasPrefix(prefix) }.sorted()
+            .map { dir.appendingPathComponent($0) }
+    }
 }

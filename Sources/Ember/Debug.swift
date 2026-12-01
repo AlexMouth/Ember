@@ -42,7 +42,6 @@ extension EmberApp {
                 let store = Store()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                     MainActor.assumeIsolated {
-                        SnapshotMode.on = true
                         let ui = DashState()
                         @MainActor func save<V: View>(_ v: V, _ name: String, w: CGFloat, dark: Bool = true) {
                             let r = ImageRenderer(content: v.environmentObject(store).frame(width: w)
@@ -64,6 +63,43 @@ extension EmberApp {
                         }
                         save(ProviderPage(id: "claude", data: store.filtered(.all, provider: "claude"), ui: ui).padding(20), "claude-light", w: 980, dark: false)
                         save(MenuBarView(), "popover-general-light", w: 340, dark: false)
+                        // Native controls (switches, menus, fields) only draw in a window, kept off screen.
+                        @MainActor func saveWindow<V: View>(_ v: V, _ name: String, w: CGFloat, h: CGFloat, dark: Bool = true) {
+                            let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: w, height: h),
+                                                  styleMask: .borderless, backing: .buffered, defer: false)
+                            window.isReleasedWhenClosed = false
+                            window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+                            let view = NSHostingView(rootView: v.environmentObject(store).frame(width: w, height: h)
+                                .background(Color(nsColor: .windowBackgroundColor)))
+                            window.contentView = view
+                            window.orderBack(nil)
+                            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+                            view.layoutSubtreeIfNeeded()
+                            if let b = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                                view.cacheDisplay(in: view.bounds, to: b)
+                                try? b.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/" + name + ".png"))
+                            }
+                            window.close()
+                        }
+                        for p in SettingsPage.allCases {
+                            let flags = SettingsFlags()
+                            flags.pane = p
+                            saveWindow(SettingsView(flags: flags), "settings-" + p.rawValue, w: 880, h: 1500)
+                        }
+                        let filtered = DashState()
+                        // The longest project name, and a model it uses.
+                        filtered.project = store.records.max { $0.project.count < $1.project.count }?.projectKey
+                        filtered.model = store.breakdown(store.records.filter { $0.projectKey == filtered.project }, by: \.model).first?.key
+                        filtered.period.range = .custom
+                        for (w, dark) in [(600.0, false), (900.0, true)] {
+                            saveWindow(FilterBar(ui: filtered, isEmpty: !dark).padding(20), "filters-\(Int(w))", w: w, h: 160, dark: dark)
+                            save(Rankings(ui: filtered, provider: nil, models: "Modèles", projects: "Projets", tint: .orange).padding(20),
+                                 "rankings-\(Int(w))", w: w, dark: dark)
+                        }
+                        save(OverviewPage(data: store.filtered(filtered.filter(provider: nil)), ui: filtered).padding(20),
+                             "overview-filtered", w: 980)
+                        saveWindow(ExportSheet(options: ExportOptions(period: filtered.period, project: filtered.project), close: {}),
+                                   "export", w: 460, h: 420)
                         exit(0)
                     }
                 }

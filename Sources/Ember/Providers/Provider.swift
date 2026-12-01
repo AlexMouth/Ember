@@ -14,6 +14,7 @@ struct Entry: Codable, Hashable, Sendable {
     var estimated: Bool = false
     var session: String? = nil  // conversation id, when the source exposes one
     var cacheWrite1h: Int? = nil  // part of `cacheWrite` kept for one hour, nil when the source does not say
+    var dir: String? = nil  // full path of the project, when the source exposes one
 
     /// Which of two copies of the same usage to keep: exact over estimated, then the most complete, then `self`.
     func supersedes(_ other: Entry) -> Bool {
@@ -37,6 +38,8 @@ struct ScanOutput: Sendable {
     var entries: [Entry] = []
     var quotas: [QuotaWindow] = []
     var quotaSamples: [QuotaSample] = []
+    /// What could not be read, shown to the user. The usage read before still counts.
+    var warning: String? = nil
 }
 
 protocol UsageProvider: Sendable {
@@ -69,8 +72,8 @@ final class FileCache: @unchecked Sendable {
         var tailHash: UInt64? = nil
         var format: Int? = nil
     }
-    /// Raised when the parser of append-only logs reads something new: files cached before are parsed again in full.
-    static let format = 2
+    /// Raised when a parser reads something new: files cached before are parsed again in full.
+    static let format = 3
 
     private var store: [String: CachedFile] = [:]
     private var dirty = false
@@ -113,21 +116,31 @@ final class FileCache: @unchecked Sendable {
         return h
     }
 
-    /// `parse` returns nil when the file cannot be read: what was read before is then kept.
-    func entries(for path: String, parse: () -> [Entry]?) -> [Entry] {
-        let sig = Self.signature(path)
+    /// `parse` returns nil when the file cannot be read. What was read before is then kept, `ok` is false,
+    /// and the file is tried again next time. A file deleted meanwhile is not a failure.
+    func read(_ path: String, signature sig: String? = nil, parse: () -> [Entry]?) -> (entries: [Entry], ok: Bool) {
+        let sig = sig ?? Self.signature(path)  // taken before reading: a change made meanwhile is seen next time
         lock.lock()
         let cached = store[path]
         lock.unlock()
-        if let c = cached, c.sig == sig { return c.entries }
-        let result = parse()
-        if result == nil {
-            if let cached, !cached.entries.isEmpty { return cached.entries }
-            guard FileManager.default.fileExists(atPath: path) else { return [] }  // deleted meanwhile
+        if let c = cached, c.format == Self.format, c.sig == sig { return (c.entries, true) }
+        guard let parsed = parse() else {
+            return (cached?.entries ?? [], !FileManager.default.fileExists(atPath: path))
         }
-        let parsed = result ?? []  // unreadable from the start: not tried again until it changes
-        lock.lock(); store[path] = CachedFile(sig: sig, entries: parsed); dirty = true; lock.unlock()
-        return parsed
+        lock.lock()
+        store[path] = CachedFile(sig: sig, entries: parsed, format: Self.format)
+        dirty = true
+        lock.unlock()
+        return (parsed, true)
+    }
+
+    /// Same as `read` for a SQLite database, read again only when it or its write-ahead log changes.
+    func readDatabase(_ path: String, parse: () -> [Entry]?) -> (entries: [Entry], ok: Bool) {
+        guard FileManager.default.fileExists(atPath: path) else { return ([], true) }
+        let wal = path + "-wal"
+        let size = (try? FileManager.default.attributesOfItem(atPath: wal))?[.size] as? Int ?? 0
+        // Reading a database can create an empty log: it must not count as a change.
+        return read(path, signature: Self.signature(path) + (size > 0 ? "|" + Self.signature(wal) : ""), parse: parse)
     }
 
     /// For append-only logs (JSONL): parses only the bytes added since the last scan and merges them into the
@@ -196,12 +209,7 @@ final class FileCache: @unchecked Sendable {
     var count: Int { lock.lock(); defer { lock.unlock() }; return store.count }
 
     /// Every file `reset` would erase.
-    var files: [URL] {
-        let dir = historyURL.deletingLastPathComponent()
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        let unreadable = names.filter { $0.hasPrefix(Self.unreadablePrefix) }.sorted()
-        return [url, historyURL] + unreadable.map { dir.appendingPathComponent($0) }
-    }
+    var files: [URL] { [url, historyURL] + FileManager.default.setAside(nextTo: historyURL, prefix: Self.unreadablePrefix) }
 
     /// Writes what changed; encoding happens outside `lock`. The history goes first: until it is safe on disk,
     /// the cache file still holds the deleted logs.
@@ -232,8 +240,7 @@ final class FileCache: @unchecked Sendable {
                 if let old = Self.decodeHistory(data) {
                     merged = old
                 } else {
-                    let name = Self.unreadablePrefix + "\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).json"
-                    try FileManager.default.moveItem(at: historyURL, to: historyURL.deletingLastPathComponent().appendingPathComponent(name))
+                    try FileManager.default.setAside(historyURL, prefix: Self.unreadablePrefix)
                 }
             }
             for (provider, entries) in new {
@@ -338,16 +345,34 @@ func int(_ v: Any?) -> Int {
 
 /// Minimal read-only SQLite wrapper.
 enum SQL {
-    static func query(_ path: String, _ sql: String, _ row: (OpaquePointer) -> Void) {
+    typealias Query = (sql: String, row: (OpaquePointer) -> Void)
+
+    /// Runs `queries` on `table`, all on the same state of the database. Returns false when any of them did not
+    /// read every row: what `row` received is then incomplete. A database without `table` just holds no data.
+    static func read(_ path: String, table: String, _ queries: [Query]) -> Bool {
         var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else { return }
-        defer { sqlite3_close(db) }
+        defer { sqlite3_close(db) }  // SQLite allocates it even when opening fails
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else { return false }
         sqlite3_busy_timeout(db, 500)
-        var st: OpaquePointer?
-        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let st else { return }
-        defer { sqlite3_finalize(st) }
-        while sqlite3_step(st) == SQLITE_ROW { row(st) }
+        guard sqlite3_exec(db, "begin", nil, nil, nil) == SQLITE_OK else { return false }
+        var found = false
+        guard run(db, "select 1 from sqlite_master where name = '\(table)'", { _ in found = true }) else { return false }
+        return !found || queries.allSatisfy { run(db, $0.sql, $0.row) }
     }
+
+    private static func run(_ db: OpaquePointer, _ sql: String, _ row: (OpaquePointer) -> Void) -> Bool {
+        var st: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &st, nil) == SQLITE_OK, let st else { return false }
+        defer { sqlite3_finalize(st) }
+        while true {
+            switch sqlite3_step(st) {
+            case SQLITE_ROW: row(st)
+            case SQLITE_DONE: return true
+            default: return false
+            }
+        }
+    }
+
     static func text(_ st: OpaquePointer, _ i: Int32) -> String {
         sqlite3_column_text(st, i).map { String(cString: $0) } ?? ""
     }

@@ -10,6 +10,7 @@
 # Optional notarization (needs a Developer ID): set SIGN_IDENTITY (see build_app.sh) and
 # NOTARY_PROFILE, a keychain profile created once with
 #   xcrun notarytool store-credentials <profile> --apple-id <id> --team-id <team>
+# The app and the DMG are then both notarized, stapled and checked.
 #
 # The app is assembled and signed in a temp dir: iCloud/File Provider folders (e.g. ~/Documents)
 # add xattrs that invalidate the code signature.
@@ -17,6 +18,28 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 DEFAULT_VERSION=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//' || true)
 export VERSION=${VERSION:-${DEFAULT_VERSION:-0.0.0}}
+SIGN_IDENTITY=${SIGN_IDENTITY:--}
+NOTARY_PROFILE=${NOTARY_PROFILE:-}
+# Checked first: otherwise Apple refuses the app only after the whole build.
+if [[ -n "$NOTARY_PROFILE" ]]; then
+  if [[ "$SIGN_IDENTITY" != "Developer ID Application: "* ]]; then
+    echo "NOTARY_PROFILE needs SIGN_IDENTITY=\"Developer ID Application: Name (TEAMID)\"." >&2
+    exit 1
+  fi
+  if [[ "$(security find-identity -v -p codesigning)" != *"\"$SIGN_IDENTITY\""* ]]; then
+    echo "This signing identity is not in the keychain: $SIGN_IDENTITY" >&2
+    exit 1
+  fi
+fi
+# Sends a file to Apple and fails unless it is accepted.
+notarize() {
+  xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$WORK/notary.log"
+  if ! grep -q "status: Accepted" "$WORK/notary.log"; then
+    echo "Not notarized: $1. Details: xcrun notarytool log <id> --keychain-profile $NOTARY_PROFILE" >&2
+    return 1
+  fi
+}
+export SIGN_IDENTITY
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export BUILD_DIR=$WORK/build
@@ -27,14 +50,25 @@ ditto --norsrc --noextattr "$BUILD_DIR/Ember.app" "$APP"
 codesign --verify --deep --strict "$APP"
 ZIP=dist/Ember-$VERSION.zip
 DMG=dist/Ember-$VERSION.dmg
-rm -f "$DMG" "$ZIP" "$ZIP.sha256" "$ZIP.sig"
-if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+if [[ -n "$NOTARY_PROFILE" ]]; then
   ditto -c -k --keepParent "$APP" "$WORK/notarize.zip"
-  xcrun notarytool submit "$WORK/notarize.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+  notarize "$WORK/notarize.zip"
   xcrun stapler staple "$APP"
+  xcrun stapler validate "$APP"
+  spctl --assess --type execute --verbose "$APP"
 fi
+rm -f "$DMG" "$ZIP" "$ZIP.sha256" "$ZIP.sig"
 ln -s /Applications "$WORK/dmg/Applications"
 hdiutil create -volname "Ember" -srcfolder "$WORK/dmg" -fs APFS -ov -format UDZO "$DMG" >/dev/null
+if [[ "$SIGN_IDENTITY" != "-" ]]; then
+  codesign --timestamp --sign "$SIGN_IDENTITY" "$DMG"
+fi
+if [[ -n "$NOTARY_PROFILE" ]]; then
+  notarize "$DMG"
+  xcrun stapler staple "$DMG"
+  xcrun stapler validate "$DMG"
+  spctl --assess --type open --context context:primary-signature --verbose "$DMG"
+fi
 ditto -c -k --norsrc --noextattr --keepParent "$APP" "$ZIP"
 swiftc -O scripts/sign_update.swift -o "$WORK/sign_update"
 "$WORK/sign_update" sign "$ZIP"

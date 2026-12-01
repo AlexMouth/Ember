@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UserNotifications
 
 @main
 struct EmberApp: App {
@@ -19,7 +20,7 @@ struct EmberApp: App {
 
     var body: some Scene {
         Settings {
-            SettingsView().environmentObject(delegate.store)
+            SettingsView(flags: delegate.settingsState).environmentObject(delegate.store)
         }
     }
 }
@@ -29,7 +30,10 @@ struct EmberApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The running delegate (NSApp.delegate is SwiftUI's adaptor, not this class).
     private(set) static weak var current: AppDelegate?
-    let store = Store()
+    let store = Store(start: !SnapshotMode.on)
+    /// Shared with the windows, so that anything can open them on a given page.
+    let dashState = DashState()
+    let settingsState = SettingsFlags()
     private var item: NSStatusItem?
     private let popover = NSPopover()
     private var dashboard: NSWindow?
@@ -41,6 +45,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.current = self
+        // Must be set before launching ends, for a click on an alert that starts Ember. Crashes outside an app.
+        if Bundle.main.bundleIdentifier != nil { UNUserNotificationCenter.current().delegate = self }
         let it = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         it.button?.target = self
         it.button?.action = #selector(toggle)
@@ -49,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let host = NSHostingController(rootView: MenuBarView(
             openDashboard: { [weak self] in self?.showDashboard() },
-            openSettings: { [weak self] in self?.showSettings() }
+            openSettings: { [weak self] in self?.showSettings($0) }
         ).environmentObject(store))
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
@@ -61,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.store(in: &bag)
         updateLabel()
         Updater.shared.startAutoCheck()
+        HotKey.shared.start { [weak self] in self?.toggle() }
         if CommandLine.arguments.contains("--open-dashboard") { showDashboard() }
         if CommandLine.arguments.contains("--open-settings") { showSettings() }
     }
@@ -139,10 +146,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.contentViewController?.view.window?.makeKey()
     }
 
-    func showDashboard() {
+    /// Opens the dashboard, on `page` (see `DashState.sel`) or where it was left.
+    func showDashboard(page: String? = nil) {
         popover.performClose(nil)
+        if let page { dashState.sel = page }
         if dashboard == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: DashboardView().environmentObject(store)))
+            let w = NSWindow(contentViewController: NSHostingController(rootView: DashboardView(ui: dashState).environmentObject(store)))
             w.title = "Ember"
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.setContentSize(NSSize(width: 900, height: 620))
@@ -160,10 +169,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Settings live in a window Ember owns: the popover and dashboard are AppKit-hosted, outside
     /// any SwiftUI scene, where SettingsLink/openSettings do not work reliably.
-    func showSettings() {
+    func showSettings(_ pane: SettingsPage? = nil) {
         popover.performClose(nil)
+        if let pane { settingsState.pane = pane }
         if settings == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView().environmentObject(store)))
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(flags: settingsState).environmentObject(store)))
             w.title = "Réglages Ember"
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.titlebarAppearsTransparent = true
@@ -176,5 +186,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         settings?.makeKeyAndOrderFront(nil)
+    }
+}
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+    /// Without this, macOS hides the alerts while a window of Ember is in front.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .list])
+    }
+
+    /// A click opens the page the alert is about.
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler done: @escaping () -> Void) {
+        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            let page = response.notification.request.content.userInfo["page"] as? String
+            Task { @MainActor in self.showDashboard(page: page) }
+        }
+        done()
     }
 }

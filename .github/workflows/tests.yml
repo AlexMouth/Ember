@@ -15,10 +15,26 @@ concurrency:
 jobs:
   test:
     runs-on: macos-26
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: swift --version
       - run: ./scripts/test.sh
+      # The universal app a release contains. It is not published.
+      - name: Build the app
+        run: ARCHS="arm64 x86_64" BUILD_DIR="$RUNNER_TEMP/ember" ./scripts/build_app.sh
+      - name: Check the app
+        run: |
+          APP="$RUNNER_TEMP/ember/Ember.app"
+          ARCHS=" $(lipo -archs "$APP/Contents/MacOS/Ember") "
+          echo "Architectures:$ARCHS"
+          [[ "$ARCHS" == *" arm64 "* && "$ARCHS" == *" x86_64 "* ]]
+          # A made-up log: its cost, 1 M input tokens at $3, is only right if the app finds its price table.
+          export CFFIXED_USER_HOME="$RUNNER_TEMP/home"
+          mkdir -p "$CFFIXED_USER_HOME/.claude/projects/demo"
+          echo '{"type":"assistant","timestamp":"2026-11-20T10:00:00Z","cwd":"/demo","sessionId":"s","requestId":"r","message":{"id":"m","model":"claude-sonnet-4-5","usage":{"input_tokens":1000000,"output_tokens":0}}}' > "$CFFIXED_USER_HOME/.claude/projects/demo/s.jsonl"
+          OUT=$("$APP/Contents/MacOS/Ember" --dump)
+          echo "$OUT"
+          [[ "$OUT" == *'cost=$3.00'* ]]

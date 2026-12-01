@@ -3,16 +3,16 @@ import SwiftUI
 import UserNotifications
 
 enum Range: String, CaseIterable, Identifiable {
-    case today = "Aujourd'hui", week = "7 jours", month = "30 jours", all = "Tout"
+    case today = "Aujourd'hui", week = "7 jours", month = "30 jours", all = "Tout", custom = "Dates…"
     var id: String { rawValue }
     var days: Int? {
-        switch self { case .today: 1; case .week: 7; case .month: 30; case .all: nil }
+        switch self { case .today: 1; case .week: 7; case .month: 30; case .all, .custom: nil }
     }
 }
 
 @MainActor
 final class Store: ObservableObject {
-    @Published var records: [UsageRecord] = [] { didSet { filterCache.removeAll(); costCache.removeAll() } }
+    @Published var records: [UsageRecord] = [] { didSet { dropCaches() } }
     @Published var hours: [HourBucket] = []
     @Published var quotas: [QuotaWindow] = []
     @Published var providers: [ProviderInfo] = []
@@ -25,7 +25,15 @@ final class Store: ObservableObject {
     @Published var liveRetrying = false
     /// Stands in for Claude's 5 h window while no valid reading covers it.
     @Published var sessionEstimate: SessionEstimate?
-    @Published var session: SessionInfo?
+    /// Claude Code conversations, most recent first.
+    @Published var sessions: [SessionInfo] = []
+    var session: SessionInfo? { sessions.first }
+
+    /// What the last scan found. `records`, `hours`, `providers` and `sessions` are its visible part.
+    private(set) var all = Scan()
+    @Published private(set) var hidden = Hidden.load()
+    /// Monthly budgets by project key (see ProjectBudgets.swift).
+    @Published var projectBudgets = ProjectBudgetDisk.load()
 
     @AppStorage("monthlyBudget") var monthlyBudget: Double = 0
     @AppStorage("liveClaude") var liveClaude = true
@@ -37,15 +45,30 @@ final class Store: ObservableObject {
     @AppStorage("menuGauge") var menuGauge = false          // small gauge of the remaining quota next to the flame
     @AppStorage("quotaAlert") var quotaAlert = 0            // 0 = off, else % remaining threshold
     @AppStorage("quotaAlertFull") var quotaAlertFull = true  // also notify when a window is exhausted
+    @AppStorage("quotaAlertRunOut") var quotaAlertRunOut = false  // the rate so far would use it up before the reset
+    @AppStorage("quotaAlertBack") var quotaAlertBack = true  // available again after its limit was reached
     @AppStorage("alertedQuotas") private var alertedQuotas = ""
+    @AppStorage("budgetForecast") var budgetForecast = true  // warn when the month should end over budget
+    @AppStorage("budgetForecastSent") private var budgetForecastSent = ""  // yyyy-MM
 
-    /// Posts a notification (title, body, id). Replaced in the tests.
-    var post: (String, String, String) -> Void = { title, body, id in
-        guard Bundle.main.bundleIdentifier != nil else { return }
-        Notifier.post(title: title, body: body, id: id)
+    @AppStorage("pricesAuto") var autoPrices = true
+    @Published var pricesUpdating = false
+    /// Why the last price update failed, nil when it did not.
+    @Published var pricesProblem: String?
+    private var pricesTried = Date.distantPast
+
+    /// Why the last notification could not be shown, nil when it was.
+    @Published var noticeProblem: String?
+
+    /// Posts a notification, then says whether macOS took it. Replaced in the tests.
+    var post: (Notice, @escaping @MainActor (NoticeResult) -> Void) -> Void = { notice, done in
+        Task { @MainActor in done(await Notifier.post(notice)) }
     }
+    /// Alerts waiting for macOS's answer, so they are not posted twice. Forgotten after ten minutes
+    /// in case it never comes: posted again, an alert replaces itself.
+    private var sending: [String: Date] = [:]
 
-    private let cache = FileCache()
+    private let cache: FileCache
     private let disk: QuotaDisk
     private var timer: Timer?
     private var clock: Timer?
@@ -54,24 +77,31 @@ final class Store: ObservableObject {
     private var seriesCache: [String: [QuotaSample]] = [:]
     private var lastSave = Date.distantPast
     private var unsaved = false
-    /// Set when the history is erased during a scan, whose results are then out of date.
+    /// Changed when the history is erased: a save asked before must not bring its readings back.
+    private var erasures = 0
+    private let started: Bool
+    /// Set when the history is erased or prices change during a scan, whose results are then out of date.
     private var rescan = false
     private var claudeCosts: [(ts: Double, cost: Double)] = []
     /// Memoised aggregates, dropped whenever `records` changes. Views call these many times per render.
     private var filterCache: [String: [UsageRecord]] = [:]
+    private var byFilter: [UsageFilter: [UsageRecord]] = [:]
     private var costCache: [String: Double] = [:]
 
     /// `start: false` only loads the history: no scan, no live reading, no timers (for the tests).
-    init(disk: QuotaDisk = QuotaDisk(), start: Bool = true) {
+    init(disk: QuotaDisk = QuotaDisk(), cache: FileCache? = nil, start: Bool = true) {
         self.disk = disk
+        self.cache = cache ?? (start ? FileCache() : FileCache(url: disk.url.deletingLastPathComponent().appendingPathComponent("scan-cache.json")))
+        started = start
         for x in disk.load() { index[x.key] = x }
         guard start else { rebuildQuotas(); return }
-        providers = Discovery.providers().map {
+        let found = Discovery.providers().map {
             let installed = $0.installed()
             return ProviderInfo(id: $0.id, name: $0.name, symbol: $0.symbol,
                                 status: installed ? .detectedNoData(reason: "Analyse…") : .notInstalled,
                                 paths: $0.paths, installed: installed)
         }
+        show(Scan(providers: found))
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, Date().timeIntervalSince(self.lastRefresh ?? .distantPast) > 20 else { return }
@@ -80,9 +110,14 @@ final class Store: ObservableObject {
         }
         // Timers do not run while the Mac sleeps: a window may have ended, or a reading become old, meanwhile.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.rebuildQuotas() }
+            MainActor.assumeIsolated { self?.rebuildQuotas(); self?.checkQuotas(); self?.refresh() }
         }
         rebuildQuotas()
+        if !SnapshotMode.on {
+            Task.detached(priority: .utility) {
+                if Pricing.shared.saveHistory() { await MainActor.run { self.pricesChanged() } }
+            }
+        }
         refresh()
         schedule()
     }
@@ -104,7 +139,7 @@ final class Store: ObservableObject {
         let now = Date()
         guard let next = QuotaMath.nextChange(quotas.map(info), estimate: sessionEstimate, now: now) else { return }
         clock = Timer.scheduledTimer(withTimeInterval: next.timeIntervalSince(now) + 1, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.rebuildQuotas() }
+            Task { @MainActor in self?.rebuildQuotas(); self?.checkQuotas() }
         }
         clock?.tolerance = 5
     }
@@ -112,7 +147,8 @@ final class Store: ObservableObject {
     // MARK: refresh
 
     func refresh() {
-        guard !refreshing else { return }
+        refreshPrices()
+        guard started, !refreshing else { return }
         refreshing = true
         let cache = self.cache
         Task.detached(priority: .utility) {
@@ -122,14 +158,16 @@ final class Store: ObservableObject {
             DispatchQueue.concurrentPerform(iterations: all.count) { i in
                 if let o = all[i].scanIfNeeded(cache: cache) { slots.set(i, o) }
             }
-            let outputs: [(UsageProvider, ScanOutput)] = slots.values.enumerated().compactMap { i, o in o.map { (all[i], $0) } }
+            let scanned = slots.values
+            let outputs: [(UsageProvider, ScanOutput)] = scanned.enumerated().compactMap { i, o in o.map { (all[i], $0) } }
             cache.save()
             let (recs, hrs) = Store.aggregate(outputs)
             let samples = outputs.flatMap { $0.1.quotaSamples }
             let costs: [(ts: Double, cost: Double)] = outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries }
                 .map { e in (e.ts, Pricing.shared.cost(UsageRecord(e, provider: "claude"))) }
                 .sorted { $0.0 < $1.0 }
-            let session = SessionInfo.latest(from: outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries })
+            let sessions = SessionInfo.all(from: outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries },
+                                           names: ProjectNames(recs.map(\.projectKey)))
             let infos: [ProviderInfo] = all.enumerated().map { i, p in
                 let n = recs.filter { $0.provider == p.id }.count
                 let status: ProviderStatus
@@ -137,23 +175,53 @@ final class Store: ObservableObject {
                 else if !installed[i] { status = .notInstalled }
                 else if let d = p as? Detected { status = .detectedNoData(reason: d.reason) }
                 else { status = .detectedNoData(reason: "Aucune donnée d'usage trouvée.") }
-                return ProviderInfo(id: p.id, name: p.name, symbol: p.symbol, status: status, paths: p.paths, installed: installed[i])
+                return ProviderInfo(id: p.id, name: p.name, symbol: p.symbol, status: status, paths: p.paths,
+                                    installed: installed[i], warning: scanned[i]?.warning)
             }
-            let erased = await MainActor.run {
-                if self.rescan {  // read before the history was erased: start again instead of showing it
+            let outdated = await MainActor.run {
+                if self.rescan {  // started before the erasure or the new prices: start again instead of showing it
                     self.rescan = false; self.refreshing = false
                     self.refresh()
                     return true
                 }
-                self.records = recs; self.hours = hrs; self.providers = infos; self.claudeCosts = costs; self.session = session
+                self.claudeCosts = costs  // never filtered: Claude's quota depends on every use
+                self.show(Scan(records: recs, hours: hrs, providers: infos, sessions: sessions))
                 self.merge(samples)
                 self.lastRefresh = Date(); self.refreshing = false
                 self.checkBudget()
+                self.checkProjectBudgets()
                 self.checkQuotas()
                 return false
             }
-            if !erased { await self.refreshLive() }
+            if !outdated { await self.refreshLive() }
         }
+    }
+
+    func show(_ scan: Scan) {
+        all = scan
+        let seen = scan.without(hidden)
+        records = seen.records; hours = seen.hours; providers = seen.providers; sessions = seen.sessions
+    }
+
+    func hide(provider: String, _ on: Bool) {
+        change { if on { $0.providers.insert(provider) } else { $0.providers.remove(provider) } }
+    }
+
+    func hide(project: String, _ on: Bool) {
+        change { if on { $0.projects.insert(project) } else { $0.projects.remove(project) } }
+    }
+
+    private func change(_ edit: (inout Hidden) -> Void) {
+        var new = hidden
+        edit(&new)
+        guard new != hidden else { return }
+        hidden = new
+        new.save()
+        show(all)
+        rebuildQuotas()
+        checkBudget()
+        checkProjectBudgets()
+        checkQuotas()
     }
 
     nonisolated static func aggregate(_ outputs: [(UsageProvider, ScanOutput)]) -> ([UsageRecord], [HourBucket]) {
@@ -161,32 +229,53 @@ final class Store: ObservableObject {
         var hrs: [String: HourBucket] = [:]
         for (p, o) in outputs {
             for e in o.entries {
-                let date = Date(timeIntervalSince1970: e.ts)
-                var r = UsageRecord(e, provider: p.id, day: Day.string(date))
+                let one = UsageRecord(e, provider: p.id)
+                var r = one
                 if var old = recs[r.id] { old.add(r); r = old }
                 recs[r.id] = r
                 let h = Int(e.ts / 3600)
-                let k = "\(p.id)|\(h)"
-                var b = hrs[k] ?? HourBucket(provider: p.id, hour: h, tokens: 0, cost: 0)
-                b.tokens += e.input + e.output + e.cacheRead + e.cacheWrite
-                b.cost += Pricing.shared.cost(UsageRecord(e, provider: p.id))
+                let k = "\(p.id)|\(h)|\(one.projectKey)"
+                var b = hrs[k] ?? HourBucket(provider: p.id, hour: h, tokens: 0, cost: 0, projectKey: one.projectKey)
+                b.tokens += one.totalTokens
+                b.cost += Pricing.shared.cost(one)
                 hrs[k] = b
             }
         }
-        return (Array(recs.values), Array(hrs.values))
+        let names = ProjectNames(recs.values.map(\.projectKey))
+        let hours = hrs.values.map { b in
+            var b = b
+            b.projectKey = names.resolve(b.projectKey, provider: b.provider)
+            return b
+        }
+        return (Store.namingProjects(Array(recs.values)), hours)
+    }
+
+    /// Gives each record the key and the name of its project, once every project is known.
+    nonisolated static func namingProjects(_ records: [UsageRecord]) -> [UsageRecord] {
+        let names = ProjectNames(records.map(\.projectKey))
+        var out: [String: UsageRecord] = [:]
+        for var r in records {
+            r.projectKey = names.resolve(r.projectKey, provider: r.provider)
+            r.project = names.label(r.projectKey)
+            if var old = out[r.id] { old.add(r); r = old }
+            out[r.id] = r
+        }
+        return Array(out.values)
     }
 
     // MARK: quota history
+
+    var quotaSamples: [QuotaSample] { Array(index.values) }
 
     func merge(_ new: [QuotaSample]) {
         var changed = false
         for x in new where index[x.key] == nil { index[x.key] = x; changed = true }
         if changed {
-            let cutoff = Date().timeIntervalSince1970 - 35 * 86400
+            let cutoff = Date().timeIntervalSince1970 - QuotaSample.kept
             index = index.filter { $0.value.t >= cutoff }
             unsaved = true
-            if Date().timeIntervalSince(lastSave) > 600 { flush() }
         }
+        if Date().timeIntervalSince(lastSave) > 600 { flush() }  // also tries a failed write again
         rebuildQuotas()
     }
 
@@ -198,12 +287,12 @@ final class Store: ObservableObject {
             let k = x.provider + "|" + x.label
             if latest[k] == nil || x.t > latest[k]!.t { latest[k] = x }
         }
-        quotas = latest.values.map {
+        quotas = latest.values.filter { !hidden.providers.contains($0.provider) }.map {
             QuotaWindow(provider: $0.provider, label: $0.label, usedPercent: $0.used,
                         resetsAt: Date(timeIntervalSince1970: $0.resets), source: $0.src)
         }.sorted { ($0.provider, $0.windowMinutes) < ($1.provider, $1.windowMinutes) }
-        let hasReading = quotas.contains { $0.provider == "claude" && $0.label == SessionEstimate.label }
-        sessionEstimate = hasReading ? nil : SessionEstimate.make(samples: Array(index.values), costs: claudeCosts, now: now)
+        let hasReading = latest["claude|" + SessionEstimate.label] != nil
+        sessionEstimate = hasReading || hidden.providers.contains("claude") ? nil : SessionEstimate.make(samples: Array(index.values), costs: claudeCosts, now: now)
         scheduleClock()
     }
 
@@ -217,7 +306,16 @@ final class Store: ObservableObject {
     func flush() {
         guard unsaved else { return }
         unsaved = false; lastSave = Date()
-        disk.save(Array(index.values))
+        disk.save(Array(index.values)) { [weak self, erasures] saved in
+            Task { @MainActor in
+                guard let self, self.erasures == erasures else { return }
+                guard let saved else { self.unsaved = true; return }
+                let recovered = saved.filter { self.index[$0.key] == nil && $0.t >= Date().timeIntervalSince1970 - QuotaSample.kept }
+                guard !recovered.isEmpty else { return }
+                for x in recovered { self.index[x.key] = x }
+                self.rebuildQuotas()
+            }
+        }
     }
 
     /// On quit: also waits for a write that had already started.
@@ -244,9 +342,34 @@ final class Store: ObservableObject {
     /// Re-reads the price files and recomputes every cost.
     func reloadPrices() {
         Pricing.shared.reload()
+        pricesChanged()
+    }
+
+    private func pricesChanged() {
         costCache.removeAll()
         objectWillChange.send()
-        refresh()  // hourly buckets and the live session carry costs computed at scan time
+        rescan = refreshing  // hourly buckets and sessions carry costs computed at scan time
+        refresh()
+    }
+
+    /// Asks models.dev for new prices, at most once a day (one hour after a failure) unless `force` is set.
+    func refreshPrices(force: Bool = false) {
+        guard started, !pricesUpdating, !SnapshotMode.on else { return }
+        let checked = Pricing.shared.checked
+        if !force {
+            guard autoPrices, abs((checked.date ?? .distantPast).timeIntervalSinceNow) > 86_400,
+                  Date().timeIntervalSince(pricesTried) > 3600 else { return }
+        }
+        pricesUpdating = true; pricesTried = Date()
+        Task.detached(priority: .utility) {
+            let answer = await PriceDownload.fetch(etag: checked.etag)
+            let changed = Pricing.shared.apply(answer)
+            await MainActor.run {
+                self.pricesUpdating = false
+                if case .failed(let why) = answer { self.pricesProblem = why } else { self.pricesProblem = nil }
+                if changed { self.pricesChanged() }
+            }
+        }
     }
 
     func cost(_ r: UsageRecord) -> Double {
@@ -257,10 +380,21 @@ final class Store: ObservableObject {
     }
 
     func filtered(_ range: Range, provider: String? = nil) -> [UsageRecord] {
-        let cutoff = range.days.map { Day.string(Calendar.current.date(byAdding: .day, value: -($0 - 1), to: Date())!) }
-        return memo("r|\(cutoff ?? "*")|\(provider ?? "*")") {
-            records.filter { r in (cutoff == nil || r.day >= cutoff!) && (provider == nil || r.provider == provider) }
-        }
+        filtered(Period(range: range).filter(provider: provider))
+    }
+
+    func filtered(_ f: UsageFilter) -> [UsageRecord] {
+        if let hit = byFilter[f] { return hit }
+        let v = records.filter(f.contains)
+        byFilter[f] = v
+        return v
+    }
+
+    /// Name shown for a project, even when no visible record mentions it any more.
+    func projectName(_ key: String) -> String {
+        let name = (records.first { $0.projectKey == key } ?? all.records.first { $0.projectKey == key })?.project
+            ?? ProjectNames([key]).label(key)
+        return name.isEmpty ? "—" : name
     }
 
     func totalCost(_ rs: [UsageRecord]) -> Double { rs.reduce(0) { $0 + cost($1) } }
@@ -276,24 +410,31 @@ final class Store: ObservableObject {
         return totalCost(memo("d|\(today)") { records.filter { $0.day == today } })
     }
 
-    func breakdown(_ rs: [UsageRecord], by key: KeyPath<UsageRecord, String>) -> [Breakdown] {
-        Store.breakdown(rs, by: key, cost: cost)
+    func breakdown(_ rs: [UsageRecord], by key: KeyPath<UsageRecord, String>,
+                   name: KeyPath<UsageRecord, String>? = nil) -> [Breakdown] {
+        Store.breakdown(rs, by: key, name: name, cost: cost)
     }
 
     /// Groups records by a field and totals each group once, sorted by cost, then tokens, then name.
     /// Groups with neither tokens nor cost are left out, unless there is nothing else to show (Kiro).
     nonisolated static func breakdown(_ rs: [UsageRecord], by key: KeyPath<UsageRecord, String>,
-                                      cost: (UsageRecord) -> Double) -> [Breakdown] {
+                                      name: KeyPath<UsageRecord, String>? = nil, cost: (UsageRecord) -> Double) -> [Breakdown] {
         var acc: [String: Breakdown] = [:]
         for r in rs {
             let k = r[keyPath: key]
-            var b = acc[k] ?? Breakdown(name: k)
+            var b = acc[k] ?? Breakdown(key: k, name: r[keyPath: name ?? key])
             b.cost += cost(r)
             b.tokens += r.totalTokens
             acc[k] = b
         }
         let used = acc.values.filter { $0.cost > 0 || $0.tokens > 0 }
-        return (used.isEmpty ? Array(acc.values) : used).sorted { ($0.cost, $0.tokens, $1.name) > ($1.cost, $1.tokens, $0.name) }
+        return (used.isEmpty ? Array(acc.values) : used).sorted {
+            ($0.cost, $0.tokens, $1.name, $1.key) > ($1.cost, $1.tokens, $0.name, $0.key)
+        }
+    }
+
+    private func dropCaches() {
+        filterCache.removeAll(); byFilter.removeAll(); costCache.removeAll()
     }
 
     /// Keys embed the cutoff day, so a cached entry can never outlive midnight.
@@ -323,7 +464,7 @@ final class Store: ObservableObject {
     /// $/hour over the last 3 active-hour window.
     var burnRate: Double { rolling(hours: 3).cost / 3 }
 
-    func providerName(_ id: String) -> String { providers.first { $0.id == id }?.name ?? id }
+    func providerName(_ id: String) -> String { (providers + all.providers).first { $0.id == id }?.name ?? id }
 
     // MARK: live Claude quota (read by Claude Code, see LiveClaude.swift)
 
@@ -338,7 +479,7 @@ final class Store: ObservableObject {
     }
 
     func refreshLive(force: Bool = false) async {
-        let outcome = liveClaude ? await LiveClaude.shared.read(force: force) : nil
+        let outcome = liveClaude && !SnapshotMode.on ? await LiveClaude.shared.read(force: force) : nil
         guard let outcome, liveClaude else {  // off, or switched off meanwhile
             liveStatus = ""
             liveProblem = nil
@@ -397,31 +538,88 @@ final class Store: ObservableObject {
         let spent = monthCost, budget = monthlyBudget
         let ratio = spent / budget
         let level = ratio >= 1 ? "100" : ratio >= 0.8 ? "80" : ""
-        let key = String(Day.string(Date()).prefix(7)) + level
+        let month = String(Day.string(Date()).prefix(7)), key = month + level
+        if budgetForecast, budgetForecastSent != month,
+           Store.willExceed(budget, spent: spent, projection: monthProjection, day: Calendar.current.component(.day, from: Date())) {
+            alert(Notice(title: "Ember — budget menacé",
+                         body: String(format: "Au rythme actuel, le mois finira à $%.0f pour un budget de $%.0f.", monthProjection, budget),
+                         id: month + "~")) { self.budgetForecastSent = month }
+        }
         guard !level.isEmpty, key != lastAlertLevel else { return }
-        lastAlertLevel = key
-        notify("Ember — budget \(level) %", String(format: "Dépense du mois : $%.2f sur $%.0f.", spent, budget), id: key)
+        alert(Notice(title: "Ember — budget \(level) %", body: String(format: "Dépense du mois : $%.2f sur $%.0f.", spent, budget),
+                     id: key)) { self.lastAlertLevel = key }
     }
 
-    /// Posts a local notification. Authorization is requested once per launch, not on every alert.
-    func notify(_ title: String, _ body: String, id: String) { post(title, body, id) }
+    /// Not in the first days: one busy day would be enough. Nor once over budget, which has its own alert.
+    nonisolated static func willExceed(_ budget: Double, spent: Double, projection: Double, day: Int) -> Bool {
+        day >= 5 && spent < budget && projection > budget
+    }
 
-    /// One notification per quota window, the first time it drops under the chosen threshold, and one at its limit.
-    private func checkQuotas() {
-        guard quotaAlert > 0 || quotaAlertFull else { return }
-        let due = QuotaAlert.due(quotas, sent: alertedQuotas.split(separator: ",").map(String.init),
-                                 threshold: quotaAlert, full: quotaAlertFull, now: Date())
-        alertedQuotas = due.sent.joined(separator: ",")
-        for a in due.alerts {
-            let body = a.exhausted ? "Limite atteinte." : String(format: "Il reste %.0f %% de quota.", 100 - a.q.usedPercent)
-            notify("Ember — \(providerName(a.q.provider)) : \(a.q.title)", body + " " + resetText(a.q.resetsAt), id: a.id)
+    /// Posts a notification and keeps the reason when macOS does not take it.
+    func notify(_ notice: Notice, done: @escaping @MainActor (NoticeResult) -> Void = { _ in }) {
+        post(notice) { [weak self] result in
+            self?.noticeProblem = result.problem
+            done(result)
         }
+    }
+
+    /// Posts an alert. It counts as sent only once macOS took it: else it is tried again at the next check,
+    /// if it still applies.
+    func alert(_ notice: Notice, sent: @escaping @MainActor () -> Void) {
+        guard !isSending(notice.id) else { return }
+        sending[notice.id] = Date()
+        notify(notice) { [weak self] result in
+            self?.sending[notice.id] = nil
+            if result == .sent { sent() }
+        }
+    }
+
+    private func isSending(_ id: String) -> Bool { sending[id].map { Date().timeIntervalSince($0) < 600 } ?? false }
+
+    /// Sends the quota alerts that are due (see `QuotaAlert`).
+    func checkQuotas() {
+        let wanted = QuotaAlert.Wanted(threshold: quotaAlert, full: quotaAlertFull, runOut: quotaAlertRunOut, back: quotaAlertBack)
+        let isBack = { (id: String) in QuotaAlert.parse(id)?.kind == .back }
+        // A hidden agent has no window any more: without this, it would seem available again.
+        let known = alerted.filter { id in !(QuotaAlert.parse(id)?.backWindow.map { hidden.providers.contains($0.provider) } ?? false) }
+        if known != alerted { alerted = known }
+        guard wanted.any || known.contains(where: isBack) else { return }
+        let due = QuotaAlert.due(quotas.map(info), sent: known + sending.keys.filter { isSending($0) && !isBack($0) },
+                                 wanted: wanted, now: Date())
+        alerted = due.sent.filter { known.contains($0) || isBack($0) }
+        for a in due.alerts {
+            alert(Notice(title: "Ember — \(providerName(a.q.provider)) : \(a.q.title)", body: Store.text(a),
+                         id: a.id, page: a.q.provider)) {
+                if a.kind == .back { self.alerted.removeAll { $0 == a.id } } else { self.alerted.append(a.id) }
+            }
+        }
+    }
+
+    nonisolated static func text(_ a: QuotaAlert) -> String {
+        switch a.kind {
+        case .low: String(format: "Il reste %.0f %% de quota. ", 100 - a.q.usedPercent) + resetText(a.q.resetsAt)
+        case .full: "Limite atteinte. " + resetText(a.q.resetsAt)
+        case .back: "Le quota est de nouveau disponible."
+        case .runOut: "Au rythme actuel, le quota sera épuisé \(a.runsOutAt.map(moment) ?? "avant la fin"). " + resetText(a.q.resetsAt)
+        }
+    }
+
+    /// "vers 14:05", with the weekday unless it is today.
+    nonisolated static func moment(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateFormat = Calendar.current.isDateInToday(d) ? "'vers' HH:mm" : "EEEE 'vers' HH:mm"
+        return f.string(from: d)
+    }
+
+    private var alerted: [String] {
+        get { alertedQuotas.split(separator: ",").map(String.init) }
+        set { alertedQuotas = newValue.joined(separator: ",") }
     }
 
     /// Files erased by `resetHistory()`: the quota history, the scan cache and the usage of deleted logs.
     /// Only the cache can be rebuilt.
-    private var resettableFiles: [URL] { [Self.quotaHistory] + cache.files }
-    private static let quotaHistory = URL(fileURLWithPath: Paths.support + "/quota-history.json")
+    private var resettableFiles: [URL] { disk.files + cache.files }
 
     /// Total size on disk of the files `resetHistory()` would erase.
     func resettableBytes() -> Int64 {
@@ -434,17 +632,15 @@ final class Store: ObservableObject {
     /// Moves these files to the Trash (so a mistake can be undone from the Finder), then rescans.
     /// Returns false if a file could not be moved.
     @discardableResult
-    func resetHistory() -> Bool {
-        let trash = { (url: URL) in try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
-        // A write still pending would bring the old history back.
-        unsaved = false
-        disk.wait()
-        var ok = cache.reset(remove: trash)
-        if FileManager.default.fileExists(atPath: Self.quotaHistory.path) {
-            do { try trash(Self.quotaHistory) } catch { ok = false }
+    func resetHistory(remove: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) -> Bool {
+        let quotas = disk.reset(remove: remove)
+        let ok = cache.reset(remove: remove) && quotas.ok
+        if quotas.cleared {  // else what is still on disk stays on screen
+            unsaved = false
+            erasures += 1
+            index = [:]
+            rebuildQuotas()
         }
-        index = [:]
-        rebuildQuotas()
         rescan = refreshing
         refresh()
         return ok
@@ -462,71 +658,76 @@ final class Store: ObservableObject {
     }
 
     nonisolated static func csvRow(_ fields: [String]) -> String { fields.map(csvField).joined(separator: ",") + "\r\n" }
-
-    /// Writes every record to a CSV file and returns its URL.
-    func exportCSV(to dir: URL = FileManager.default.temporaryDirectory) throws -> URL {
-        var s = Store.csvRow(["day", "provider", "model", "project", "input", "output", "cache_read", "cache_write",
-                              "messages", "cost_usd", "estimated"])
-        for r in records.sorted(by: { $0.day < $1.day }) {
-            s += Store.csvRow([r.day, r.provider, r.model, r.project, String(r.input), String(r.output),
-                               String(r.cacheRead), String(r.cacheWrite), String(r.messages),
-                               String(format: "%.4f", cost(r)), String(r.estimated)])
-        }
-        let url = dir.appendingPathComponent("ember-export.csv")
-        try s.write(to: url, atomically: true, encoding: .utf8)
-        return url
-    }
-
-    /// Exports, then shows the file in the Finder, or says why it could not be written.
-    func exportAndReveal() {
-        do {
-            NSWorkspace.shared.activateFileViewerSelecting([try exportCSV()])
-        } catch {
-            let alert = NSAlert()
-            alert.alertStyle = .warning
-            alert.messageText = "L'export CSV a échoué"
-            alert.informativeText = error.localizedDescription
-            alert.runModal()
-        }
-    }
 }
 
 // MARK: - Notifications
 
-/// Asks for notification permission once, then posts. Thread-safe.
-enum Notifier {
-    nonisolated(unsafe) private static var state: Bool?  // nil = not asked yet
-    nonisolated(unsafe) private static var pending: [UNNotificationRequest] = []
-    private static let lock = NSLock()
+struct Notice: Equatable, Sendable {
+    var title: String
+    var body: String
+    var id: String
+    /// Page of the dashboard opened by a click (see `DashState.sel`).
+    var page = "overview"
+}
 
-    static func post(title: String, body: String, id: String) {
-        let c = UNMutableNotificationContent()
-        c.title = title; c.body = body
-        let req = UNNotificationRequest(identifier: id, content: c, trigger: nil)
-        lock.lock()
-        switch state {
-        case .some(true): lock.unlock(); UNUserNotificationCenter.current().add(req)
-        case .some(false): lock.unlock()
-        case .none:
-            let first = pending.isEmpty
-            pending.append(req)
-            lock.unlock()
-            guard first else { return }
-            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { ok, _ in
-                lock.lock(); state = ok; let queued = pending; pending = []; lock.unlock()
-                if ok { queued.forEach { UNUserNotificationCenter.current().add($0) } }
-            }
+enum NoticeResult: Equatable, Sendable {
+    case sent
+    /// The user does not allow Ember's notifications.
+    case refused
+    case failed(String)
+
+    var problem: String? {
+        switch self {
+        case .sent: nil
+        case .refused: "macOS bloque les notifications d'Ember : les alertes attendent ton autorisation."
+        case .failed(let reason): "La dernière notification n'a pas pu être envoyée : \(reason)"
         }
     }
 }
 
-/// Results of a concurrent scan, one slot per provider, in provider order.
+enum Notifier {
+    /// Reads the permission each time, since it can change while Ember runs, and asks for it if needed.
+    @MainActor static func post(_ notice: Notice) async -> NoticeResult {
+        guard Bundle.main.bundleIdentifier != nil else { return .failed("Ember ne tourne pas depuis une app.") }
+        let center = UNUserNotificationCenter.current()
+        let c = UNMutableNotificationContent()
+        c.title = notice.title
+        c.body = notice.body
+        c.userInfo = ["page": notice.page]
+        do {
+            switch await center.notificationSettings().authorizationStatus {
+            case .denied: return .refused
+            case .notDetermined: guard try await center.requestAuthorization(options: [.alert, .sound]) else { return .refused }
+            default: break
+            }
+            try await center.add(UNNotificationRequest(identifier: notice.id, content: c, trigger: nil))
+            return .sent
+        } catch let e as UNError where e.code == .notificationsNotAllowed {
+            return .refused
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// The page where macOS keeps Ember's permission.
+    static func openSystemSettings() {
+        let id = Bundle.main.bundleIdentifier.map { "?id=" + $0 } ?? ""
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension" + id) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
+/// The total of one project, model or AI.
 struct Breakdown: Hashable {
+    /// What its records share: the model, or the key of the project.
+    var key: String
     var name: String
     var cost: Double = 0
     var tokens: Int = 0
 }
 
+/// Results of a concurrent scan, one slot per provider, in provider order.
 final class ScanSlots: @unchecked Sendable {
     private var slots: [ScanOutput?]
     private let lock = NSLock()
