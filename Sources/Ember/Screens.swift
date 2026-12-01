@@ -67,6 +67,7 @@ struct Tile: View {
         }
         .padding(14).frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
         .card(tint: tint)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -77,7 +78,7 @@ struct Section_: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(title).font(.headline)
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if !trailing.isEmpty { Text(trailing).font(.caption).foregroundStyle(.secondary) }
             }
@@ -140,9 +141,14 @@ struct SessionCard: View {
                 Text(money(s.cost)).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
             }
             HStack(spacing: 12) {
-                Label(durationText(s.duration), systemImage: "clock").lineLimit(1).fixedSize()
+                Label(durationText(s.active), systemImage: "clock").lineLimit(1).fixedSize()
+                    .help("Temps actif, sans les pauses de 10 min ou plus. Commencée le "
+                          + s.start.formatted(.dateTime.day().month().hour().minute()) + ".")
+                    .accessibilityLabel("Temps actif : " + durationText(s.active))
                 Label(compact(s.tokens), systemImage: "circle.grid.2x2").fixedSize()
+                    .accessibilityLabel(compact(s.tokens) + " tokens")
                 Label("\(s.messages) msg", systemImage: "bubble.left").fixedSize()
+                    .accessibilityLabel("\(s.messages) messages")
                 Spacer()
                 Text(s.model).lineLimit(1).foregroundStyle(.tertiary)
             }.font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
@@ -153,7 +159,6 @@ struct SessionCard: View {
 
 func durationText(_ t: TimeInterval) -> String {
     let m = Int(t / 60)
-    if m >= 1440 { return "\(m / 1440) j \((m % 1440) / 60) h" }
     return m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(max(m, 1)) min"
 }
 
@@ -294,7 +299,7 @@ struct MenuBarView: View {
             header
             UpdateBanner()
             ForEach(quotaIDs, id: \.self) { QuotaHero(pid: $0) }
-            if quotaIDs.isEmpty, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.status != .notInstalled }) {
+            if quotaIDs.isEmpty, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.installed }) {
                 QuotaMissing(provider: "claude")
             }
             if let s = store.session, s.isLive { SessionCard(s: s) }
@@ -464,7 +469,7 @@ struct DashboardView: View {
                 ToolbarItemGroup {
                     Picker("Période", selection: $ui.range) { ForEach(Range.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
                     Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help("Actualiser").accessibilityLabel("Actualiser").disabled(store.refreshing)
-                    Button { if let u = store.exportCSV() { NSWorkspace.shared.activateFileViewerSelecting([u]) } } label: {
+                    Button { store.exportAndReveal() } label: {
                         Image(systemName: "square.and.arrow.up")
                     }.help("Exporter en CSV").accessibilityLabel("Exporter en CSV")
                     Button { AppDelegate.current?.showSettings() } label: { Image(systemName: "gearshape") }.help("Réglages").accessibilityLabel("Réglages")
@@ -475,15 +480,18 @@ struct DashboardView: View {
     }
 
     func row(_ id: String, _ title: String, _ icon: String, _ trailing: String, _ tint: Color) -> some View {
-        HStack {
-            ProviderIcon(id: id, symbol: icon, size: 18).foregroundStyle(tint).frame(width: 22)
-            Text(title).lineLimit(1)
-            Spacer(minLength: 4)
-            Text(trailing).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        Button { ui.sel = id } label: {
+            HStack {
+                ProviderIcon(id: id, symbol: icon, size: 18).foregroundStyle(tint).frame(width: 22)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(trailing).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 4).padding(.horizontal, 8)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 4).padding(.horizontal, 8)
-        .contentShape(Rectangle())
-        .onTapGesture { ui.sel = id }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(ui.sel == id ? .isSelected : [])
         .background(ui.sel == id ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .listRowSeparator(.hidden)
     }

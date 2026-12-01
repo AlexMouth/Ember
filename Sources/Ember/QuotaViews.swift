@@ -140,7 +140,7 @@ struct Badge: View {
 }
 
 func aheadText(_ i: QuotaInfo) -> String {
-    String(format: i.ahead >= 0 ? "+%.1f pts d'avance" : "%.1f pts de retard", i.ahead)
+    i.ahead >= 0 ? decimal(i.ahead, signed: true) + " pts d'avance" : decimal(-i.ahead) + " pts de retard"
 }
 
 /// "relevé du 28/11 à 8 h 04"
@@ -217,9 +217,9 @@ struct QuotaChart: View {
             if let h = hover.date, let s = hoverSample(h) {
                 RuleMark(x: .value("t", s.t)).foregroundStyle(Color.primary.opacity(0.35))
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        HoverTip(lines: [(s.future ? "Prévu" : "Restant", String(format: "%.1f %%", s.v)),
-                                         ("Attendu", String(format: "%.1f %%", s.pace)),
-                                         ("Écart", String(format: "%+.1f pts", s.v - s.pace))],
+                        HoverTip(lines: [(s.future ? "Prévu" : "Restant", decimal(s.v) + " %"),
+                                         ("Attendu", decimal(s.pace) + " %"),
+                                         ("Écart", decimal(s.v - s.pace, signed: true) + " pts")],
                                  title: s.t.formatted(date: .abbreviated, time: .shortened) + (s.future ? " · projection" : ""))
                     }
                 PointMark(x: .value("t", s.t), y: .value("v", s.v)).foregroundStyle(s.future ? Color.orange.opacity(0.8) : Color.primary).symbolSize(36)

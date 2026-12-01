@@ -49,6 +49,7 @@ struct ChartStat: View {
                 .font(big ? .system(size: 22, weight: .semibold, design: .rounded) : .system(size: 15, weight: .semibold, design: .rounded))
                 .monospacedDigit().foregroundStyle(tint)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -64,7 +65,16 @@ struct SpendChart: View {
     @StateObject private var hover = HoverState()
     @StateObject private var sel = ChartSel()
 
-    struct Pt: Identifiable { let id = UUID(); let date: Date; let source: String; let cost: Double }
+    struct Pt: Identifiable, Equatable {
+        let date: Date, source: String, cost: Double
+        var id: String { "\(date.timeIntervalSince1970)|\(source)" }
+    }
+
+    /// By date, then in legend order, so the colors of every bar stack the same way.
+    static func ordered(_ pts: [Pt], by series: [String]) -> [Pt] {
+        let rank = Dictionary(series.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: min)
+        return pts.sorted { ($0.date, rank[$0.source] ?? .max, $0.source) < ($1.date, rank[$1.source] ?? .max, $1.source) }
+    }
 
     var style: SpendStyle { styleOverride ?? SpendStyle(rawValue: styleRaw) ?? .stacked }
     var unit: Calendar.Component { ui.mode == "Jour" ? .day : ui.mode == "Semaine" ? .weekOfYear : .month }
@@ -87,17 +97,21 @@ struct SpendChart: View {
             acc[key] = Pt(date: b, source: name, cost: (acc[key]?.cost ?? 0) + c)
             seriesCost[name, default: 0] += c
         }
-        let pts = acc.values.sorted { $0.date < $1.date }
-        guard split else { return (pts, [("Dépense", .orange)]) }
-        if stacked {
+        var series: [(String, Color)]
+        if !split {
+            series = [("Dépense", .orange)]
+        } else if stacked {
             let ids = Dictionary(grouping: data, by: \.provider).keys
-            let named = ids.map { (store.providerName($0), color(for: $0)) }
-            return (pts, named.sorted { (seriesCost[$0.0] ?? 0) > (seriesCost[$1.0] ?? 0) })
+            series = ids.map { (store.providerName($0), color(for: $0)) }
+                .sorted { (seriesCost[$0.0] ?? 0, $1.0) > (seriesCost[$1.0] ?? 0, $0.0) }
+        } else {
+            let palette: [Color] = [.orange, .purple, .teal]
+            series = topModels.enumerated().map { ($0.element, palette[$0.offset % palette.count]) }
+            if seriesCost["Autres", default: 0] > 0 { series.append(("Autres", .gray)) }
         }
-        let palette: [Color] = [.orange, .purple, .teal]
-        var s = topModels.enumerated().map { ($0.element, palette[$0.offset % palette.count]) }
-        if seriesCost["Autres"] != nil { s.append(("Autres", .gray)) }
-        return (pts, s)
+        // A point without a legend entry (an "Autres" that costs nothing) would get a color of its own.
+        let names = series.map(\.0)
+        return (Self.ordered(acc.values.filter { names.contains($0.source) }, by: names), series)
     }
 
     /// Total per bucket, in date order.
@@ -168,14 +182,15 @@ struct SpendChart: View {
                 ForEach(pts) { p in
                     BarMark(x: .value("Date", p.date, unit: unit), y: .value("USD", p.cost))
                         .foregroundStyle(by: .value("Source", p.source))
+                        .accessibilityLabel(bucketText(p.date) + ", " + p.source)
+                        .accessibilityValue(money(p.cost))
                 }
                 if avg > 0 {
                     RuleMark(y: .value("Moyenne", avg))
                         .foregroundStyle(Color.secondary)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .annotation(position: .top, alignment: .trailing) {
-                            Text("moy. " + money(avg)).font(.caption2).foregroundStyle(.secondary)
-                        }
+                        .accessibilityLabel("Moyenne")
+                        .accessibilityValue(money(avg))
                 }
                 hoverRule(pts)
             }
@@ -186,17 +201,21 @@ struct SpendChart: View {
         }
     }
 
+    func bucketText(_ d: Date) -> String {
+        let fmt: Date.FormatStyle = unit == .month ? .dateTime.month(.wide).year() : .dateTime.day().month(.abbreviated).year()
+        return (unit == .weekOfYear ? "Semaine du " : "") + d.formatted(fmt)
+    }
+
     @ChartContentBuilder func hoverRule(_ pts: [Pt]) -> some ChartContent {
         if let h = hover.date {
             let b = Calendar.current.dateInterval(of: unit, for: h)?.start ?? h
-            let rows = pts.filter { $0.date == b }.sorted { $0.cost > $1.cost }
+            let rows = pts.filter { $0.date == b }.sorted { ($0.cost, $1.source) > ($1.cost, $0.source) }
             if !rows.isEmpty {
-                let fmt: Date.FormatStyle = unit == .month ? .dateTime.month(.wide).year() : .dateTime.day().month(.abbreviated).year()
                 RuleMark(x: .value("Date", b, unit: unit)).foregroundStyle(Color.primary.opacity(0.25))
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         HoverTip(lines: (rows.count > 1 ? [("Total", money(rows.reduce(0) { $0 + $1.cost }))] : [])
                                  + rows.map { ($0.source, money($0.cost)) },
-                                 title: (unit == .weekOfYear ? "Semaine du " : "") + b.formatted(fmt))
+                                 title: bucketText(b))
                     }
             }
         }
@@ -232,6 +251,8 @@ struct SpendChart: View {
                     BarMark(x: .value("Période", r.label), y: .value("USD", r.cost), width: .ratio(0.45))
                         .foregroundStyle(isCur ? Color.orange : Color.orange.opacity(sel.label == r.label ? 0.75 : 0.35))
                         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .accessibilityLabel(bucketText(r.date))
+                        .accessibilityValue(money(r.cost))
                         .annotation(position: .top, spacing: 3) {
                             if isCur || sel.label == r.label {
                                 Text(money(r.cost)).font(.caption2.weight(.semibold).monospacedDigit())
@@ -262,7 +283,7 @@ struct SpendChart: View {
     @ViewBuilder var cumulativeView: some View {
         let m = monthSeries()
         let spent = m.cur.last?.1 ?? 0
-        let proj = m.today > 0 ? spent / Double(m.today) * Double(m.days) : 0
+        let proj = Store.projection(spent)
         let budget = provider == nil ? store.monthlyBudget : 0
         let prevSame = m.prev.first { $0.0 == min(m.today, m.prev.count - 1) }?.1 ?? 0
         let (dt, dc) = deltaText(spent, prevSame)
@@ -319,6 +340,11 @@ struct SpendChart: View {
         .chartXScale(domain: 0...max(m.days, m.prev.count - 1))
         .chartXAxis { AxisMarks(values: [1, 8, 15, 22, m.days]) { v in AxisGridLine(); AxisValueLabel { Text("\(v.as(Int.self) ?? 0)") } } }
         .frame(height: 220)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Dépense cumulée du mois")
+        .accessibilityValue("\(money(spent)) au jour \(m.today) sur \(m.days). Projection : \(money(proj))."
+                            + (m.prev.last.map { " Mois dernier : \(money($0.1)) au total." } ?? "")
+                            + (budget > 0 ? " Budget : \(money(budget))." : ""))
         HStack(spacing: 14) {
             legend(Color.orange, "Ce mois")
             legend(Color.orange.opacity(0.8), "Projection", dashed: true)
@@ -437,11 +463,15 @@ struct SpendHeatmap: View {
                     }
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Calendrier des dépenses")
+            .accessibilityValue("Jours avec une dépense : \(active) sur \(days.count)")
             HStack(spacing: 4) {
                 Text("moins").font(.caption2).foregroundStyle(.tertiary)
                 ForEach(0..<5, id: \.self) { l in RoundedRectangle(cornerRadius: 2).fill(Self.fill(l)).frame(width: 10, height: 10) }
                 Text("plus").font(.caption2).foregroundStyle(.tertiary)
             }
+            .accessibilityHidden(true)
         }
     }
 }
@@ -451,7 +481,7 @@ struct SpendHeatmap: View {
 final class ExpandState: ObservableObject { @Published var open = false }
 
 func shareText(_ f: Double) -> String {
-    f <= 0 ? "0 %" : f < 0.001 ? "<0,1 %" : f < 0.1 ? String(format: "%.1f %%", f * 100).replacingOccurrences(of: ".", with: ",") : String(format: "%.0f %%", f * 100)
+    f <= 0 ? "0 %" : f < 0.001 ? "<0,1 %" : f < 0.1 ? decimal(f * 100) + " %" : String(format: "%.0f %%", f * 100)
 }
 
 /// Ranked list by cost: rank, name, bar proportional to the leader, share of the total. Top 5, then expandable.
@@ -463,6 +493,7 @@ struct RankingCard: View {
     var tint: Color = .orange
     var limit = 5
     @StateObject private var ex = ExpandState()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let rows = store.breakdown(data, by: key)
@@ -495,9 +526,10 @@ struct RankingCard: View {
                             }
                         }
                     }
+                    .accessibilityElement(children: .combine)
                 }
                 if rows.count > limit {
-                    Button { withAnimation(.snappy) { ex.open.toggle() } } label: {
+                    Button { withAnimation(reduceMotion ? nil : .snappy) { ex.open.toggle() } } label: {
                         Label(ex.open ? "Afficher moins" : "Afficher les \(rows.count - limit) autres",
                               systemImage: ex.open ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.medium))
@@ -534,6 +566,7 @@ struct TokenBreakdown: View {
                         Text(shareText(Double(p.1) / Double(total))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             .frame(width: 46, alignment: .trailing)
                     }
+                    .accessibilityElement(children: .combine)
                 }
                 Text("Barres en échelle logarithmique : sans elle, le cache lu écraserait tout le reste.")
                     .font(.caption).foregroundStyle(.tertiary)

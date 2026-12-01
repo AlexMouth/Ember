@@ -6,6 +6,7 @@ struct ClaudeCode: UsageProvider {
     let id = "claude"
     let name = "Claude Code"
     let symbol = "sparkle"
+    let keepsHistory = true
     var paths: [String] { ["~/.claude/projects/**/*.jsonl", "~/.config/claude/projects/**/*.jsonl"] }
     func installed() -> Bool { exists("~/.claude") || exists("~/.config/claude") }
 
@@ -15,11 +16,12 @@ struct ClaudeCode: UsageProvider {
         let roots = ["~/.claude/projects", "~/.config/claude/projects"]
         let all = roots.flatMap { files(under: $0, ext: ".jsonl") }
         let keep = Set(all)
-        for r in roots { cache.prune(keeping: keep, prefix: expand(r)) }
+        for r in roots { cache.prune(keeping: keep, prefix: expand(r), provider: id) }
         for f in all {
             let es = cache.appendedEntries(for: f, parse: Self.parse(data:), merge: Self.merge)
             for e in es where seen.insert(e.key).inserted { out.entries.append(e) }
         }
+        out.entries = cache.includingHistory(out.entries, provider: id)
         return out
     }
 
@@ -53,12 +55,14 @@ struct ClaudeCode: UsageProvider {
                 let tsText = d["timestamp"] as? String, let ts = Day.parse(tsText)
             else { continue }
             let key = (msg["id"] as? String ?? "") + "|" + (d["requestId"] as? String ?? d["uuid"] as? String ?? "")
+            let cacheWrite = int(u["cache_creation_input_tokens"])
+            let oneHour = (u["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"]
             let e = Entry(
                 key: key, ts: ts.timeIntervalSince1970, model: model,
                 project: shortProject(d["cwd"] as? String ?? ""),
                 input: int(u["input_tokens"]), output: int(u["output_tokens"]),
-                cacheRead: int(u["cache_read_input_tokens"]), cacheWrite: int(u["cache_creation_input_tokens"]),
-                session: d["sessionId"] as? String)
+                cacheRead: int(u["cache_read_input_tokens"]), cacheWrite: cacheWrite,
+                session: d["sessionId"] as? String, cacheWrite1h: oneHour.map { min(int($0), cacheWrite) })
             // Streaming writes the same message several times; the last has final counts.
             if let old = best[key], old.output > e.output { continue }
             best[key] = e
@@ -73,6 +77,7 @@ struct Codex: UsageProvider {
     let id = "codex"
     let name = "Codex"
     let symbol = "chevron.left.forwardslash.chevron.right"
+    let keepsHistory = true
     var paths: [String] { ["~/.codex/sessions/**/*.jsonl(.zst)", "~/.codex/state_5.sqlite"] }
     func installed() -> Bool { exists("~/.codex") }
 
@@ -83,7 +88,7 @@ struct Codex: UsageProvider {
     func scan(cache: FileCache) -> ScanOutput {
         var out = ScanOutput()
         let rollouts = files(under: "~/.codex/sessions", ext: ".jsonl.zst") + files(under: "~/.codex/sessions", ext: ".jsonl")
-        cache.prune(keeping: Set(rollouts), prefix: expand("~/.codex/sessions"))
+        cache.prune(keeping: Set(rollouts), prefix: expand("~/.codex/sessions"), provider: id)
         var covered = Set<String>()
         var latestQuota: (Double, [QuotaWindow])?
         for f in rollouts {
@@ -117,6 +122,7 @@ struct Codex: UsageProvider {
                 project: shortProject(SQL.text(st, 2)),
                 input: Int(Double(total) * 0.85), output: Int(Double(total) * 0.15), cacheRead: 0, cacheWrite: 0, estimated: true))
         }
+        out.entries = cache.includingHistory(out.entries, provider: id)
         return out
     }
 
@@ -145,19 +151,18 @@ struct Codex: UsageProvider {
             guard let z = Codex.zstd else { return false }
             return streamLines(z, ["-dc", path], body)
         }
-        guard FileManager.default.isReadableFile(atPath: path) else { return false }
-        readLines(path, body)
-        return true
+        return readLines(path, body)
     }
 
-    private func parse(_ path: String) -> [Entry] {
+    /// Nil when the file cannot be read.
+    private func parse(_ path: String) -> [Entry]? {
         var lines: [Substring] = []
         // Only lines that can matter are kept, so memory stays small even for long sessions.
         guard eachRolloutLine(path, { line in
             if line.contains("\"token_count\"") || line.contains("\"session_meta\"") || line.contains("\"turn_context\"") {
                 lines.append(line)
             }
-        }) else { return [] }
+        }) else { return nil }
         return Codex.parse(lines: lines, path: path)
     }
 
@@ -207,21 +212,24 @@ struct GeminiCLI: UsageProvider {
     let id = "gemini"
     let name = "Gemini CLI"
     let symbol = "diamond"
+    let keepsHistory = true
     var paths: [String] { ["~/.gemini/tmp/*/chats/*.json"] }
     func installed() -> Bool { exists("~/.gemini") }
 
     func scan(cache: FileCache) -> ScanOutput {
         var out = ScanOutput()
         let chats = files(under: "~/.gemini/tmp", ext: ".json").filter { $0.contains("/chats/") }
-        cache.prune(keeping: Set(chats), prefix: expand("~/.gemini/tmp"))
+        cache.prune(keeping: Set(chats), prefix: expand("~/.gemini/tmp"), provider: id)
         for f in chats {
             out.entries += cache.entries(for: f) { parse(f) }
         }
+        out.entries = cache.includingHistory(out.entries, provider: id)
         return out
     }
 
-    private func parse(_ path: String) -> [Entry] {
-        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else { return [] }
+    /// Nil when the file cannot be read.
+    private func parse(_ path: String) -> [Entry]? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else { return nil }
         return Self.parse(data: data, path: path)
     }
 

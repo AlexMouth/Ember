@@ -10,6 +10,8 @@ struct UsageRecord: Codable, Hashable, Identifiable {
     var output: Int = 0
     var cacheRead: Int = 0
     var cacheWrite: Int = 0
+    /// Part of `cacheWrite` kept for one hour, billed at a higher price. Not added to `totalTokens` again.
+    var cacheWrite1h: Int = 0
     var messages: Int = 0
     /// True when the token split is unknown and the cost uses a blended rate.
     var estimated: Bool = false
@@ -19,8 +21,18 @@ struct UsageRecord: Codable, Hashable, Identifiable {
     mutating func add(_ o: UsageRecord) {
         input += o.input; output += o.output
         cacheRead += o.cacheRead; cacheWrite += o.cacheWrite
+        cacheWrite1h += o.cacheWrite1h
         messages += o.messages
         estimated = estimated || o.estimated
+    }
+}
+
+extension UsageRecord {
+    /// One entry on its own. Every cost starts from here, so no token count is left out.
+    init(_ e: Entry, provider: String, day: String = "") {
+        self.init(provider: provider, model: e.model, project: e.project, day: day, input: e.input, output: e.output,
+                  cacheRead: e.cacheRead, cacheWrite: e.cacheWrite, cacheWrite1h: e.cacheWrite1h ?? 0,
+                  messages: 1, estimated: e.estimated)
     }
 }
 
@@ -44,6 +56,7 @@ struct ProviderInfo: Identifiable, Equatable {
     var symbol: String
     var status: ProviderStatus
     var paths: [String]  // what the app reads, shown in the privacy pane
+    var installed = true  // false: only the usage of its deleted logs is left
 }
 
 enum Day {
@@ -89,23 +102,31 @@ struct SessionInfo: Equatable {
     var messages: Int
     var tokens: Int
     var cost: Double
+    /// Time spent in the conversation, pauses left out.
+    var active: TimeInterval
 
     /// Live while the last message is under ten minutes old.
-    var isLive: Bool { Date().timeIntervalSince(last) < 600 }
-    var duration: TimeInterval { last.timeIntervalSince(start) }
+    var isLive: Bool { Date().timeIntervalSince(last) < Self.pause }
+
+    /// Without a message for this long, the conversation is on a break.
+    static let pause: TimeInterval = 600
+
+    /// Sum of the gaps between messages, breaks left out.
+    static func activeTime(_ ts: [Double]) -> TimeInterval {
+        let t = ts.sorted()
+        return zip(t, t.dropFirst()).reduce(0) { $1.1 - $1.0 < pause ? $0 + $1.1 - $1.0 : $0 }
+    }
 
     static func latest(from entries: [Entry]) -> SessionInfo? {
         guard let newest = entries.filter({ $0.session != nil }).max(by: { $0.ts < $1.ts }), let id = newest.session
         else { return nil }
         let mine = entries.filter { $0.session == id }
-        let cost = mine.reduce(0.0) {
-            $0 + Pricing.shared.cost(UsageRecord(provider: "claude", model: $1.model, project: "", day: "", input: $1.input,
-                                                 output: $1.output, cacheRead: $1.cacheRead, cacheWrite: $1.cacheWrite))
-        }
+        let cost = mine.reduce(0.0) { $0 + Pricing.shared.cost(UsageRecord($1, provider: "claude")) }
         return SessionInfo(
             project: newest.project, model: newest.model,
             start: Date(timeIntervalSince1970: mine.map(\.ts).min() ?? newest.ts),
             last: Date(timeIntervalSince1970: newest.ts), messages: mine.count,
-            tokens: mine.reduce(0) { $0 + $1.input + $1.output + $1.cacheRead + $1.cacheWrite }, cost: cost)
+            tokens: mine.reduce(0) { $0 + $1.input + $1.output + $1.cacheRead + $1.cacheWrite }, cost: cost,
+            active: activeTime(mine.map(\.ts)))
     }
 }

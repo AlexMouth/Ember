@@ -10,7 +10,9 @@ extension EmberApp {
     static func dump() {
         let cache = FileCache()
         var outs: [(UsageProvider, ScanOutput)] = []
-        for p in Discovery.providers() where p.installed() { outs.append((p, p.scan(cache: cache))) }
+        for p in Discovery.providers() {
+            if let o = p.scanIfNeeded(cache: cache) { outs.append((p, o)) }
+        }
         cache.save()
         let (recs, _) = Store.aggregate(outs)
         for (p, o) in outs {
