@@ -34,21 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private var dashboard: NSWindow?
     private var settings: NSWindow?
-    private var shownTitle: String?
-    private var shownIcon: String?
+    private var shown: MenuBarState?
     private var bag = Set<AnyCancellable>()
 
-    var menuLabel: String {
-        switch store.menuMode {
-        case "icon": return ""
-        case "cost": return money(store.todayCost)
-        default:
-            if let q = primaryQuota(store.quotas(for: store.menuProvider)) { return String(format: "%.0f %%", 100 - q.usedPercent) }
-            return store.menuMode == "quota" ? "—" : money(store.todayCost)
-        }
-    }
-
-    func applicationWillTerminate(_ notification: Notification) { store.flush() }
+    func applicationWillTerminate(_ notification: Notification) { store.flushAndWait() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.current = self
@@ -76,24 +65,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--open-settings") { showSettings() }
     }
 
-    /// Called on every store change; only touches the button when the text actually changes,
+    /// Called on every store change; only touches what actually changes,
     /// so the menu bar is not redrawn for each published property.
     private func updateLabel() {
         guard let b = item?.button else { return }
-        let used = primaryQuota(store.quotas(for: store.menuProvider))?.usedPercent
-        let level = store.menuTint && used != nil ? Self.alertLevel(used: used) : nil
-        // Gauge drawn in 5 % steps: the icon is only redrawn when it would visibly change.
-        let gauge = store.menuGauge ? used.map { (100 - min(max($0, 0), 100)) / 100 } : nil
-        let step = gauge.map { Int(($0 * 20).rounded()) }
-        let key = "\(level ?? -1)|\(step ?? -1)"
-        if key != shownIcon {
-            shownIcon = key
-            b.image = Self.flame(level: level, remaining: step.map { Double($0) / 20 })
-            b.setAccessibilityLabel(used.map { String(format: "Ember, %.0f %% du quota restant", 100 - $0) } ?? "Ember")
+        let new = store.menuBar, old = shown
+        guard new != old else { return }
+        shown = new
+        if old == nil || (new.level, new.step) != (old?.level, old?.step) || new.dimmed != old?.dimmed {
+            b.image = Self.flame(level: new.level, remaining: new.gauge, dimmed: new.dimmed)
         }
-        let t = menuLabel
-        guard t != shownTitle else { return }
-        shownTitle = t
+        if new.description != old?.description {
+            b.setAccessibilityLabel(new.description)
+            b.toolTip = new.description
+        }
+        guard new.text != old?.text else { return }
+        let t = new.text
         b.attributedTitle = NSAttributedString(string: t.isEmpty ? "" : " " + t,
             attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)])
     }
@@ -106,7 +93,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Menu-bar flame. `level` nil = template (follows the menu bar's appearance), otherwise
     /// green / orange / red. `remaining` (0...1) adds a small vertical gauge on the right.
-    static func flame(level: Int?, remaining: Double? = nil) -> NSImage? {
+    /// `dimmed` fades the whole icon: it comes from an old reading.
+    static func flame(level: Int?, remaining: Double? = nil, dimmed: Bool = false) -> NSImage? {
+        guard let icon = flame(level: level, remaining: remaining), dimmed else { return flame(level: level, remaining: remaining) }
+        let img = NSImage(size: icon.size, flipped: false) { rect in
+            icon.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 0.5)
+            return true
+        }
+        img.isTemplate = icon.isTemplate
+        img.accessibilityDescription = "Ember"
+        return img
+    }
+
+    private static func flame(level: Int?, remaining: Double?) -> NSImage? {
         guard let base = NSImage(systemSymbolName: "flame.fill", accessibilityDescription: "Ember") else { return nil }
         let color: NSColor? = level.map { [NSColor.systemGreen, .systemOrange, .systemRed][min(max($0, 0), 2)] }
         let flame = color.flatMap { base.withSymbolConfiguration(.init(paletteColors: [$0])) } ?? base

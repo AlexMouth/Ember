@@ -36,7 +36,7 @@ Tes agents de code laissent déjà des journaux détaillés sur ton disque. Embe
 
 ### Barre des menus
 
-Une flamme discrète, **verte** tant que tout va bien, **orange** à partir de 80 % du quota, **rouge** à partir de 95 %. À côté, le chiffre qui t'intéresse : quota restant ou dépense du jour, avec une mini-jauge en option.
+Une flamme discrète, **verte** tant que tout va bien, **orange** à partir de 80 % du quota, **rouge** à partir de 95 %. À côté, le chiffre qui t'intéresse : quota restant ou dépense du jour, avec une mini-jauge en option. Le quota affiché est celui de la fenêtre la plus proche de sa limite (« 5 h · 12 % »), qui règle aussi la couleur et la jauge. Si le relevé est ancien, un « ? » suit le pourcentage, et la flamme colorée ou la jauge est estompée.
 
 Un clic ouvre le popover :
 
@@ -252,6 +252,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | --- | --- |
 | `Sources/Ember/Providers/` | lecteurs par agent et découverte automatique |
 | `Sources/Ember/Store.swift` | état, rafraîchissement, alertes |
+| `Sources/Ember/MenuBarState.swift` | contenu de la barre des menus |
 | `Sources/Ember/Quota.swift` | modèle et calculs de quota (rythme, projection) |
 | `Sources/Ember/QuotaViews.swift` | courbes, cartes, infobulles |
 | `Sources/Ember/SpendViews.swift` | graphique de dépense (4 styles), classements, répartition des tokens |
