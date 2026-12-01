@@ -49,6 +49,8 @@ final class Updater: ObservableObject {
     private var timer: Timer?
     /// URL of the signature asset that goes with the available ZIP.
     private var signatureURL: URL?
+    /// Notes of the available update.
+    @Published private(set) var notes = ReleaseNotes()
 
     var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
 
@@ -116,6 +118,7 @@ final class Updater: ObservableObject {
         if !silent { state = .checking }
         Task {
             var signature: URL?
+            var notes = ReleaseNotes()
             var found = Found.nothing
             do {
                 var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
@@ -132,13 +135,22 @@ final class Updater: ObservableObject {
                 let zip = urls.first { $0.hasSuffix(".zip") }
                 if Self.newer(v, than: current), let z = zip, let u = URL(string: z) {
                     signature = urls.first { $0 == z + ".sig" }.flatMap(URL.init(string:))
+                    notes = ReleaseNotes(j["body"] as? String)
                     found = .update(version: v, url: u)
                 }
             } catch {
                 found = .failure(error.localizedDescription)
             }
             let next = Self.next(state, after: found, silent: silent)
-            if case .update(let v, let u) = found, next == .available(version: v, url: u) { signatureURL = signature }
+            if case .update(let v, let u) = found, next == .available(version: v, url: u) {
+                signatureURL = signature
+                self.notes = notes
+            }
+            // GitHub no longer offers the version that did not start: nothing left to warn about.
+            if found == .nothing, failed != nil {
+                failed = nil
+                UserDefaults.standard.removeObject(forKey: "updateFailed")
+            }
             state = next
         }
     }
@@ -279,12 +291,27 @@ final class Updater: ObservableObject {
     }
 
     /// The last version that did not start. Kept, so that the warning also shows after a restart.
-    private(set) var failed: String? = UserDefaults.standard.string(forKey: "updateFailed")
+    @Published private(set) var failed: String? = UserDefaults.standard.string(forKey: "updateFailed")
 
     func readFailure(in arguments: [String] = CommandLine.arguments) {
         guard !SnapshotMode.on, let v = Self.failedVersion(in: arguments) else { return }
         failed = v
         UserDefaults.standard.set(v, forKey: "updateFailed")
+    }
+
+    var warning: String? { Self.warning(failed: failed, current: current, state: state) }
+
+    /// What to say about a version that did not start. It also shows offline, when the update itself
+    /// cannot be found again, but not once this version or a newer one is installed.
+    nonisolated static func warning(failed: String?, current: String, state: State) -> String? {
+        guard let failed, newer(failed, than: current) else { return nil }
+        switch state {
+        case .available(let v, _) where v == failed:
+            return "Elle n'a pas démarré. Ember est revenu à la version \(current)."
+        case .idle, .checking, .failed:
+            return "La version \(failed) n'a pas démarré. Ember est revenu à la version \(current)."
+        case .available, .upToDate, .downloading, .installing: return nil
+        }
     }
 
     /// Checks the archive's Ed25519 signature, unpacks it and validates the bundle inside
@@ -334,7 +361,25 @@ private final class DownloadProgress: NSObject, URLSessionDownloadDelegate {
 /// Status line + action button, reused in the popover and in Settings.
 struct UpdateRow: View {
     @ObservedObject var up = Updater.shared
+    /// Where the notes are read instead of here.
+    var openNotes: (() -> Void)?
     var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            status
+            if let warning = up.warning {
+                Text(warning).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if case .available(let v, _) = up.state {
+                if let openNotes {
+                    Button("Voir les nouveautés", action: openNotes).buttonStyle(.link).font(.caption)
+                } else {
+                    ReleaseNotesView(notes: up.notes).id(v)  // a new version starts at the top again
+                }
+            }
+        }
+    }
+
+    private var status: some View {
         HStack(spacing: 8) {
             switch up.state {
             case .idle, .upToDate:
@@ -345,13 +390,7 @@ struct UpdateRow: View {
                 ProgressView().controlSize(.small); Text("Recherche…").foregroundStyle(.secondary); Spacer()
             case .available(let v, _):
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Version \(v) disponible").fontWeight(.medium)
-                    if up.failed == v {
-                        Text("Elle n'a pas démarré. Ember est revenu à la version \(up.current).")
-                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                Text("Version \(v) disponible").fontWeight(.medium)
                 Spacer()
                 Button(up.failed == v ? "Réessayer" : "Mettre à jour") { up.install() }.emberProminent().tint(.orange)
             case .downloading(let f):
@@ -369,13 +408,14 @@ struct UpdateRow: View {
     }
 }
 
-/// Shown in the popover only while an update is available or in progress.
+/// Shown in the popover while an update is available or in progress, or after one that did not start.
 struct UpdateBanner: View {
     @ObservedObject var up = Updater.shared
+    var openNotes: () -> Void
     var body: some View {
         switch up.state {
-        case .available, .downloading, .installing: UpdateRow().padding(10).card(radius: 10)
-        default: EmptyView()
+        case .available, .downloading, .installing: UpdateRow(openNotes: openNotes).padding(10).card(radius: 10)
+        default: if up.warning != nil { UpdateRow(openNotes: openNotes).padding(10).card(radius: 10) }
         }
     }
 }

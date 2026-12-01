@@ -99,7 +99,9 @@ Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage
 
 Ember se met à jour depuis les Releases GitHub. Chaque archive porte une **signature Ed25519**, vérifiée avant l'installation.
 
-Ember garde l'ancienne version jusqu'à ce que la nouvelle ait tourné 10 secondes et terminé sa première lecture (en une minute au plus), ou que tu la quittes normalement. Si la nouvelle version ne s'ouvre pas ou s'arrête brutalement avant, l'ancienne est remise et rouverte, avec un avertissement à côté de la mise à jour. Une version encore ouverte n'est jamais arrêtée de force. Ce retour automatique revient seulement à l'ancienne app, pas aux anciennes données. Il dépend de la version **depuis laquelle** tu mets à jour : il n'existe pas dans la 0.9.1 ni avant.
+Avant d'installer, tu peux lire les notes de la version proposée dans *Réglages › À propos*. Dans la barre des menus, « Voir les nouveautés » ouvre cette page. Ember affiche ces notes sans charger d'image ni ouvrir leurs liens. Très longues, elles sont coupées. Si tu as sauté des versions, leurs notes sont sur GitHub, avec « Toutes les versions ». La signature protège l'archive, pas les notes.
+
+Ember garde l'ancienne version jusqu'à ce que la nouvelle ait tourné 10 secondes et terminé sa première lecture (en une minute au plus), ou que tu la quittes normalement. Si la nouvelle version ne s'ouvre pas ou s'arrête brutalement avant, l'ancienne est remise et rouverte, avec un avertissement, visible aussi hors ligne. Une version encore ouverte n'est jamais arrêtée de force. Ce retour automatique revient seulement à l'ancienne app, pas aux anciennes données. Il dépend de la version **depuis laquelle** tu mets à jour : il n'existe pas dans la 0.9.1 ni avant.
 
 ## Agents pris en charge
 
@@ -136,7 +138,7 @@ Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, C
 > **Tout est calculé sur ton Mac.** Ember n'a ni compte ni serveur, ne collecte rien et n'envoie aucune statistique d'usage.
 
 - **Fichiers :** les journaux des agents sont ouverts en lecture seule. Le cache, l'historique de quota (35 jours), l'historique d'usage et l'historique des prix restent dans `~/Library/Application Support/Ember`.
-- **Journaux supprimés :** quand un journal de Claude Code, Codex ou Gemini CLI disparaît, l'usage qu'Ember y avait déjà lu est conservé, sans limite de durée et sans être compté deux fois. Seuls les dates, modèles, projets (nom et chemin du dossier), tokens et identifiants sont enregistrés, jamais le contenu des conversations. Un journal supprimé avant qu'Ember l'ait lu ne peut pas être récupéré. Pour tout effacer, ouvre la *Zone de danger* des réglages.
+- **Journaux supprimés :** quand un journal de Claude Code, Codex ou Gemini CLI disparaît, l'usage qu'Ember y avait déjà lu est conservé, sans limite de durée et sans être compté deux fois. Seuls les dates, modèles, projets (nom et chemin du dossier), tokens, identifiants et l'utilisation du mode rapide sont enregistrés, jamais le contenu des conversations. Un journal supprimé avant qu'Ember l'ait lu ne peut pas être récupéré. Pour tout effacer, ouvre la *Zone de danger* des réglages.
 - **Réseau :** Ember ne contacte que GitHub, pour ses mises à jour, et models.dev, une fois par jour, pour télécharger la liste publique des prix. Aucune donnée d'usage n'est envoyée. Le téléchargement des prix se désactive dans *Réglages › Données et prix*.
 - **Claude Code :** pour lire le quota, Ember lance Claude Code. Celui-ci communique avec Anthropic et peut mettre à jour ses propres fichiers et sa connexion. Cette lecture se désactive dans *Réglages › Compte Claude*.
 
@@ -157,8 +159,25 @@ Un modèle sans prix connu est compté **0 $** et signalé dans le popover, sous
 
 - un nouveau prix s'applique à partir du jour où Ember l'a vu, qui peut être postérieur à sa date officielle ;
 - les prix d'avant le premier relevé ne sont pas connus : le plus ancien prix connu les remplace ;
-- une correction faite par models.dev est traitée comme un changement de prix, et un prix payant qui passe à zéro est ignoré ;
-- les prix par palier (par exemple au-delà de 200 000 tokens de contexte) et le mode rapide ne sont pas pris en compte.
+- une correction faite par models.dev est traitée comme un changement de prix, et un prix payant qui passe à zéro est ignoré.
+
+**Requêtes longues et mode rapide :** certaines requêtes coûtent plus cher que le prix habituel. Ember applique ces règles à chaque requête, avant de faire les totaux : plusieurs petites requêtes ne comptent jamais comme une longue.
+
+| Modèle | Quand | Entrée et cache | Sortie |
+| --- | --- | :---: | :---: |
+| Claude Haiku 5.5 | plus de 100 000 tokens envoyés | × 5 | × 5 |
+| Gemini 3.1 Pro Preview (et sa version `customtools`) | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
+| Gemini 2.5 Pro, jusqu'au 30 novembre 2026 | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
+| Claude Fable 5.2, Mythos 5.2, Opus 5.5 et Opus 5 | mode rapide | × 2 | × 2 |
+
+Les tokens envoyés comprennent le cache, et toute la requête passe au prix majoré. Ces règles ont été relevées sur les pages d'Anthropic et de Google le 1er décembre 2026 et sont écrites dans l'app : un nouveau modèle ou un changement de règle demande une mise à jour d'Ember. Elles ne s'appliquent ni à tes prix personnalisés, ni aux prix intégrés ou de même famille (≈). Quelques limites :
+
+- Codex garde toujours le prix habituel : ni les requêtes longues ni son mode rapide ne sont pris en compte ;
+- l'usage estimé garde le prix habituel, comme celui des journaux supprimés avant cette version d'Ember ;
+- Claude : une réponse en plusieurs étapes internes (`iterations`) peut recevoir la majoration du mode rapide, mais pas celle des requêtes longues. Les suppléments pour la recherche web et le traitement aux États-Unis, ainsi que la réduction Batch, ne sont pas pris en compte ;
+- Gemini : les tokens d'outils ne comptent pas dans le seuil, car la documentation de Google ne précise pas ce point. Le stockage du cache n'est pas compté.
+
+**Modèles Gemini redirigés :** depuis le 1er décembre 2026, l'API Gemini redirige Gemini 2.5 Pro vers Gemini 3.8 Flash, et Gemini 2.5 Flash vers Gemini 3.5 Flash-Lite, et les facture au prix de ces modèles. Ember fait de même à partir de ce jour, selon le calendrier du Mac, et suit leurs changements de prix. L'usage d'avant garde son prix. Le nom affiché reste celui du journal, et le prix que tu as fixé pour un modèle redirigé reste prioritaire. Google ne précise ni l'heure du changement ni s'il vaut aussi pour Vertex AI ou toutes les connexions de Gemini CLI : Ember l'applique partout.
 
 Pour corriger un prix, clique sur **Ouvrir…** dans cette page, modifie le fichier, puis clique sur **Recharger** : pas besoin de relancer Ember. Les valeurs sont en USD par million de tokens, et le nom du modèle est insensible à la casse :
 
@@ -194,7 +213,7 @@ Lancer les tests :
 ./scripts/test.sh
 ```
 
-`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix, projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour. GitHub Actions est configuré pour la lancer à chaque push sur `main` et pour chaque pull request, puis pour construire l'app universelle et vérifier qu'elle contient les deux architectures et calcule le bon coût d'un journal fictif (`.github/workflows/tests.yml`).
+`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix (dont les requêtes longues et le mode rapide), projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour. GitHub Actions est configuré pour la lancer à chaque push sur `main` et pour chaque pull request, puis pour construire l'app universelle et vérifier qu'elle contient les deux architectures et calcule le bon coût d'un journal fictif (`.github/workflows/tests.yml`).
 
 <details>
 <summary><b>Variables de compilation</b></summary>
@@ -295,8 +314,10 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Screens.swift` | popover, tableau de bord, pages par agent |
 | `Sources/Ember/SettingsView.swift` | fenêtre des Réglages |
 | `Sources/Ember/Pricing.swift` | résolution des prix (personnalisé, models.dev, intégré, famille) |
+| `Sources/Ember/SpecialPrice.swift` | prix des requêtes longues, du mode rapide et des modèles redirigés |
 | `Sources/Ember/PriceBook.swift` | historique des prix et téléchargement depuis models.dev |
 | `Sources/Ember/Updater.swift` | mise à jour intégrée (signature Ed25519, retour arrière) |
+| `Sources/Ember/ReleaseNotes.swift` | notes de version affichées avant une mise à jour |
 | `Sources/Ember/Debug.swift` | `--dump`, `--live` et `--snapshot` |
 | `Tests/EmberTests/` | tests swift-testing |
 

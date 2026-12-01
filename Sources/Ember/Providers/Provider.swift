@@ -15,13 +15,20 @@ struct Entry: Codable, Hashable, Sendable {
     var session: String? = nil  // conversation id, when the source exposes one
     var cacheWrite1h: Int? = nil  // part of `cacheWrite` kept for one hour, nil when the source does not say
     var dir: String? = nil  // full path of the project, when the source exposes one
+    /// Tokens sent in this request, cache included. Nil unless the entry is known to be a single request.
+    var prompt: Int? = nil
+    /// True when Claude's fast mode was used. Nil otherwise, or when the source does not say.
+    var fast: Bool? = nil
 
     /// Which of two copies of the same usage to keep: exact over estimated, then the most complete, then `self`.
     func supersedes(_ other: Entry) -> Bool {
         if estimated != other.estimated { return other.estimated }
         if output != other.output { return output > other.output }
-        return cacheWrite1h != nil || other.cacheWrite1h == nil
+        return detail >= other.detail
     }
+
+    /// The details that change the cost, the first one mattering most.
+    private var detail: Int { (cacheWrite1h != nil ? 4 : 0) + (fast == true ? 2 : 0) + (prompt != nil ? 1 : 0) }
 }
 
 /// A quota window read from a local file or a live endpoint.
@@ -73,7 +80,7 @@ final class FileCache: @unchecked Sendable {
         var format: Int? = nil
     }
     /// Raised when a parser reads something new: files cached before are parsed again in full.
-    static let format = 3
+    static let format = 4
 
     private var store: [String: CachedFile] = [:]
     private var dirty = false

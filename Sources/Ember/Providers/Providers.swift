@@ -46,11 +46,17 @@ struct ClaudeCode: UsageProvider {
     /// for a message written several times, the later write wins unless it reports fewer output tokens.
     static func merge(_ old: [Entry], _ new: [Entry]) -> [Entry] {
         var best = Dictionary(old.map { ($0.key, $0) }) { a, b in a.output >= b.output ? a : b }
-        for e in new {
-            if let o = best[e.key], o.output > e.output { continue }
-            best[e.key] = e
-        }
+        for e in new { best[e.key] = latest(e, after: best[e.key]) }
         return Array(best.values)
+    }
+
+    /// Streaming writes the same message several times; the last has final counts. The speed is that of the
+    /// whole request, but some copies may leave it out.
+    private static func latest(_ e: Entry, after old: Entry?) -> Entry {
+        guard let old else { return e }
+        var kept = old.output > e.output ? old : e
+        kept.fast = old.fast ?? e.fast
+        return kept
     }
 
     static func parse<S: Sequence>(lines: S) -> [Entry] where S.Element == Substring {
@@ -68,15 +74,16 @@ struct ClaudeCode: UsageProvider {
             let cacheWrite = int(u["cache_creation_input_tokens"])
             let oneHour = (u["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"]
             let cwd = d["cwd"] as? String ?? ""
+            let input = int(u["input_tokens"]), cacheRead = int(u["cache_read_input_tokens"])
+            // With several iterations, these counts add up several prompts.
+            let single = (u["iterations"] as? [Any])?.count ?? 0 <= 1
             let e = Entry(
                 key: key, ts: ts.timeIntervalSince1970, model: model, project: shortProject(cwd),
-                input: int(u["input_tokens"]), output: int(u["output_tokens"]),
-                cacheRead: int(u["cache_read_input_tokens"]), cacheWrite: cacheWrite,
+                input: input, output: int(u["output_tokens"]), cacheRead: cacheRead, cacheWrite: cacheWrite,
                 session: d["sessionId"] as? String, cacheWrite1h: oneHour.map { min(int($0), cacheWrite) },
-                dir: cwd.isEmpty ? nil : cwd)
-            // Streaming writes the same message several times; the last has final counts.
-            if let old = best[key], old.output > e.output { continue }
-            best[key] = e
+                dir: cwd.isEmpty ? nil : cwd, prompt: single ? input + cacheRead + cacheWrite : nil,
+                fast: u["speed"] as? String == "fast" ? true : nil)
+            best[key] = latest(e, after: best[key])
         }
         return Array(best.values)
     }
@@ -359,6 +366,7 @@ struct GeminiCLI: UsageProvider {
     }
 
     /// Google counts the cached tokens in `input`, but not the tool results sent back to the model (`tool`).
+    /// It does not say whether those count towards the size of the prompt: they are left out of it.
     private static func entry(_ m: [String: Any], id: String, project: String, dir: String?) -> Entry? {
         guard m["type"] as? String == "gemini", let t = m["tokens"] as? [String: Any],
             let ts = (m["timestamp"] as? String).flatMap(Day.parse)
@@ -368,7 +376,7 @@ struct GeminiCLI: UsageProvider {
             key: "gemini|" + id, ts: ts.timeIntervalSince1970,
             model: m["model"] as? String ?? "gemini", project: project,
             input: max(0, int(t["input"]) - cached) + int(t["tool"]), output: int(t["output"]) + int(t["thoughts"]),
-            cacheRead: cached, cacheWrite: 0, dir: dir)
+            cacheRead: cached, cacheWrite: 0, dir: dir, prompt: int(t["input"]))
     }
 }
 

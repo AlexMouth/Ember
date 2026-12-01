@@ -33,6 +33,8 @@ struct PriceResult: Sendable {
     var source: PriceSource = .modelsDev
     /// Table entry the price was read from (e.g. "anthropic/claude-sonnet-4-5").
     var key: String = ""
+    /// Table entry of the model it is now billed as (see `SpecialPrice.billedAs`).
+    var billedAs: String?
 }
 
 final class Pricing: @unchecked Sendable {
@@ -238,7 +240,7 @@ final class Pricing: @unchecked Sendable {
         }
     }
 
-    private func normalize(_ s: String) -> String {
+    static func normalize(_ s: String) -> String {
         var m = s.lowercased()
         if let r = m.range(of: "-20[0-9]{6}$", options: .regularExpression) { m.removeSubrange(r) }
         return m.replacingOccurrences(of: "[1m]", with: "")
@@ -255,10 +257,16 @@ final class Pricing: @unchecked Sendable {
     }
 
     private func resolve(_ model: String, in t: Tables) -> PriceResult? {
-        let m = normalize(model)
+        let m = Self.normalize(model)
         if m.isEmpty || m == "<synthetic>" { return nil }
         func hit(_ k: String, approximate: Bool = false) -> PriceResult {
-            PriceResult(dated: t.prices[k]!, approximate: approximate, source: t.origin[k] ?? .modelsDev, key: k)
+            var r = PriceResult(dated: t.prices[k]!, approximate: approximate, source: t.origin[k] ?? .modelsDev, key: k)
+            // Neither the user's own prices nor the price lent to a similar model follow the change.
+            if !approximate, r.source != .custom, let other = SpecialPrice.billedAs[k], let prices = t.prices[other.key] {
+                r.dated = SpecialPrice.join(r.dated, prices, from: other.from)
+                r.billedAs = other.key
+            }
+            return r
         }
         let dotted = m.replacingOccurrences(of: "-", with: ".")
         let candidates = [m, "anthropic/\(m)", "openai/\(m)", "google/\(m)", "anthropic-\(m)", "openrouter/\(m)", dotted]
@@ -273,14 +281,16 @@ final class Pricing: @unchecked Sendable {
         return nil
     }
 
-    /// Uses the price in force on the record's day.
+    /// Uses the price in force on the record's day, raised for its long or fast requests (see `SpecialPrice`).
     func cost(_ r: UsageRecord) -> Double {
         // Subscription / local models without a price list count as 0.
         guard let res = lookup(r.model) else { return 0 }
         let p = res.price(on: r.day)
-        return (Double(r.input) * p.input + Double(r.output) * p.output
-            + Double(r.cacheRead) * p.cacheRead + Double(r.cacheWrite - r.cacheWrite1h) * p.cacheWrite
-            + Double(r.cacheWrite1h) * p.cacheWrite1h) / 1_000_000
+        let x = r.extra.flatMap { SpecialPrice.applies(to: res) ? $0 : nil } ?? ExtraTokens()
+        return ((Double(r.input) + x.input) * p.input + (Double(r.output) + x.output) * p.output
+            + (Double(r.cacheRead) + x.cacheRead) * p.cacheRead
+            + (Double(r.cacheWrite - r.cacheWrite1h) + x.cacheWrite) * p.cacheWrite
+            + (Double(r.cacheWrite1h) + x.cacheWrite1h) * p.cacheWrite1h) / 1_000_000
     }
 
     func isApproximate(_ model: String) -> Bool { lookup(model)?.approximate ?? false }

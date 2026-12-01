@@ -654,6 +654,9 @@ struct PriceOrigin: View {
             guard let r = result else { return (.red, "questionmark.circle.fill", "Sans prix : compté 0 $") }
             let short = r.key.split(separator: "/").last.map(String.init) ?? r.key
             if r.approximate { return (.orange, "equal.circle", "Approché : prix de \(short)") }
+            if let other = r.billedAs?.split(separator: "/").last {
+                return (.blue, "arrow.triangle.branch", "Prix de \(other)")
+            }
             let suffix = entry(r.key).map { " · \($0)" } ?? ""
             switch r.source {
             case .custom: return (.purple, "pencil.circle.fill", "Personnalisé" + suffix)
@@ -685,7 +688,7 @@ private struct DataPane: View {
         }
 
         SettingsGroup(title: "Prix des modèles utilisés",
-                      footer: "Prix en USD par million de tokens. Ordre de priorité : tes prix personnalisés, puis models.dev, puis les prix intégrés à Ember, puis le prix d'un modèle de la même famille (≈). Un modèle sans prix est compté 0 $. Les prix affichés sont les prix actuels : chaque usage est compté au prix connu de son jour.") {
+                      footer: "Prix en USD par million de tokens. Ordre de priorité : tes prix personnalisés, puis models.dev, puis les prix intégrés à Ember, puis le prix d'un modèle de la même famille (≈). Un modèle sans prix est compté 0 $. Les prix affichés sont les prix actuels : chaque usage est compté au prix connu de son jour. Certaines requêtes longues et le mode rapide de Claude coûtent plus cher : Ember en tient compte pour les modèles indiqués dans le README, sauf si tu as fixé leur prix.") {
             Picker("", selection: $flags.pricesAllTime) {
                 Text("30 jours").tag(false)
                 Text("Tout").tag(true)

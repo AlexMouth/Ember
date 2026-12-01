@@ -15,6 +15,8 @@ struct UsageRecord: Codable, Hashable, Identifiable {
     var messages: Int = 0
     /// True when the token split is unknown and the cost uses a blended rate.
     var estimated: Bool = false
+    /// What its long or fast requests add to the cost, nil when there are none.
+    var extra: ExtraTokens? = nil
     /// Folder of the project, or its name when the folder is unknown (see `ProjectNames`). Never shown nor exported.
     var projectKey: String = ""
     var id: String { "\(provider)|\(model)|\(projectKey.isEmpty ? project : projectKey)|\(day)" }
@@ -28,16 +30,23 @@ struct UsageRecord: Codable, Hashable, Identifiable {
         cacheWrite1h += o.cacheWrite1h
         messages += o.messages
         estimated = estimated || o.estimated
+        if let more = o.extra {
+            var sum = extra ?? ExtraTokens()
+            sum.add(more)
+            extra = sum
+        }
     }
 }
 
 extension UsageRecord {
     /// One entry on its own. Every cost starts from here, so neither a token count nor the day's price is left out.
     init(_ e: Entry, provider: String) {
-        self.init(provider: provider, model: e.model, project: e.project,
-                  day: Day.string(Date(timeIntervalSince1970: e.ts)), input: e.input, output: e.output,
+        let day = Day.string(Date(timeIntervalSince1970: e.ts))
+        self.init(provider: provider, model: e.model, project: e.project, day: day, input: e.input, output: e.output,
                   cacheRead: e.cacheRead, cacheWrite: e.cacheWrite, cacheWrite1h: e.cacheWrite1h ?? 0,
-                  messages: 1, estimated: e.estimated, projectKey: ProjectNames.key(dir: e.dir, name: e.project))
+                  messages: 1, estimated: e.estimated,
+                  extra: SpecialPrice.extra(e, provider: provider, day: day),
+                  projectKey: ProjectNames.key(dir: e.dir, name: e.project))
     }
 }
 
