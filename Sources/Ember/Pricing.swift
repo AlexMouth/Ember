@@ -16,14 +16,18 @@ struct Price: Codable, Equatable, Sendable {
 enum PriceSource: String, Sendable {
     /// `pricing-overrides.json` in Application Support: the user's own corrections.
     case custom
-    /// `pricing.json`, bundled, generated from models.dev.
+    /// models.dev: bundled in `pricing.json`, then refreshed in `price-history.json`.
     case modelsDev
     /// `builtin` block of `pricing-fallbacks.json`, for models models.dev does not list.
     case builtin
 }
 
 struct PriceResult: Sendable {
-    var price: Price
+    /// Every price known for the model, oldest first. Never empty.
+    var dated: [DatedPrice]
+    /// Today's price.
+    var price: Price { dated.last!.price }
+    func price(on day: String) -> Price { PriceBook.price(dated, on: day) ?? price }
     /// True when the exact model is unknown and a family fallback was used.
     var approximate: Bool
     var source: PriceSource = .modelsDev
@@ -32,32 +36,156 @@ struct PriceResult: Sendable {
 }
 
 final class Pricing: @unchecked Sendable {
-    static let shared = Pricing()
+    static let shared = Pricing(historyPath: Paths.support + "/price-history.json")
 
     private struct Tables {
-        var prices: [String: Price] = [:]
+        var prices: [String: [DatedPrice]] = [:]
         var origin: [String: PriceSource] = [:]
         /// Family fallbacks for model names newer than the bundled table (from pricing-fallbacks.json).
         var families: [(match: String, ref: String)] = []
+        /// What could not be read in `pricing-overrides.json`.
+        var problems: [String] = []
     }
+
+    private enum Saved { case absent, read, unreadable, invalid }
 
     private let bundle: Bundle
     let overridesPath: String?
+    private let historyPath: String?
+    /// False while the saved prices could not be read: writing now would lose them.
+    private var loaded = false
+    /// Tables merged meanwhile, each with its day, to merge again into the saved prices.
+    private var pending: [(table: [String: Price], day: String)] = []
+    private var book = PriceBook()
     private var tables = Tables()
+    /// Changed with the tables: a lookup started before must not be memoized after.
+    private var generation = 0
     /// Memoized lookups: the same few model names are priced thousands of times per refresh.
     private var memo: [String: PriceResult?] = [:]
     private let lock = NSLock()
 
-    init(bundle: Bundle? = nil, overridesPath: String? = Paths.support + "/pricing-overrides.json") {
+    init(bundle: Bundle? = nil, overridesPath: String? = Paths.support + "/pricing-overrides.json",
+         historyPath: String? = nil) {
         self.bundle = bundle ?? Bundle.module
         self.overridesPath = overridesPath
-        tables = Self.build(bundle: self.bundle, overridesPath: overridesPath)
+        self.historyPath = historyPath
+        reload()
     }
 
-    /// Re-reads the three files (after the user edited `pricing-overrides.json`).
+    /// Re-reads every price file (after the user edited `pricing-overrides.json`).
     func reload() {
-        let t = Self.build(bundle: bundle, overridesPath: overridesPath)
-        lock.lock(); tables = t; memo.removeAll(); lock.unlock()
+        lock.lock(); defer { lock.unlock() }
+        load()
+        if let (table, day) = Self.bundled(bundle) { merge(table, day: day) }
+        rebuild()
+    }
+
+    /// Reads the saved prices, unless that is already done. They may become readable only later:
+    /// the prices found meanwhile are then added to them. Call with the lock held.
+    private func load() {
+        guard !loaded else { return }
+        let (read, state) = Self.readHistory(historyPath)
+        guard state != .unreadable else { return }
+        loaded = true
+        if state == .read {
+            book = read
+            for (table, day) in pending { book.merge(table, day: day) }
+        }
+        pending = []
+    }
+
+    /// Call with the lock held.
+    private func merge(_ table: [String: Price], day: String) {
+        book.merge(table, day: day)
+        guard !loaded else { return }
+        pending.removeAll { $0.day == day }
+        pending.append((table, day))
+    }
+
+    /// Call with the lock held.
+    private func rebuild() {
+        tables = Self.build(bundle: bundle, book: book, overridesPath: overridesPath)
+        memo.removeAll()
+        generation += 1
+    }
+
+    // MARK: price history
+
+    /// When models.dev last answered, and the version it gave.
+    var checked: (date: Date?, etag: String?) {
+        lock.lock(); defer { lock.unlock() }
+        return (book.checked, book.etag)
+    }
+
+    /// Takes in an answer from models.dev, then saves it. True when a price was added or changed.
+    @discardableResult
+    func apply(_ answer: PriceDownload.Answer, now: Date = Date()) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        if case .failed = answer { return false }
+        let before = book.prices
+        load()
+        switch answer {
+        case .failed, .unchanged: break
+        case .table(let table, let etag):
+            merge(table, day: Day.string(now))
+            book.etag = etag
+        }
+        book.checked = now
+        let changed = book.prices != before
+        if changed { rebuild() }
+        save()
+        return changed
+    }
+
+    /// Keeps today's bundled prices too: a later version of Ember will come with other ones.
+    /// True when saved prices that could not be read before changed the known ones.
+    @discardableResult
+    func saveHistory() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let before = book.prices
+        load()
+        let changed = book.prices != before
+        if changed { rebuild() }
+        save()
+        return changed
+    }
+
+    /// Call with the lock held. A file that cannot be read is left alone, an invalid one is set aside.
+    private func save() {
+        guard loaded, let historyPath else { return }
+        let url = URL(fileURLWithPath: historyPath)
+        let (onDisk, state) = Self.readHistory(historyPath)
+        switch state {
+        case .unreadable: return
+        case .read where onDisk == book: return
+        case .invalid:
+            do { try FileManager.default.setAside(url, prefix: "price-history-illisible-") } catch { return }
+        case .read, .absent: break
+        }
+        let enc = JSONEncoder()
+        enc.outputFormatting = .sortedKeys
+        try? enc.encode(book).write(to: url, options: .atomic)
+    }
+
+    private static func readHistory(_ path: String?) -> (PriceBook, Saved) {
+        guard let path, FileManager.default.fileExists(atPath: path) else { return (PriceBook(), .absent) }
+        guard let data = FileManager.default.contents(atPath: path) else { return (PriceBook(), .unreadable) }
+        guard let b = try? JSONDecoder().decode(PriceBook.self, from: data),
+              b.prices.values.allSatisfy({ !$0.isEmpty }) else { return (PriceBook(), .invalid) }
+        return (b, .read)
+    }
+
+    /// Prices shipped with Ember, and the day they were read on models.dev (`_date`).
+    private static func bundled(_ bundle: Bundle) -> (table: [String: Price], day: String)? {
+        guard let url = bundle.url(forResource: "pricing", withExtension: "json"), let data = try? Data(contentsOf: url),
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (raw.compactMapValues(price), raw["_date"] as? String ?? "")
+    }
+
+    /// What could not be read in `pricing-overrides.json`: its other prices are used.
+    var problems: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return tables.problems
     }
 
     /// Number of models in each source, for the Settings legend.
@@ -66,7 +194,7 @@ final class Pricing: @unchecked Sendable {
         return tables.origin.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
     }
 
-    private static func build(bundle: Bundle, overridesPath: String?) -> Tables {
+    private static func build(bundle: Bundle, book: PriceBook, overridesPath: String?) -> Tables {
         var t = Tables()
         if let url = bundle.url(forResource: "pricing-fallbacks", withExtension: "json"),
            let data = try? Data(contentsOf: url),
@@ -74,21 +202,38 @@ final class Pricing: @unchecked Sendable {
             for pair in raw["families"] as? [[String]] ?? [] where pair.count == 2 { t.families.append((pair[0], pair[1])) }
             load(raw["builtin"], into: &t, source: .builtin)
         }
-        if let url = bundle.url(forResource: "pricing", withExtension: "json"),
-           let data = try? Data(contentsOf: url) {
-            load(try? JSONSerialization.jsonObject(with: data), into: &t, source: .modelsDev)
-        }
-        if let overridesPath, let data = FileManager.default.contents(atPath: overridesPath) {
-            load(try? JSONSerialization.jsonObject(with: data), into: &t, source: .custom)
+        for (k, v) in book.prices { t.prices[k] = v; t.origin[k] = .modelsDev }
+        if let overridesPath, FileManager.default.fileExists(atPath: overridesPath) {
+            if let data = FileManager.default.contents(atPath: overridesPath) {
+                load(try? JSONSerialization.jsonObject(with: data), into: &t, source: .custom)
+            } else {
+                t.problems = ["Le fichier ne peut pas être ouvert : aucun prix personnalisé n'est utilisé."]
+            }
         }
         return t
     }
 
+    /// Four finite prices, none of them negative. `true` and `false` are numbers for Foundation, not here.
+    static func price(_ raw: Any) -> Price? {
+        guard let raw = raw as? [NSNumber], raw.count == 4, !raw.contains(where: { CFGetTypeID($0) == CFBooleanGetTypeID() })
+        else { return nil }
+        let v = raw.map(\.doubleValue)
+        guard v.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
+        return Price(input: v[0], output: v[1], cacheRead: v[2], cacheWrite: v[3])
+    }
+
     private static func load(_ raw: Any?, into t: inout Tables, source: PriceSource) {
-        guard let raw = raw as? [String: [Double]] else { return }
-        for (k, v) in raw where v.count == 4 {
+        guard let raw = raw as? [String: Any] else {
+            if source == .custom { t.problems = ["Le fichier n'est pas un JSON valide : aucun prix personnalisé n'est utilisé."] }
+            return
+        }
+        for (k, v) in raw.sorted(by: { $0.key < $1.key }) {
+            guard let price = price(v) else {
+                if source == .custom { t.problems.append("« \(k) » ignoré : il faut 4 prix positifs ou nuls.") }
+                continue
+            }
             let key = source == .custom ? k.lowercased() : k
-            t.prices[key] = Price(input: v[0], output: v[1], cacheRead: v[2], cacheWrite: v[3])
+            t.prices[key] = [DatedPrice(from: "", price: price)]  // the user's own prices apply to every day
             t.origin[key] = source
         }
     }
@@ -102,10 +247,10 @@ final class Pricing: @unchecked Sendable {
     func lookup(_ model: String) -> PriceResult? {
         lock.lock()
         if let hit = memo[model] { lock.unlock(); return hit }
-        let t = tables
+        let t = tables, g = generation
         lock.unlock()
         let r = resolve(model, in: t)
-        lock.lock(); memo[model] = .some(r); lock.unlock()
+        lock.lock(); if g == generation { memo[model] = .some(r) }; lock.unlock()
         return r
     }
 
@@ -113,7 +258,7 @@ final class Pricing: @unchecked Sendable {
         let m = normalize(model)
         if m.isEmpty || m == "<synthetic>" { return nil }
         func hit(_ k: String, approximate: Bool = false) -> PriceResult {
-            PriceResult(price: t.prices[k]!, approximate: approximate, source: t.origin[k] ?? .modelsDev, key: k)
+            PriceResult(dated: t.prices[k]!, approximate: approximate, source: t.origin[k] ?? .modelsDev, key: k)
         }
         let dotted = m.replacingOccurrences(of: "-", with: ".")
         let candidates = [m, "anthropic/\(m)", "openai/\(m)", "google/\(m)", "anthropic-\(m)", "openrouter/\(m)", dotted]
@@ -128,10 +273,11 @@ final class Pricing: @unchecked Sendable {
         return nil
     }
 
+    /// Uses the price in force on the record's day.
     func cost(_ r: UsageRecord) -> Double {
         // Subscription / local models without a price list count as 0.
         guard let res = lookup(r.model) else { return 0 }
-        let p = res.price
+        let p = res.price(on: r.day)
         return (Double(r.input) * p.input + Double(r.output) * p.output
             + Double(r.cacheRead) * p.cacheRead + Double(r.cacheWrite - r.cacheWrite1h) * p.cacheWrite
             + Double(r.cacheWrite1h) * p.cacheWrite1h) / 1_000_000

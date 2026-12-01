@@ -1,0 +1,118 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// What to put in the CSV file. Starts from what the window shows.
+@MainActor
+final class ExportOptions: ObservableObject, Identifiable {
+    @Published var period: Period
+    @Published var provider: String?
+    @Published var model: String?
+    @Published var project: String?  // projectKey
+
+    init(period: Period = Period(), provider: String? = nil, model: String? = nil, project: String? = nil) {
+        (self.period, self.provider, self.model, self.project) = (period, provider, model, project)
+    }
+
+    var filter: UsageFilter { period.filter(provider: provider, model: model, project: project) }
+}
+
+struct ExportSheet: View {
+    @EnvironmentObject var store: Store
+    @ObservedObject var options: ExportOptions
+    let close: () -> Void
+
+    var body: some View {
+        let rows = store.filtered(options.filter)
+        let projects = Dictionary(store.records.map { ($0.projectKey, $0.project) }, uniquingKeysWith: { a, _ in a })
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Exporter en CSV").font(.title3.weight(.semibold))
+                Text("Une ligne par jour, agent, modèle et projet, avec les tokens et le coût. Le chemin des projets n'est pas exporté.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Form {
+                Picker("Période", selection: $options.period.range) {
+                    ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
+                }
+                if options.period.range == .custom {
+                    LabeledContent("Dates") { PeriodDates(period: $options.period) }
+                }
+                choice("Agent", all: "Tous", $options.provider, values(\.provider), store.providerName)
+                choice("Modèle", all: "Tous", $options.model, values(\.model)) { $0 }
+                choice("Projet", all: "Tous", $options.project, values(\.projectKey), { projects[$0] ?? store.projectName($0) })
+            }
+            Text("Pour Codex, la colonne « messages » compte les relevés d'usage, pas les messages.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Text(rows.isEmpty ? "Aucun usage pour ces choix."
+                     : "\(rows.count) ligne\(rows.count > 1 ? "s" : "") · \(money(store.totalCost(rows)))")
+                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                Button("Annuler", role: .cancel, action: close).keyboardShortcut(.cancelAction)
+                Button("Exporter…") { if store.export(rows) { close() } }
+                    .keyboardShortcut(.defaultAction).disabled(rows.isEmpty)
+            }
+        }
+        .padding(20)
+        .frame(width: 460)
+    }
+
+    private func values(_ key: KeyPath<UsageRecord, String>) -> [String] {
+        Array(Set(store.records.map { $0[keyPath: key] })).filter { !$0.isEmpty }
+    }
+
+    /// The current choice is always listed, so that it stays visible even without any usage left.
+    private func choice(_ title: String, all: String, _ selection: Binding<String?>, _ values: [String],
+                        _ name: @escaping (String) -> String) -> some View {
+        let named = Set(values).union([selection.wrappedValue].compactMap { $0 }).map { (id: $0, name: name($0)) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        return Picker(title, selection: selection) {
+            Text(all).tag(String?.none)
+            Divider()
+            ForEach(named, id: \.id) { Text($0.name).lineLimit(1).tag(String?.some($0.id)) }
+        }
+    }
+}
+
+extension Store {
+    /// The folder of a project is never written, only its name.
+    func csv(_ rows: [UsageRecord]) -> String {
+        var s = Store.csvRow(["day", "provider", "model", "project", "input", "output", "cache_read", "cache_write",
+                              "messages", "cost_usd", "estimated"])
+        for r in rows.sorted(by: { $0.day < $1.day }) {
+            s += Store.csvRow([r.day, r.provider, r.model, r.project, String(r.input), String(r.output),
+                               String(r.cacheRead), String(r.cacheWrite), String(r.messages),
+                               String(format: "%.4f", cost(r)), String(r.estimated)])
+        }
+        return s
+    }
+
+    func writeCSV(_ rows: [UsageRecord], to url: URL) throws {
+        try csv(rows).write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// Asks where to save the file, then shows it in the Finder or says why it could not be written.
+    /// False when nothing was saved.
+    @discardableResult
+    func export(_ rows: [UsageRecord]) -> Bool {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.nameFieldStringValue = "ember-\(Day.string(Date())).csv"
+        panel.canCreateDirectories = true
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        do {
+            try writeCSV(rows, to: url)
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            return true
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "L'export CSV a échoué"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+            return false
+        }
+    }
+}

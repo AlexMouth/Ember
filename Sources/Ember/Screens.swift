@@ -162,6 +162,75 @@ func durationText(_ t: TimeInterval) -> String {
     return m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(max(m, 1)) min"
 }
 
+/// Past Claude Code sessions, the latest first.
+struct SessionHistory: View {
+    @EnvironmentObject var store: Store
+    @ObservedObject var ui: DashState
+    @StateObject private var list = ListLength()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let all = SessionInfo.matching(store.sessions, ui.filter(provider: "claude"))
+        let shown = all.prefix(list.count)
+        if !all.isEmpty {
+            Section_(title: "Sessions", trailing: "\(all.count)") {
+                AnyView(VStack(alignment: .leading, spacing: 10) {
+                    ForEach(shown) { s in
+                        row(s)
+                        if s.id != shown.last?.id { Divider() }
+                    }
+                    if all.count > ListLength.start {
+                        let more = min(all.count - shown.count, ListLength.step)
+                        Button {
+                            withAnimation(reduceMotion ? nil : .snappy) {
+                                list.count = more > 0 ? shown.count + more : ListLength.start
+                            }
+                        } label: {
+                            Label(more > 0 ? "Afficher \(more) de plus" : "Afficher moins",
+                                  systemImage: more > 0 ? "chevron.down" : "chevron.up").font(.caption.weight(.medium))
+                        }.buttonStyle(.borderless)
+                    }
+                    Text("Le coût et les tokens portent sur toute la session, même si elle dépasse la période choisie. Le modèle est celui du dernier message"
+                         + (ui.model == nil ? "." : " : le filtre par modèle ne s'applique pas ici."))
+                        .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                })
+            }
+        }
+    }
+
+    private func row(_ s: SessionInfo) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    if s.isLive {
+                        Circle().fill(Color.green).frame(width: 7, height: 7).accessibilityLabel("En cours")
+                    }
+                    Text(s.project.isEmpty ? "Sans projet" : s.project).font(.callout.weight(.medium)).lineLimit(1)
+                }
+                HStack(spacing: 10) {
+                    Text(s.start.formatted(.dateTime.day().month().year().hour().minute())).fixedSize()
+                    Label(durationText(s.active), systemImage: "clock").fixedSize()
+                        .help("Temps actif, sans les pauses de 10 min ou plus.")
+                        .accessibilityLabel("Temps actif : " + durationText(s.active))
+                    Label(compact(s.tokens), systemImage: "circle.grid.2x2").fixedSize()
+                        .accessibilityLabel(compact(s.tokens) + " tokens")
+                    Text(s.model).lineLimit(1).foregroundStyle(.tertiary)
+                }
+                .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+            }
+            Spacer(minLength: 8)
+            Text(money(s.cost)).font(.callout.weight(.semibold)).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// How many rows of a long list are shown.
+final class ListLength: ObservableObject {
+    static let start = 5, step = 20
+    @Published var count = ListLength.start
+}
+
 /// Opens Terminal on Claude Code through a throwaway .command file (no Automation permission needed).
 /// `/login` is for an account that is signed out or has no usable sign-in.
 enum ClaudeLink {
@@ -286,7 +355,7 @@ func quotaColor(used: Double) -> Color {
 struct MenuBarView: View {
     @EnvironmentObject var store: Store
     var openDashboard: () -> Void = {}
-    var openSettings: () -> Void = {}
+    var openSettings: (SettingsPage?) -> Void = { _ in }
 
     var quotaIDs: [String] {
         let ids = Set(store.quotas.map(\.provider))
@@ -324,7 +393,7 @@ struct MenuBarView: View {
             Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless).help("Actualiser").accessibilityLabel("Actualiser").disabled(store.refreshing)
                 .keyboardShortcut("r")
-            Button { openSettings() } label: { Image(systemName: "gearshape") }
+            Button { openSettings(nil) } label: { Image(systemName: "gearshape") }
                 .buttonStyle(.borderless).help("Réglages").accessibilityLabel("Réglages")
                 .keyboardShortcut(",")
         }
@@ -347,6 +416,16 @@ struct MenuBarView: View {
                 stat("30 jours", money(store.totalCost(month)))
                 Spacer()
                 stat("Tokens 30 j", compact(store.totalTokens(month)))
+            }
+            let gaps = PriceGaps(month)
+            if !gaps.missing.isEmpty {
+                Button { openSettings(.data) } label: {
+                    Label(gaps.shortText, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(gaps.missing.joined(separator: ", "))
+                .accessibilityHint("Ouvre les réglages des prix")
             }
             if agents.count > 1 {
                 Divider()
@@ -390,18 +469,34 @@ struct MenuBarView: View {
 // MARK: - Dashboard
 
 final class DashState: ObservableObject {
-    @Published var range: Range = .all
+    @Published var period = Period()
+    /// Filters picked in the rankings. The project is its key.
+    @Published var model: String?
+    @Published var project: String?
     @Published var sel: String? = "overview"
     @Published var mode = "Mois"
+    @Published var export: ExportOptions?
+
+    var isFiltered: Bool { model != nil || project != nil }
+    /// Agent shown alone, if any.
+    var provider: String? { sel == nil || sel == "overview" || sel == "sources" ? nil : sel }
+
+    func filter(provider: String?) -> UsageFilter { period.filter(provider: provider, model: model, project: project) }
 }
 
 struct DashboardView: View {
     @EnvironmentObject var store: Store
-    @StateObject private var ui = DashState()
+    @ObservedObject var ui: DashState
+
+    /// Page shown: the overview instead of an agent hidden since, or opened from an old notification.
+    var sel: String {
+        let sel = ui.sel ?? "overview"
+        return store.hidden.providers.contains(sel) ? "overview" : sel
+    }
+    var provider: String? { sel == "overview" ? nil : ui.provider }
 
     var data: [UsageRecord] {
-        let provider = (ui.sel == nil || ui.sel == "overview" || ui.sel == "sources") ? nil : ui.sel
-        return store.filtered(ui.range, provider: provider)
+        store.filtered(ui.filter(provider: provider))
     }
 
     var detectedOnly: [ProviderInfo] {
@@ -419,17 +514,17 @@ struct DashboardView: View {
     }
 
     var title: String {
-        switch ui.sel ?? "overview" {
+        switch sel {
         case "overview": return "Aperçu"
         case "sources": return "Sources détectées"
-        default: return store.providerName(ui.sel ?? "")
+        default: return store.providerName(sel)
         }
     }
 
     var body: some View {
         NavigationSplitView {
             List {
-                row("overview", "Aperçu", "flame.fill", money(store.totalCost(store.filtered(ui.range))), .orange)
+                row("overview", "Aperçu", "flame.fill", money(store.totalCost(store.filtered(ui.period.filter()))), .orange)
                 if !withQuota.isEmpty {
                     SwiftUI.Section("Abonnements") {
                         ForEach(withQuota) { p in
@@ -439,7 +534,7 @@ struct DashboardView: View {
                     }
                 }
                 SwiftUI.Section("Agents") {
-                    ForEach(agents) { p in row(p.id, p.name, p.symbol, money(store.totalCost(store.filtered(ui.range, provider: p.id))), color(for: p.id)) }
+                    ForEach(agents) { p in row(p.id, p.name, p.symbol, money(store.totalCost(store.filtered(ui.period.filter(provider: p.id)))), color(for: p.id)) }
                 }
                 if !detectedOnly.isEmpty {
                     SwiftUI.Section("Autres IA détectées") {
@@ -453,12 +548,12 @@ struct DashboardView: View {
         } detail: {
             ScrollView {
                 Group {
-                    switch ui.sel ?? "overview" {
+                    switch sel {
                     case "overview": OverviewPage(data: data, ui: ui)
                     case "sources": SourcesView()
                     default:
-                        if let d = detectedOnly.first(where: { $0.id == ui.sel }) { DetectedPage(p: d) }
-                        else { ProviderPage(id: ui.sel ?? "", data: data, ui: ui) }
+                        if let d = detectedOnly.first(where: { $0.id == sel }) { DetectedPage(p: d) }
+                        else { ProviderPage(id: sel, data: data, ui: ui) }
                     }
                 }
                 .frame(maxWidth: 1000).padding(pagePadding).frame(maxWidth: .infinity)
@@ -467,9 +562,11 @@ struct DashboardView: View {
             .navigationTitle(title)
             .toolbar {
                 ToolbarItemGroup {
-                    Picker("Période", selection: $ui.range) { ForEach(Range.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
+                    Picker("Période", selection: $ui.period.range) { ForEach(Range.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
                     Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help("Actualiser").accessibilityLabel("Actualiser").disabled(store.refreshing)
-                    Button { store.exportAndReveal() } label: {
+                    Button {
+                        ui.export = ExportOptions(period: ui.period, provider: provider, model: ui.model, project: ui.project)
+                    } label: {
                         Image(systemName: "square.and.arrow.up")
                     }.help("Exporter en CSV").accessibilityLabel("Exporter en CSV")
                     Button { AppDelegate.current?.showSettings() } label: { Image(systemName: "gearshape") }.help("Réglages").accessibilityLabel("Réglages")
@@ -477,6 +574,9 @@ struct DashboardView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 600)
+        .sheet(item: $ui.export) { o in
+            ExportSheet(options: o) { ui.export = nil }.environmentObject(store)
+        }
     }
 
     func row(_ id: String, _ title: String, _ icon: String, _ trailing: String, _ tint: Color) -> some View {
@@ -491,14 +591,60 @@ struct DashboardView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(ui.sel == id ? .isSelected : [])
-        .background(ui.sel == id ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityAddTraits(sel == id ? .isSelected : [])
+        .background(sel == id ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .listRowSeparator(.hidden)
     }
 }
 
 // MARK: - Pages
 
+/// Models whose price is unknown (counted as $0) or taken from a model of the same family.
+struct PriceGaps: Equatable {
+    var missing: [String] = []
+    var approximate: [String] = []
+
+    init(_ records: [UsageRecord], lookup: (String) -> PriceResult? = { Pricing.shared.lookup($0) }) {
+        for model in Set(records.filter(\.needsPrice).map(\.model)).sorted() {
+            if let found = lookup(model) {
+                if found.approximate { approximate.append(model) }
+            } else {
+                missing.append(model)
+            }
+        }
+    }
+
+    var shortText: String {
+        missing.count == 1 ? "Total incomplet : 1 modèle sans prix" : "Total incomplet : \(missing.count) modèles sans prix"
+    }
+}
+
+/// Says under the totals which models make them incomplete or approximate, with a way to set their price.
+struct PriceNotice: View {
+    let data: [UsageRecord]
+
+    var body: some View {
+        let gaps = PriceGaps(data)
+        if !gaps.missing.isEmpty || !gaps.approximate.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !gaps.missing.isEmpty {
+                        Label(gaps.shortText + ", compté\(gaps.missing.count > 1 ? "s" : "") 0 $ (" + gaps.missing.joined(separator: ", ") + ").",
+                              systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                    }
+                    if !gaps.approximate.isEmpty {
+                        Label("Prix approchés, d'après un modèle de la même famille : " + gaps.approximate.joined(separator: ", ") + ".",
+                              systemImage: "equal.circle").foregroundStyle(.secondary)
+                    }
+                }
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Button("Voir les prix") { AppDelegate.current?.showSettings(.data) }.emberGlass()
+            }
+            .padding(14).card(radius: 14)
+        }
+    }
+}
 
 struct OverviewPage: View {
     @EnvironmentObject var store: Store
@@ -507,6 +653,7 @@ struct OverviewPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: gridSpacing) {
+            FilterBar(ui: ui, isEmpty: data.isEmpty)
             HStack(spacing: gridSpacing) {
                 Tile(title: "Dépense (équiv. API)", value: money(store.totalCost(data)))
                 Tile(title: "Tokens", value: compact(store.totalTokens(data)), tint: .blue)
@@ -514,6 +661,7 @@ struct OverviewPage: View {
                 Tile(title: "Projection du mois", value: money(store.monthProjection),
                      sub: store.monthlyBudget > 0 ? "budget \(money(store.monthlyBudget))" : "fin de mois", tint: .purple)
             }
+            PriceNotice(data: data)
             let provs = Array(Set(store.quotas.map(\.provider))).sorted()
             if !provs.isEmpty {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: gridSpacing), GridItem(.flexible(), spacing: gridSpacing)],
@@ -525,16 +673,10 @@ struct OverviewPage: View {
                     }
                 }
             }
+            let budgets = store.budgetsFollowed
+            if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
             SpendChart(data: data, ui: ui, stacked: true)
-            HStack(alignment: .top, spacing: gridSpacing) {
-                RankingCard(title: "Par modèle", data: data, key: \.model, tint: .orange)
-                RankingCard(title: "Par projet", data: data, key: \.project, tint: .blue)
-            }
-            let approx = Set(data.filter { Pricing.shared.isApproximate($0.model) }.map(\.model))
-            if !approx.isEmpty {
-                Text("Prix approchés par famille pour : " + approx.sorted().joined(separator: ", ") + ". Corrigez-les dans ~/Library/Application Support/Ember/pricing-overrides.json.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            Rankings(ui: ui, provider: nil, models: "Par modèle", projects: "Par projet", tint: .orange)
         }
     }
 }
@@ -552,6 +694,7 @@ struct ProviderPage: View {
         let cost = store.totalCost(data), tok = store.totalTokens(data)
         let models = store.breakdown(data, by: \.model)
         return VStack(alignment: .leading, spacing: gridSpacing) {
+            FilterBar(ui: ui, isEmpty: data.isEmpty)
             if infos.isEmpty {
                 if id == "claude" || id == "codex" { QuotaMissing(provider: id) }
                 if let estimate { SessionEstimatePanel(e: estimate) }
@@ -595,12 +738,11 @@ struct ProviderPage: View {
                 Tile(title: "Tokens / $", value: cost > 0 ? compact(Int(Double(tok) / cost)) : "—", tint: .green)
                 Tile(title: "Modèles", value: "\(models.count)", tint: .purple)
             }
+            PriceNotice(data: data)
             SpendChart(data: data, ui: ui, stacked: false, provider: id)
-            HStack(alignment: .top, spacing: gridSpacing) {
-                RankingCard(title: "Modèles", data: data, key: \.model, tint: color(for: id))
-                RankingCard(title: "Projets", data: data, key: \.project, tint: .blue)
-            }
+            Rankings(ui: ui, provider: id, models: "Modèles", projects: "Projets", tint: color(for: id))
             TokenBreakdown(data: data)
+            if id == "claude" { SessionHistory(ui: ui) }
         }
     }
 }

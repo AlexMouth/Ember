@@ -156,8 +156,10 @@ struct QuotaChart: View {
 
     struct P: Identifiable { let id: Int; let t: Date; let v: Double; let pace: Double }
 
-    var pts: [P] {
-        info.series.enumerated().map { P(id: $0.offset, t: $0.element.0, v: $0.element.1, pace: info.pace(at: $0.element.0)) }
+    var pts: [P] { points(info.series) }
+
+    func points(_ series: [(Date, Double)]) -> [P] {
+        series.enumerated().map { P(id: $0.offset, t: $0.element.0, v: $0.element.1, pace: info.pace(at: $0.element.0)) }
     }
 
     /// End of the projected line: the reset, or the moment the quota would hit zero if sooner.
@@ -189,7 +191,7 @@ struct QuotaChart: View {
     var body: some View {
         let fmt: Date.FormatStyle = info.q.windowMinutes >= 1440 ? .dateTime.day().month(.abbreviated) : .dateTime.hour().minute()
         Chart {
-            ForEach(pts) { p in
+            ForEach(points(info.seriesAndCrossings)) { p in
                 AreaMark(x: .value("t", p.t), yStart: .value("a", p.pace), yEnd: .value("b", max(p.v, p.pace)), series: .value("s", "ahead"))
                     .foregroundStyle(Color.green.opacity(0.28))
                 AreaMark(x: .value("t", p.t), yStart: .value("a", min(p.v, p.pace)), yEnd: .value("b", p.pace), series: .value("s", "behind"))

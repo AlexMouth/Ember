@@ -35,7 +35,7 @@ struct SourcesView: View {
     var body: some View {
         let list = VStack(alignment: .leading, spacing: 10) {
                 Text("IA détectées sur ce Mac").font(.title3.weight(.semibold))
-                ForEach(store.providers.filter { $0.status != .notInstalled }) { p in
+                ForEach(store.all.providers.filter { $0.status != .notInstalled }) { p in
                     HStack(alignment: .top, spacing: 12) {
                         ProviderIcon(id: p.id, symbol: p.symbol, size: 24)
                         VStack(alignment: .leading, spacing: 3) {
@@ -47,6 +47,10 @@ struct SourcesView: View {
                             case .detectedNoData(let r): Text(r).font(.caption).foregroundStyle(.secondary)
                             case .notInstalled: EmptyView()
                             }
+                            if store.hidden.providers.contains(p.id) {
+                                Text("Masquée dans les réglages").font(.caption).foregroundStyle(.secondary)
+                            }
+                            if let w = p.warning { WarningText(w) }
                             Text("Lit : " + p.paths.joined(separator: " · ")).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
                         }
                         Spacer()
@@ -55,6 +59,17 @@ struct SourcesView: View {
                 }
         }.padding(20)
         return (SnapshotMode.on ? AnyView(list) : AnyView(ScrollView { list })).background(AmbientBackground(strength: 0.7))
+    }
+}
+
+/// Something went wrong, said in place.
+struct WarningText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle.fill")
+            .font(.caption).foregroundStyle(.orange)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -70,5 +85,6 @@ final class LoginState: ObservableObject {
     }
 }
 
-/// ImageRenderer cannot draw ScrollViews, so `--snapshot` flips this.
-enum SnapshotMode { nonisolated(unsafe) static var on = false }
+/// `--snapshot` only draws pictures: no ScrollView (ImageRenderer cannot draw them), and prices are
+/// neither downloaded nor saved.
+enum SnapshotMode { static let on = CommandLine.arguments.contains("--snapshot") }

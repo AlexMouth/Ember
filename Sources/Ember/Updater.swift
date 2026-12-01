@@ -22,6 +22,28 @@ final class Updater: ObservableObject {
         case failed(String)
     }
 
+    /// What a check found.
+    enum Found: Equatable {
+        case update(version: String, url: URL)
+        case nothing
+        case failure(String)
+    }
+
+    /// The state after a check. Its answer may come late: it never replaces a download or an installation,
+    /// and a failed check never hides an update already found.
+    nonisolated static func next(_ state: State, after found: Found, silent: Bool) -> State {
+        switch (state, found) {
+        case (.downloading, _), (.installing, _): return state
+        case (_, .update(let version, let url)): return .available(version: version, url: url)
+        case (.available, .failure): return state
+        case (_, .failure(let message)): return silent ? state : .failed(message)
+        // A check asked by the user is still waiting for its own answer.
+        case (.checking, .nothing) where silent: return state
+        case (.upToDate, .nothing): return state
+        case (_, .nothing): return silent ? .idle : .upToDate
+        }
+    }
+
     @Published var state: State = .idle
     private var timer: Timer?
     /// URL of the signature asset that goes with the available ZIP.
@@ -92,6 +114,8 @@ final class Updater: ObservableObject {
         switch state { case .checking, .downloading, .installing: return; default: break }
         if !silent { state = .checking }
         Task {
+            var signature: URL?
+            var found = Found.nothing
             do {
                 var req = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
                 req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
@@ -106,14 +130,15 @@ final class Updater: ObservableObject {
                 let urls = (j["assets"] as? [[String: Any]] ?? []).compactMap { $0["browser_download_url"] as? String }
                 let zip = urls.first { $0.hasSuffix(".zip") }
                 if Self.newer(v, than: current), let z = zip, let u = URL(string: z) {
-                    signatureURL = urls.first { $0 == z + ".sig" }.flatMap(URL.init(string:))
-                    state = .available(version: v, url: u)
-                } else {
-                    state = silent ? .idle : .upToDate
+                    signature = urls.first { $0 == z + ".sig" }.flatMap(URL.init(string:))
+                    found = .update(version: v, url: u)
                 }
             } catch {
-                state = silent ? .idle : .failed(error.localizedDescription)
+                found = .failure(error.localizedDescription)
             }
+            let next = Self.next(state, after: found, silent: silent)
+            if case .update(let v, let u) = found, next == .available(version: v, url: u) { signatureURL = signature }
+            state = next
         }
     }
 
@@ -121,7 +146,7 @@ final class Updater: ObservableObject {
         guard case .available(let version, let url) = state else { return }
         let target = Bundle.main.bundleURL
         guard target.pathExtension == "app", !target.path.contains("/.build/") else {
-            state = .failed("Ember ne tourne pas depuis une app installée. Installez-la dans /Applications pour activer la mise à jour.")
+            state = .failed("Ember ne tourne pas depuis une app installée. Installe-la dans /Applications pour activer la mise à jour.")
             return
         }
         guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
@@ -129,7 +154,7 @@ final class Updater: ObservableObject {
             return
         }
         guard let sigURL = signatureURL else {
-            state = .failed("Cette version n'est pas signée : mise à jour refusée. Téléchargez-la manuellement depuis GitHub.")
+            state = .failed("Cette version n'est pas signée : mise à jour refusée. Télécharge-la manuellement depuis GitHub.")
             return
         }
         state = .downloading(0)
