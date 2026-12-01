@@ -64,7 +64,7 @@ Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages �
 | --- | --- |
 | **Barres et moyenne** | Barres empilées par source ou par modèle, avec la moyenne. Par jour, semaine ou mois. |
 | **Cumul du mois** | Courbe cumulée, projection de fin de mois et comparaison avec le mois dernier. |
-| **Calendrier** | Un carré par jour, coloré selon la dépense. |
+| **Calendrier** | Un carré par jour, coloré selon la dépense, avec le détail au survol. |
 | **Période en cours** | Barres fines, période en cours mise en avant, sans les jours vides. |
 
 ### Quota Claude en direct
