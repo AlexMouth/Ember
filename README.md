@@ -42,7 +42,8 @@ Un clic ouvre le popover :
 
 - une carte par quota, avec le pourcentage restant et les barres 5 h et hebdomadaire ;
 - la session Claude Code en cours : projet, temps actif (sans les pauses de 10 min ou plus), coût et modèle ;
-- la dépense du jour et des 30 derniers jours, et les sources les plus actives.
+- la dépense du jour et des 30 derniers jours, et les sources les plus actives ;
+- un mini-graphique des 7 derniers jours, aujourd'hui compris. Survole un jour pour voir sa dépense.
 
 <kbd>⌘R</kbd> actualiser · <kbd>⌘D</kbd> tableau de bord · <kbd>⌘,</kbd> réglages · <kbd>⌘Q</kbd> quitter
 
@@ -53,10 +54,11 @@ Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce po
 - **Vue d'ensemble :** dépense, tokens, rythme et projection du mois. Les modèles sans prix ou à prix approché sont signalés sous les totaux.
 - **Courbes de quota :** consommation réelle face au rythme idéal, zones d'avance et de retard, projection au rythme actuel et infobulle au survol.
 - **Classements :** modèles et projets triés par coût, avec barre proportionnelle et part du total. Les projets du même nom sont distingués par leur dossier parent. Clique sur une ligne pour ne voir que ce modèle ou ce projet dans toutes les pages.
-- **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix.
+- **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix. Ember retrouve la page et la période à sa réouverture, mais pas les filtres ni un jour choisi dans le calendrier.
+- **Comparaison :** la dépense et les tokens sont comparés avec la même durée juste avant, avec les mêmes filtres (sauf pour « Tout »). Si la période comprend aujourd'hui, la comparaison s'arrête à la même heure le dernier jour. Cette dernière heure est estimée. Si l'historique d'un agent est trop court, Ember ne compare pas et nomme cet agent au survol.
 - **Répartition des tokens :** entrée, sortie, lecture et écriture du cache, sur une échelle logarithmique pour que les petites catégories restent lisibles.
 - **Une page par agent,** avec ses propres modèles, projets et tokens.
-- **Sessions Claude Code :** sur la page de Claude, l'historique des sessions avec le projet, la date, le temps actif, les tokens, le coût et le dernier modèle utilisé. Les filtres par période et par projet s'y appliquent. Le coût et les tokens portent toujours sur toute la session.
+- **Sessions Claude Code :** sur la page de Claude, l'historique des sessions avec le projet, la date, le temps actif, les tokens, le coût et le dernier modèle utilisé. Trie-les par date, coût, temps actif ou tokens, et cherche par projet ou par modèle. Les filtres par période et par projet s'y appliquent. Le coût et les tokens portent toujours sur toute la session.
 
 Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages › Général › Tableau de bord* :
 
@@ -64,7 +66,7 @@ Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages �
 | --- | --- |
 | **Barres et moyenne** | Barres empilées par source ou par modèle, avec la moyenne. Par jour, semaine ou mois. |
 | **Cumul du mois** | Courbe cumulée, projection de fin de mois et comparaison avec le mois dernier. |
-| **Calendrier** | Un carré par jour, coloré selon la dépense, avec le détail au survol. |
+| **Calendrier** | Un carré par jour, coloré selon la dépense, avec le détail au survol. Clique sur un jour pour n'afficher que lui, et à nouveau dessus pour revenir. |
 | **Période en cours** | Barres fines, période en cours mise en avant, sans les jours vides. |
 
 ### Quota Claude en direct
@@ -95,7 +97,9 @@ Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage
 
 ### Mises à jour intégrées
 
-Ember se met à jour depuis les Releases GitHub. Chaque archive porte une **signature Ed25519**, vérifiée avant l'installation ; en cas d'échec, l'ancienne version est restaurée.
+Ember se met à jour depuis les Releases GitHub. Chaque archive porte une **signature Ed25519**, vérifiée avant l'installation.
+
+Ember garde l'ancienne version jusqu'à ce que la nouvelle ait tourné 10 secondes et terminé sa première lecture (en une minute au plus), ou que tu la quittes normalement. Si la nouvelle version ne s'ouvre pas ou s'arrête brutalement avant, l'ancienne est remise et rouverte, avec un avertissement à côté de la mise à jour. Une version encore ouverte n'est jamais arrêtée de force. Ce retour automatique revient seulement à l'ancienne app, pas aux anciennes données. Il dépend de la version **depuis laquelle** tu mets à jour : il n'existe pas dans la 0.9.1 ni avant.
 
 ## Agents pris en charge
 
@@ -258,7 +262,7 @@ Le script vérifie l'identité avant de compiler. Il signe et fait notariser l'a
 | --- | --- |
 | `Ember --dump` | affiche les totaux lus pour chaque agent |
 | `Ember --live` | lit une fois le quota Claude avec Claude Code |
-| `Ember --snapshot <dossier>` | rend en PNG les écrans principaux, les 4 styles de graphique, les réglages, les filtres et l'export |
+| `Ember --snapshot <dossier>` | rend en PNG les écrans principaux, les 4 styles de graphique, les réglages, les filtres, l'export et les sessions |
 | `Ember --open-settings --settings-pane data` | ouvre directement une page des Réglages |
 
 Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icns.sh`.
@@ -275,7 +279,9 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Providers/` | lecteurs par agent et découverte automatique |
 | `Sources/Ember/Store.swift` | état, rafraîchissement, alertes |
 | `Sources/Ember/MenuBarState.swift` | contenu de la barre des menus |
-| `Sources/Ember/Filters.swift` | période et filtres des pages et de l'export |
+| `Sources/Ember/Filters.swift` | période et filtres des pages et de l'export, tri et recherche des sessions |
+| `Sources/Ember/SavedView.swift` | page et période gardées à la fermeture |
+| `Sources/Ember/Compare.swift` | comparaison avec la période précédente |
 | `Sources/Ember/Projects.swift` | noms des projets, distingués par leur dossier |
 | `Sources/Ember/ProjectBudgets.swift` | budgets mensuels par projet |
 | `Sources/Ember/Hidden.swift` | agents et projets masqués |
@@ -285,6 +291,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/LiveClaude.swift` | lecture du quota Claude en direct, avec Claude Code |
 | `Sources/Ember/QuotaViews.swift` | courbes, cartes, infobulles |
 | `Sources/Ember/SpendViews.swift` | graphique de dépense (4 styles), classements, répartition des tokens |
+| `Sources/Ember/WeekChart.swift` | mini-graphique des 7 derniers jours |
 | `Sources/Ember/Screens.swift` | popover, tableau de bord, pages par agent |
 | `Sources/Ember/SettingsView.swift` | fenêtre des Réglages |
 | `Sources/Ember/Pricing.swift` | résolution des prix (personnalisé, models.dev, intégré, famille) |

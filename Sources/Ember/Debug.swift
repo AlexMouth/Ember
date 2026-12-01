@@ -100,6 +100,13 @@ extension EmberApp {
                              "overview-filtered", w: 980)
                         saveWindow(ExportSheet(options: ExportOptions(period: filtered.period, project: filtered.project), close: {}),
                                    "export", w: 460, h: 420)
+                        let sessions = SessionListState()
+                        saveWindow(SessionHistory(ui: ui, list: sessions).padding(20), "sessions", w: 600, h: 520)
+                        sessions.sort = .cost
+                        sessions.query = "opus"
+                        saveWindow(SessionHistory(ui: ui, list: sessions).padding(20), "sessions-search", w: 600, h: 520, dark: false)
+                        sessions.query = "introuvable"
+                        saveWindow(SessionHistory(ui: ui, list: sessions).padding(20), "sessions-none", w: 600, h: 260)
                         exit(0)
                     }
                 }

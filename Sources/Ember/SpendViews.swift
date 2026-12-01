@@ -392,13 +392,16 @@ struct SpendChart: View {
             Dictionary(grouping: day) { stacked ? store.providerName($0.provider) : $0.model }
                 .map { (name: $0.key, cost: store.totalCost($0.value)) }
         }
-        SpendHeatmap(details: details)
+        SpendHeatmap(details: details, selected: ui.period.onlyDay) { ui.pick($0) }
     }
 }
 
 struct SpendHeatmap: View {
     /// Cost of each agent or model, by day.
     let details: [String: [(name: String, cost: Double)]]
+    /// Day shown alone in the page, and what a click on a square does.
+    var selected: String?
+    var pick: (Date) -> Void = { _ in }
     static let cell: CGFloat = 13, gap: CGFloat = 3, monthHeight: CGFloat = 12
     var cell: CGFloat { Self.cell }
     var gap: CGFloat { Self.gap }
@@ -489,7 +492,7 @@ struct SpendHeatmap: View {
                         }
                     }
                 }
-                .overlay { HeatmapHover(days: days, details: details, cols: cols) }
+                .overlay { HeatmapHover(days: days, details: details, cols: cols, selected: selected, pick: pick) }
             }
             .zIndex(1)                                                        // the details go over the legend
             .accessibilityElement(children: .ignore)
@@ -499,6 +502,9 @@ struct SpendHeatmap: View {
                 Text("moins").font(.caption2).foregroundStyle(.tertiary)
                 ForEach(0..<5, id: \.self) { l in RoundedRectangle(cornerRadius: 2).fill(Self.fill(l)).frame(width: 10, height: 10) }
                 Text("plus").font(.caption2).foregroundStyle(.tertiary)
+                Spacer(minLength: 12)
+                Text(selected == nil ? "Clique sur un jour pour n'afficher que lui." : "Clique à nouveau dessus pour ne plus l'afficher seul.")
+                    .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
             }
             .accessibilityHidden(true)
         }
@@ -512,6 +518,8 @@ struct HeatmapHover: View {
     let days: [(date: Date, key: String)]
     let details: [String: [(name: String, cost: Double)]]
     let cols: Int
+    let selected: String?
+    let pick: (Date) -> Void
     @StateObject private var sel = HeatmapSel()
 
     var body: some View {
@@ -521,20 +529,33 @@ struct HeatmapHover: View {
                 if case .active(let p) = phase { i = SpendHeatmap.index(at: p, cols: cols, count: days.count) }
                 if i != sel.index { sel.index = i }
             }
+            .gesture(SpatialTapGesture().onEnded { tap in
+                // The page can move after the first click: the second one of a double-click would pick another day.
+                if let e = NSApp.currentEvent, e.type == .leftMouseUp || e.type == .leftMouseDown, e.clickCount > 1 { return }
+                if let i = SpendHeatmap.index(at: tap.location, cols: cols, count: days.count) { pick(days[i].date) }
+            })
+            .overlay(alignment: .topLeading) {
+                if let i = days.firstIndex(where: { $0.key == selected }) { ring(i, width: 2.5).allowsHitTesting(false) }
+            }
             .overlay(alignment: .topLeading) {
                 if let i = sel.index, i < days.count { tip(i).allowsHitTesting(false) }
             }
     }
 
+    func ring(_ i: Int, width: CGFloat) -> some View {
+        let cell = SpendHeatmap.cell, step = cell + SpendHeatmap.gap
+        return RoundedRectangle(cornerRadius: 3, style: .continuous)
+            .strokeBorder(Color.primary.opacity(width > 2 ? 1 : 0.7), lineWidth: width)
+            .frame(width: cell, height: cell)
+            .offset(x: CGFloat(i / 7) * step, y: SpendHeatmap.monthHeight + SpendHeatmap.gap + CGFloat(i % 7) * step)
+    }
+
     func tip(_ i: Int) -> some View {
-        let cell = SpendHeatmap.cell, step = cell + SpendHeatmap.gap, top = SpendHeatmap.monthHeight + SpendHeatmap.gap
+        let cell = SpendHeatmap.cell, step = cell + SpendHeatmap.gap
         let c = i / 7, r = i % 7, left = c >= cols / 2
         let x = CGFloat(c) * step
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.7), lineWidth: 1.5)
-                .frame(width: cell, height: cell)
-                .offset(x: x, y: top + CGFloat(r) * step)
+            ring(i, width: 1.5)
             // Beside the square, on the side with more room, and level with its half of the calendar.
             HoverTip(lines: SpendHeatmap.tipLines(details[days[i].key] ?? []).map { ($0.0, money($0.1)) },
                      title: days[i].date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()).capitalizedFirst)
@@ -660,7 +681,7 @@ struct TokenBreakdown: View {
             ("Entrée", data.reduce(0) { $0 + $1.input }, .blue), ("Sortie", data.reduce(0) { $0 + $1.output }, .orange),
             ("Cache écrit", data.reduce(0) { $0 + $1.cacheWrite }, .purple), ("Cache lu", data.reduce(0) { $0 + $1.cacheRead }, .teal),
         ].sorted { $0.1 > $1.1 }
-        let total = max(parts.reduce(0) { $0 + $1.1 }, 1)
+        let total = parts.reduce(0) { $0 + $1.1 }
         let top = log10(Double(max(parts.first?.1 ?? 1, 1)) + 1)
         return Section_(title: "Répartition des tokens", trailing: compact(total)) {
             AnyView(VStack(alignment: .leading, spacing: 10) {
@@ -673,7 +694,7 @@ struct TokenBreakdown: View {
                         .frame(width: 110, alignment: .leading)
                         shareBar(top > 0 ? log10(Double(p.1) + 1) / top : 0, p.2)
                         Text(compact(p.1)).font(.callout.weight(.semibold).monospacedDigit()).frame(width: 64, alignment: .trailing)
-                        Text(shareText(Double(p.1) / Double(total))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        Text(shareText(Double(p.1) / Double(max(total, 1)))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             .frame(width: 46, alignment: .trailing)
                     }
                     .accessibilityElement(children: .combine)

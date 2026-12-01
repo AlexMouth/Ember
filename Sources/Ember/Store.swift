@@ -5,6 +5,10 @@ import UserNotifications
 enum Range: String, CaseIterable, Identifiable {
     case today = "Aujourd'hui", week = "7 jours", month = "30 jours", all = "Tout", custom = "Dates…"
     var id: String { rawValue }
+    /// Name used in the preferences.
+    var key: String {
+        switch self { case .today: "today"; case .week: "week"; case .month: "month"; case .all: "all"; case .custom: "custom" }
+    }
     var days: Int? {
         switch self { case .today: 1; case .week: 7; case .month: 30; case .all, .custom: nil }
     }
@@ -234,8 +238,8 @@ final class Store: ObservableObject {
                 if var old = recs[r.id] { old.add(r); r = old }
                 recs[r.id] = r
                 let h = Int(e.ts / 3600)
-                let k = "\(p.id)|\(h)|\(one.projectKey)"
-                var b = hrs[k] ?? HourBucket(provider: p.id, hour: h, tokens: 0, cost: 0, projectKey: one.projectKey)
+                let k = "\(p.id)|\(h)|\(one.model)|\(one.projectKey)"
+                var b = hrs[k] ?? HourBucket(provider: p.id, hour: h, tokens: 0, cost: 0, projectKey: one.projectKey, model: one.model)
                 b.tokens += one.totalTokens
                 b.cost += Pricing.shared.cost(one)
                 hrs[k] = b
