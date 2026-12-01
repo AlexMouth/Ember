@@ -440,7 +440,7 @@ struct MenuBarView: View {
 
     var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "flame.fill").foregroundStyle(.orange).font(.title3)
+            Image(systemName: "flame.fill").foregroundStyle(.orange).font(.title3).accessibilityHidden(true)
             Text("Ember").font(.headline)
             Spacer()
             if store.refreshing { ProgressView().controlSize(.small) }

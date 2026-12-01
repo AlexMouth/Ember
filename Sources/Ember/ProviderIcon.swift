@@ -31,7 +31,13 @@ struct ProviderIcon: View {
     let id: String
     var symbol: String = "sparkles"
     var size: CGFloat = 16
+    /// Only where no text next to the icon names the source.
+    var spoken: String?
     var body: some View {
+        icon.accessibilityLabel(spoken ?? "").accessibilityHidden(spoken == nil)
+    }
+
+    @ViewBuilder private var icon: some View {
         if let img = IconCache.image(id) {
             Image(nsImage: img).resizable().interpolation(.high)
                 .frame(width: size, height: size)

@@ -66,7 +66,7 @@ Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages �
 | --- | --- |
 | **Barres et moyenne** | Barres empilées par source ou par modèle, avec la moyenne. Par jour, semaine ou mois. |
 | **Cumul du mois** | Courbe cumulée, projection de fin de mois et comparaison avec le mois dernier. |
-| **Calendrier** | Un carré par jour, coloré selon la dépense, avec le détail au survol. Clique sur un jour pour n'afficher que lui, et à nouveau dessus pour revenir. |
+| **Calendrier** | Un carré par jour, coloré selon la dépense, avec le détail au survol. Clique sur un jour pour n'afficher que lui, et à nouveau dessus pour revenir. Au clavier : Tab, flèches et Entrée. Chaque jour a aussi une description pour VoiceOver. |
 | **Période en cours** | Barres fines, période en cours mise en avant, sans les jours vides. |
 
 ### Quota Claude en direct
@@ -84,6 +84,7 @@ Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage
 - **Budget mensuel :** notification à 80 % puis à 100 %. À partir du 5 du mois, une autre te prévient si la projection dépasse le budget.
 - **Budget par projet :** un montant mensuel pour chaque projet de ton choix, avec les mêmes alertes à 80 % et à 100 %. La dépense de chacun s'affiche dans la vue d'ensemble.
 - **Quota :** notification au seuil de ton choix (un seul : 30, 20, 10 ou 5 % restants), quand la limite est atteinte, puis quand le quota est de nouveau disponible. Une autre, désactivée au départ, te prévient s'il risque de s'épuiser avant sa réinitialisation. Chacune se désactive séparément.
+- **Bilan de la semaine :** à partir du lundi à 8 h, ta dépense de la semaine passée, son évolution et le projet principal. Si ton Mac était éteint, il arrive plus tard dans la semaine. Il n'y en a pas après une semaine sans dépense, et tu peux le désactiver.
 - **Un clic** sur une notification ouvre la page concernée.
 
 ### Réglages
@@ -303,6 +304,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Compare.swift` | comparaison avec la période précédente |
 | `Sources/Ember/Projects.swift` | noms des projets, distingués par leur dossier |
 | `Sources/Ember/ProjectBudgets.swift` | budgets mensuels par projet |
+| `Sources/Ember/WeekReport.swift` | bilan de la semaine |
 | `Sources/Ember/Hidden.swift` | agents et projets masqués |
 | `Sources/Ember/Export.swift` | export CSV |
 | `Sources/Ember/HotKey.swift` | raccourci clavier global |

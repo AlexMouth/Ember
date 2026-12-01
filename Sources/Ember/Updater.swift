@@ -389,7 +389,7 @@ struct UpdateRow: View {
             case .checking:
                 ProgressView().controlSize(.small); Text("Recherche…").foregroundStyle(.secondary); Spacer()
             case .available(let v, _):
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.orange)
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.orange).accessibilityHidden(true)
                 Text("Version \(v) disponible").fontWeight(.medium)
                 Spacer()
                 Button(up.failed == v ? "Réessayer" : "Mettre à jour") { up.install() }.emberProminent().tint(.orange)
@@ -399,7 +399,7 @@ struct UpdateRow: View {
             case .installing:
                 ProgressView().controlSize(.small); Text("Installation, redémarrage…").foregroundStyle(.secondary); Spacer()
             case .failed(let m):
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).accessibilityHidden(true)
                 Text(m).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
                 Button("Réessayer") { up.state = .idle; up.check() }

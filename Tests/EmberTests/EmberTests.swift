@@ -2167,17 +2167,36 @@ final class MemoryDefaults: UserDefaults {
 
     @Test func calendarFindsTheDayUnderThePointer() {
         func at(_ x: CGFloat, _ y: CGFloat) -> Int? { SpendHeatmap.index(at: CGPoint(x: x, y: y), cols: 10, count: 66) }
-        // Squares are 16 points apart, below 15 points for the months.
-        #expect(at(0, 15) == 0)
-        #expect(at(5, 15 + 16) == 1)
-        #expect(at(16, 15) == 7)
-        #expect(at(15, 15 + 15) == 0)                  // the gap belongs to the square before it
-        #expect(at(9 * 16, 15 + 2 * 16) == 65)         // today
-        #expect(at(9 * 16, 15 + 3 * 16) == nil)        // tomorrow
-        #expect(at(5, 14) == nil)                      // the months
+        // Squares are 16 points apart, below 18 points for the months.
+        #expect(at(0, 18) == 0)
+        #expect(at(5, 18 + 16) == 1)
+        #expect(at(16, 18) == 7)
+        #expect(at(15, 18 + 15) == 0)                  // the gap belongs to the square before it
+        #expect(at(9 * 16, 18 + 2 * 16) == 65)         // today
+        #expect(at(9 * 16, 18 + 3 * 16) == nil)        // tomorrow
+        #expect(at(5, 17) == nil)                      // the months
         #expect(at(-1, 20) == nil)
         #expect(at(10 * 16, 20) == nil)
-        #expect(at(5, 15 + 7 * 16) == nil)
+        #expect(at(5, 18 + 7 * 16) == nil)
+    }
+
+    @Test func calendarKeysStayOnDaysThatExist() {
+        func move(_ i: Int, _ step: Int) -> Int { SpendHeatmap.move(i, by: step, count: 66) }
+        #expect(move(10, 1) == 11 && move(10, -1) == 9)
+        #expect(move(10, 7) == 17 && move(10, -7) == 3)
+        #expect(move(0, -1) == 0 && move(6, -7) == 6)      // the oldest week
+        #expect(move(65, 1) == 65 && move(59, 7) == 59)    // today, and a week that has not come
+        #expect(move(58, 7) == 65)
+    }
+
+    @Test func calendarSpeaksWhatItShows() throws {
+        let date = try #require(Day.date("2026-05-20")), name = SpendHeatmap.dayName(date)
+        func spoken(_ rows: [(name: String, cost: Double)], alone: Bool = false) -> String {
+            SpendHeatmap.spoken(date, rows: rows, alone: alone)
+        }
+        #expect(spoken([]) == name + ". Dépense : $0.00")
+        #expect(spoken([("a", 2), ("b", 3)]) == name + ". Total : $5.00. b : $3.00. a : $2.00")
+        #expect(spoken([("a", 2)], alone: true) == name + ". a : $2.00. Seul jour affiché")
     }
 
     @Test func calendarDetailsAddUpToTheTotal() {
@@ -2683,7 +2702,7 @@ final class MemoryDefaults: UserDefaults {
     /// Puts back the preferences of the test process that the store writes.
     private func keepingPreferences(_ body: () -> Void) {
         let keys = ["alertedQuotas", "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack", "monthlyBudget",
-                    "hidden", "projectBudgets", "projectBudgetsSent"], d = UserDefaults.standard
+                    "hidden", "projectBudgets", "projectBudgetsSent", "weekReport", "weekReportSent"], d = UserDefaults.standard
         let old = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, old) { d.set(v, forKey: k) } }
         body()
@@ -2863,6 +2882,108 @@ final class MemoryDefaults: UserDefaults {
             #expect(store.quotas.isEmpty && posted.count == before && !waiting())
             store.hide(provider: provider, false)
             #expect(store.quotas.count == 1 && posted.count == before)
+        }
+    }
+
+    private func noon(_ day: String, _ hour: Int = 12, _ minute: Int = 0) throws -> Date {
+        let start = try #require(Day.date(day))
+        return try #require(Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: start))
+    }
+
+    @Test func theWeekReportCoversTheLastFullWeek() throws {
+        func week(_ day: String, _ hour: Int = 12, _ minute: Int = 0) throws -> [String]? {
+            WeekReport.week(now: try noon(day, hour, minute)).map { [Day.string($0.from), Day.string($0.to)] }
+        }
+        // 2026-05-18 is a Monday.
+        #expect(try week("2026-05-18", 7, 59) == nil)
+        #expect(try week("2026-05-18", 8) == ["2026-05-11", "2026-05-17"])
+        #expect(try week("2026-05-19", 1) == ["2026-05-11", "2026-05-17"])
+        #expect(try week("2026-05-24", 23) == ["2026-05-11", "2026-05-17"])
+        #expect(try week("2026-05-25", 9) == ["2026-05-18", "2026-05-24"])
+        // Over a new year, and over the changes of time in America and in Europe.
+        #expect(try week("2027-01-04") == ["2026-12-28", "2027-01-03"])
+        #expect(try week("2026-03-09") == ["2026-03-02", "2026-03-08"])
+        #expect(try week("2026-03-30") == ["2026-03-23", "2026-03-29"])
+        #expect(try week("2026-10-26") == ["2026-10-19", "2026-10-25"])
+        #expect(try week("2026-11-02") == ["2026-10-26", "2026-11-01"])
+    }
+
+    private func spend(_ day: String, _ key: String, _ millions: Int, provider: String = "claude") -> UsageRecord {
+        UsageRecord(provider: provider, model: "claude-opus-4-1", project: (key as NSString).lastPathComponent,
+                    day: day, input: millions * 1_000_000, messages: 1, projectKey: key)
+    }
+
+    @Test func theWeekReportSaysWhatWasSpent() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let now = try noon("2026-05-20")
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            store.post = { _, _ in }
+            @MainActor func body(_ rs: [UsageRecord]) -> String? {
+                store.show(Scan(records: rs))
+                return store.weekNotice(now: now)?.notice.body
+            }
+            let one = store.cost(spend("2026-05-11", "/w/a", 1))
+            let old = spend("2026-05-01", "/w/a", 1), before = spend("2026-05-10", "/w/b", 2)
+            let both = [spend("2026-05-11", "/w/a", 1), spend("2026-05-17", "/w/b", 3)]
+            let outside = spend("2026-05-18", "/w/c", 50)
+
+            #expect(body([]) == nil)
+            #expect(body([old, before, outside]) == nil)  // nothing that week
+            let start = "Du 11/05 au 17/05 : \(money(4 * one))"
+            let top = "\nProjet principal : b, \(money(3 * one)) (75 %)."
+            #expect(body([old, before, outside] + both) == start + ", +100 % par rapport aux 7 jours précédents." + top)
+            #expect(body([old] + both) == start + ", rien les 7 jours précédents." + top)
+            #expect(body(both) == start + ", historique trop court pour comparer." + top)
+            #expect(store.weekNotice(now: now)?.monday == "2026-05-11")
+            #expect(store.weekNotice(now: now)?.notice.page == "overview")
+
+            // Usage without a project counts, but is never the main project.
+            let none = spend("2026-05-12", "", 4)
+            #expect(body([old, before, none] + both)?.hasSuffix("\nProjet principal : b, \(money(3 * one)) (38 %).") == true)
+            #expect(body([old, before, none]) == start + ", +100 % par rapport aux 7 jours précédents.")
+
+            // Hidden projects and agents are left out, of the comparison too.
+            _ = body([old, before] + both)
+            store.hide(project: "/w/b", true)
+            #expect(store.weekNotice(now: now)?.notice.body
+                    == "Du 11/05 au 17/05 : \(money(one)), rien les 7 jours précédents.\nProjet principal : a, \(money(one)) (100 %).")
+            store.hide(provider: "claude", true)
+            #expect(store.weekNotice(now: now) == nil)
+        }
+    }
+
+    @Test func theWeekReportIsSentOnceAWeek() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let early = try noon("2026-05-18", 7), monday = try noon("2026-05-18", 8)
+        let sunday = try noon("2026-05-24"), next = try noon("2026-05-25")
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [Notice] = []
+            var answer = NoticeResult.refused
+            store.post = { notice, done in posted.append(notice); done(answer) }
+            store.show(Scan(records: [spend("2026-05-12", "/w/a", 1), spend("2026-05-20", "/w/a", 1)]))
+            store.weekReportSent = ""
+            store.weekReport = false
+            store.checkWeek(now: monday)
+            store.weekReport = true
+            store.checkWeek(now: early)
+            #expect(posted.isEmpty)
+
+            store.checkWeek(now: monday)
+            #expect(posted.count == 1 && store.weekReportSent == "")  // refused: tried again
+            answer = .sent
+            store.checkWeek(now: monday)
+            store.checkWeek(now: sunday)
+            #expect(posted.count == 2 && store.weekReportSent == "2026-05-11")
+            store.checkWeek(now: next)
+            store.checkWeek(now: next)
+            #expect(posted.count == 3 && store.weekReportSent == "2026-05-18")
+            #expect(posted[0].id == posted[1].id && posted[1].id != posted[2].id)
         }
     }
 

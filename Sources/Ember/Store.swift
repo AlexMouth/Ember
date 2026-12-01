@@ -54,6 +54,8 @@ final class Store: ObservableObject {
     @AppStorage("alertedQuotas") private var alertedQuotas = ""
     @AppStorage("budgetForecast") var budgetForecast = true  // warn when the month should end over budget
     @AppStorage("budgetForecastSent") private var budgetForecastSent = ""  // yyyy-MM
+    @AppStorage("weekReport") var weekReport = true
+    @AppStorage("weekReportSent") var weekReportSent = ""  // Monday of the last week told, yyyy-MM-dd
 
     @AppStorage("pricesAuto") var autoPrices = true
     @Published var pricesUpdating = false
@@ -195,6 +197,7 @@ final class Store: ObservableObject {
                 self.checkBudget()
                 self.checkProjectBudgets()
                 self.checkQuotas()
+                self.checkWeek()
                 return false
             }
             if !outdated { await self.refreshLive() }
