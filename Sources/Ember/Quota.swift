@@ -31,6 +31,53 @@ enum QuotaMath {
         return p[1] == "h" ? n * 60 : n * 1440
     }
     static func label(minutes m: Int) -> String { m >= 1440 ? "\(m / 1440) j" : "\(m / 60) h" }
+
+    /// Two reset times this close (seconds) belong to the same window: each reading gives a slightly different one.
+    static let resetTolerance = 600.0
+
+    /// When time alone will next change what is shown: a window ends or a reading becomes old.
+    static func nextChange(_ infos: [QuotaInfo], estimate: SessionEstimate?, now: Date) -> Date? {
+        (infos.flatMap { [$0.q.resetsAt, $0.staleAt] } + [estimate?.resetsAt])
+            .compactMap { $0 }.filter { $0 >= now }.min()
+    }
+}
+
+/// A quota notification to send.
+struct QuotaAlert: Equatable {
+    /// Also how the alert is remembered: "<window id>@<reset, in minutes>", plus "!" when the limit is reached.
+    let id: String
+    let q: QuotaWindow
+    let exhausted: Bool
+
+    /// The alerts to send now, and the updated list of those already sent. Each window alerts at most once
+    /// for the threshold (`threshold` % left, 0 = off) and once for the limit (`full`).
+    static func due(_ quotas: [QuotaWindow], sent: [String], threshold: Int, full: Bool,
+                    now: Date) -> (alerts: [QuotaAlert], sent: [String]) {
+        let t = now.timeIntervalSince1970
+        // Alerts are forgotten once their window is over, never before: a weekly one must outlive many 5 h ones.
+        var sent = sent.filter { (parse($0)?.reset ?? 0) + QuotaMath.resetTolerance > t }
+        var alerts: [QuotaAlert] = []
+        for q in quotas {
+            guard let reset = q.resetsAt?.timeIntervalSince1970, reset > t else { continue }
+            let left = 100 - q.usedPercent, exhausted = left <= 0.5
+            guard exhausted ? full : threshold > 0 && left <= Double(threshold) else { continue }
+            let known = sent.compactMap(parse).contains {
+                $0.window == q.id && $0.exhausted == exhausted && abs($0.reset - reset) < QuotaMath.resetTolerance
+            }
+            guard !known else { continue }
+            let id = q.id + "@" + String(Int(reset / 60)) + (exhausted ? "!" : "")
+            sent.append(id)
+            alerts.append(QuotaAlert(id: id, q: q, exhausted: exhausted))
+        }
+        return (alerts, sent)
+    }
+
+    private static func parse(_ id: String) -> (window: String, reset: Double, exhausted: Bool)? {
+        let exhausted = id.hasSuffix("!")
+        let parts = id.dropLast(exhausted ? 1 : 0).split(separator: "@")
+        guard parts.count == 2, let minutes = Double(parts[1]) else { return nil }
+        return (String(parts[0]), minutes * 60, exhausted)
+    }
 }
 
 /// Derived numbers for one quota window: pace, margin and projection.
@@ -39,7 +86,7 @@ struct QuotaInfo {
     let samples: [QuotaSample]
     /// Age (seconds) past which a live reading no longer describes the current level.
     var staleAfter = 1800.0
-    let now = Date()
+    var now = Date()
 
     /// Time of the last real reading; reconstructed points are not readings.
     var readAt: Date? {
@@ -47,10 +94,8 @@ struct QuotaInfo {
             .map { Date(timeIntervalSince1970: $0) }
     }
     /// Only live readings go stale: a local log stays current as long as its tool is not used.
-    var isStale: Bool {
-        guard q.source == "live", let r = readAt else { return false }
-        return now.timeIntervalSince(r) > staleAfter
-    }
+    var staleAt: Date? { q.source == "live" ? readAt?.addingTimeInterval(staleAfter) : nil }
+    var isStale: Bool { staleAt.map { now > $0 } ?? false }
 
     var end: Date { q.resetsAt ?? now }
     var start: Date { end.addingTimeInterval(-Double(q.windowMinutes) * 60) }
@@ -144,13 +189,23 @@ struct SessionEstimate: Equatable {
     }
 }
 
-enum QuotaDisk {
-    static var url: URL { URL(fileURLWithPath: Paths.support + "/quota-history.json") }
-    static func load() -> [QuotaSample] {
+/// The quota history file. Writes happen in the background, one at a time and in order:
+/// an older version can never replace a newer one.
+final class QuotaDisk: Sendable {
+    let url: URL
+    private let queue = DispatchQueue(label: "ember.quota-history", qos: .utility)
+
+    init(url: URL = URL(fileURLWithPath: Paths.support + "/quota-history.json")) { self.url = url }
+
+    func load() -> [QuotaSample] {
         guard let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode([QuotaSample].self, from: d) else { return [] }
         return s
     }
-    static func save(_ s: [QuotaSample]) {
-        if let d = try? JSONEncoder().encode(s) { try? d.write(to: url, options: .atomic) }
+    func save(_ s: [QuotaSample]) {
+        queue.async { [url] in
+            if let d = try? JSONEncoder().encode(s) { try? d.write(to: url, options: .atomic) }
+        }
     }
+    /// Returns once every write asked so far is done.
+    func wait() { queue.sync {} }
 }

@@ -39,8 +39,16 @@ final class Store: ObservableObject {
     @AppStorage("quotaAlertFull") var quotaAlertFull = true  // also notify when a window is exhausted
     @AppStorage("alertedQuotas") private var alertedQuotas = ""
 
+    /// Posts a notification (title, body, id). Replaced in the tests.
+    var post: (String, String, String) -> Void = { title, body, id in
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        Notifier.post(title: title, body: body, id: id)
+    }
+
     private let cache = FileCache()
+    private let disk: QuotaDisk
     private var timer: Timer?
+    private var clock: Timer?
     private var index: [String: QuotaSample] = [:] { didSet { seriesDirty = true } }
     private var seriesDirty = true
     private var seriesCache: [String: [QuotaSample]] = [:]
@@ -51,7 +59,11 @@ final class Store: ObservableObject {
     private var filterCache: [String: [UsageRecord]] = [:]
     private var costCache: [String: Double] = [:]
 
-    init() {
+    /// `start: false` only loads the history: no scan, no live reading, no timers (for the tests).
+    init(disk: QuotaDisk = QuotaDisk(), start: Bool = true) {
+        self.disk = disk
+        for x in disk.load() { index[x.key] = x }
+        guard start else { rebuildQuotas(); return }
         providers = Discovery.providers().map {
             ProviderInfo(id: $0.id, name: $0.name, symbol: $0.symbol,
                          status: $0.installed() ? .detectedNoData(reason: "Analyse…") : .notInstalled, paths: $0.paths)
@@ -62,7 +74,10 @@ final class Store: ObservableObject {
                 self.refresh()
             }
         }
-        for x in QuotaDisk.load() { index[x.key] = x }
+        // Timers do not run while the Mac sleeps: a window may have ended, or a reading become old, meanwhile.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuildQuotas() }
+        }
         rebuildQuotas()
         refresh()
         schedule()
@@ -74,6 +89,20 @@ final class Store: ObservableObject {
             Task { @MainActor in self?.refresh() }
         }
         timer?.tolerance = Double(max(1, refreshMinutes)) * 12  // 20 %: lets macOS coalesce wake-ups
+        scheduleClock()  // the age of an old reading depends on the refresh interval
+    }
+
+    /// Updates the display when time alone changes it, without waiting for the next refresh.
+    private func scheduleClock() {
+        clock?.invalidate()
+        clock = nil
+        guard timer != nil else { return }  // not started yet: `schedule()` calls this again
+        let now = Date()
+        guard let next = QuotaMath.nextChange(quotas.map(info), estimate: sessionEstimate, now: now) else { return }
+        clock = Timer.scheduledTimer(withTimeInterval: next.timeIntervalSince(now) + 1, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.rebuildQuotas() }
+        }
+        clock?.tolerance = 5
     }
 
     // MARK: refresh
@@ -170,14 +199,26 @@ final class Store: ObservableObject {
         }.sorted { ($0.provider, $0.windowMinutes) < ($1.provider, $1.windowMinutes) }
         let hasReading = quotas.contains { $0.provider == "claude" && $0.label == SessionEstimate.label }
         sessionEstimate = hasReading ? nil : SessionEstimate.make(samples: Array(index.values), costs: claudeCosts, now: now)
+        scheduleClock()
+    }
+
+    /// What the menu bar shows right now.
+    var menuBar: MenuBarState {
+        MenuBarState.make(mode: menuMode, tint: menuTint, gauge: menuGauge, provider: providerName(menuProvider),
+                          infos: quotas(for: menuProvider).map(info), cost: money(todayCost))
     }
 
     /// Writes the quota history, at most every 10 min (and on quit) instead of on every new sample.
     func flush() {
         guard unsaved else { return }
         unsaved = false; lastSave = Date()
-        let all = Array(index.values)
-        Task.detached(priority: .utility) { QuotaDisk.save(all) }
+        disk.save(Array(index.values))
+    }
+
+    /// On quit: also waits for a write that had already started.
+    func flushAndWait() {
+        flush()
+        disk.wait()
     }
 
     func info(_ q: QuotaWindow) -> QuotaInfo {
@@ -186,7 +227,7 @@ final class Store: ObservableObject {
             seriesDirty = false
         }
         let r = q.resetsAt?.timeIntervalSince1970 ?? 0
-        let s = (seriesCache[q.provider + "|" + q.label] ?? []).filter { abs($0.resets - r) < 600 }
+        let s = (seriesCache[q.provider + "|" + q.label] ?? []).filter { abs($0.resets - r) < QuotaMath.resetTolerance }
         // Three missed refreshes, and never less than 30 min (a short sleep or network cut is not worth a warning).
         return QuotaInfo(q: q, samples: s, staleAfter: max(1800, Double(refreshMinutes) * 180))
     }
@@ -295,6 +336,10 @@ final class Store: ObservableObject {
             liveProblem = nil
             return
         }
+        apply(outcome)
+    }
+
+    func apply(_ outcome: LiveClaude.Outcome) {
         switch outcome {
         case .success(let reading):
             liveStatus = "OK"
@@ -304,6 +349,7 @@ final class Store: ObservableObject {
                                              used: w.usedPercent, resets: $0.timeIntervalSince1970, src: "live") }
             })
             backfillClaude()
+            checkQuotas()
         case .failure(let e):
             liveStatus = e.message
             liveProblem = e.kind
@@ -350,30 +396,18 @@ final class Store: ObservableObject {
     }
 
     /// Posts a local notification. Authorization is requested once per launch, not on every alert.
-    func notify(_ title: String, _ body: String, id: String) {
-        guard Bundle.main.bundleIdentifier != nil else { return }
-        Notifier.post(title: title, body: body, id: id)
-    }
+    func notify(_ title: String, _ body: String, id: String) { post(title, body, id) }
 
-    /// One notification per quota window, the first time it drops under the chosen threshold.
+    /// One notification per quota window, the first time it drops under the chosen threshold, and one at its limit.
     private func checkQuotas() {
         guard quotaAlert > 0 || quotaAlertFull else { return }
-        var seen = alertedQuotas.split(separator: ",").map(String.init)
-        for q in quotas {
-            guard let r = q.resetsAt else { continue }
-            let win = q.id + "@" + String(Int(r.timeIntervalSince1970 / 60))
-            let left = 100 - q.usedPercent
-            if quotaAlertFull, left <= 0.5, !seen.contains(win + "!") {
-                seen.append(win + "!")
-                notify("Ember — \(providerName(q.provider)) : \(q.title)",
-                       "Limite atteinte. \(resetText(r))", id: win + "!")
-            } else if quotaAlert > 0, left <= Double(quotaAlert), left > 0.5, !seen.contains(win) {
-                seen.append(win)
-                notify("Ember — \(providerName(q.provider)) : \(q.title)",
-                       String(format: "Il reste %.0f %% de quota. %@", left, resetText(r)), id: win)
-            }
+        let due = QuotaAlert.due(quotas, sent: alertedQuotas.split(separator: ",").map(String.init),
+                                 threshold: quotaAlert, full: quotaAlertFull, now: Date())
+        alertedQuotas = due.sent.joined(separator: ",")
+        for a in due.alerts {
+            let body = a.exhausted ? "Limite atteinte." : String(format: "Il reste %.0f %% de quota.", 100 - a.q.usedPercent)
+            notify("Ember — \(providerName(a.q.provider)) : \(a.q.title)", body + " " + resetText(a.q.resetsAt), id: a.id)
         }
-        alertedQuotas = seen.suffix(40).joined(separator: ",")
     }
 
     /// Files erased by `resetHistory()`: the quota history cannot be rebuilt, the scan cache can.
@@ -391,6 +425,9 @@ final class Store: ObservableObject {
     /// the Finder), then rescans. Returns false if a file could not be moved.
     @discardableResult
     func resetHistory() -> Bool {
+        // A write still pending would bring the old history back.
+        unsaved = false
+        disk.wait()
         var ok = true
         for f in Self.resettableFiles {
             let url = URL(fileURLWithPath: Paths.support + "/" + f)

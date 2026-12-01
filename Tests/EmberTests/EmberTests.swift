@@ -672,3 +672,240 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         #expect(s.hasSuffix(#"'/Users/l'\''ami $x/bin/claude'"# + "\n"))
     }
 }
+
+@Suite struct MenuBarTests {
+    private let now = Date(timeIntervalSince1970: 1_000_000)
+
+    /// `left`: hours before the reset. `age`: seconds since the last reading.
+    private func info(_ label: String, used: Double, left: Double = 2, age: Double = 60) -> QuotaInfo {
+        let reset = now.addingTimeInterval(left * 3600)
+        return QuotaInfo(q: QuotaWindow(provider: "claude", label: label, usedPercent: used, resetsAt: reset, source: "live"),
+                         samples: [QuotaSample(provider: "claude", label: label, t: now.timeIntervalSince1970 - age, used: used,
+                                               resets: reset.timeIntervalSince1970, src: "live")], now: now)
+    }
+
+    private func make(_ infos: [QuotaInfo], mode: String = "auto", tint: Bool = true, gauge: Bool = true) -> MenuBarState {
+        .make(mode: mode, tint: tint, gauge: gauge, provider: "Claude Code", infos: infos, cost: "$4")
+    }
+
+    @Test func textColorAndGaugeFollowTheMostCriticalWindow() {
+        let session = make([info("5 h", used: 96), info("7 j", used: 40)])
+        #expect(session.text == "5 h · 4 %" && session.level == 2 && session.step == 1 && !session.dimmed)
+        #expect(session.description == "Ember, Claude Code, Session 5 h : 4 % de quota restant")
+        let week = make([info("5 h", used: 10), info("7 j", used: 85)])
+        #expect(week.text == "7 j · 15 %" && week.level == 1 && week.step == 3)
+        #expect(make([info("7 j", used: 40)]).text == "7 j · 60 %")
+    }
+
+    @Test func shortestWindowWinsTies() {
+        for infos in [[info("5 h", used: 50), info("7 j", used: 50)], [info("7 j", used: 50), info("5 h", used: 50)]] {
+            #expect(MenuBarState.tightest(infos)?.q.label == "5 h")
+        }
+        // Above the limit is still 0 % left.
+        #expect(MenuBarState.tightest([info("7 j", used: 104), info("5 h", used: 100)])?.q.label == "5 h")
+    }
+
+    @Test func endedWindowsAreIgnored() {
+        #expect(make([info("5 h", used: 100, left: 0), info("7 j", used: 40)]).text == "7 j · 60 %")
+        #expect(make([info("5 h", used: 100, left: -1)]) == MenuBarState(text: "$4"))
+    }
+
+    @Test func oldReadingIsMarkedButStillCounts() {
+        let old = make([info("5 h", used: 90, age: 1801), info("7 j", used: 40)])
+        #expect(old.text == "5 h · 10 % ?" && old.level == 1 && old.dimmed)
+        #expect(old.description.contains("10 % de quota restant, relevé du "))
+        // A plain icon says nothing about the quota: nothing to fade.
+        #expect(!make([info("5 h", used: 90, age: 1801)], tint: false, gauge: false).dimmed)
+        #expect(!make([info("5 h", used: 90, age: 1800)]).dimmed)
+    }
+
+    @Test func modes() {
+        let infos = [info("5 h", used: 90)]
+        #expect(make(infos, mode: "quota").text == "5 h · 10 %")
+        #expect(make(infos, mode: "cost").text == "$4")
+        #expect(make(infos, mode: "icon").text == "")
+        #expect(make(infos, mode: "icon").level == 1)
+        #expect(make([], mode: "auto") == MenuBarState(text: "$4"))
+        #expect(make([], mode: "quota") == MenuBarState(text: "—"))
+        let plain = make(infos, tint: false, gauge: false)
+        #expect(plain.level == nil && plain.step == nil && plain.gauge == nil)
+    }
+
+    /// VoiceOver must get the new percentage even when neither the icon nor the text changes.
+    @Test func descriptionChangesOnItsOwn() {
+        let a = make([info("5 h", used: 50)], mode: "icon"), b = make([info("5 h", used: 51)], mode: "icon")
+        #expect(a.text == b.text && a.level == b.level && a.step == b.step)
+        #expect(a != b && a.description != b.description)
+    }
+
+    @Test func nextChangeIsTheFirstUpcomingOne() {
+        let i = info("5 h", used: 50, left: 2, age: 600)
+        #expect(i.staleAt == now.addingTimeInterval(1200))
+        #expect(QuotaMath.nextChange([i], estimate: nil, now: now) == i.staleAt)
+        // Already old: only the end of the window is left.
+        #expect(QuotaMath.nextChange([info("5 h", used: 50, age: 4000)], estimate: nil, now: now) == now.addingTimeInterval(7200))
+        let estimate = SessionEstimate(used: 10, resetsAt: now.addingTimeInterval(300))
+        #expect(QuotaMath.nextChange([i], estimate: estimate, now: now) == estimate.resetsAt)
+        #expect(QuotaMath.nextChange([], estimate: nil, now: now) == nil)
+        var log = i.q
+        log.source = "journal local"
+        #expect(QuotaInfo(q: log, samples: i.samples, now: now).staleAt == nil)
+    }
+}
+
+@Suite struct QuotaAlertTests {
+    /// On a minute boundary: one second earlier is another minute.
+    private let reset = 1_000_020.0
+    private var now: Date { Date(timeIntervalSince1970: reset - 3600) }
+
+    private func window(_ used: Double, reset: Double? = nil, label: String = "5 h", provider: String = "claude") -> QuotaWindow {
+        QuotaWindow(provider: provider, label: label, usedPercent: used,
+                    resetsAt: Date(timeIntervalSince1970: reset ?? self.reset), source: "live")
+    }
+
+    private func due(_ quotas: [QuotaWindow], sent: [String] = [], threshold: Int = 20, full: Bool = true,
+                     now: Date? = nil) -> (alerts: [QuotaAlert], sent: [String]) {
+        QuotaAlert.due(quotas, sent: sent, threshold: threshold, full: full, now: now ?? self.now)
+    }
+
+    @Test func aMovingResetTimeDoesNotAlertTwice() {
+        let first = due([window(85)])
+        #expect(first.alerts.map(\.id) == ["claude5 h@16667"])
+        for moved in [reset - 1, reset + 1.5, reset + 61, reset - 61] {
+            let again = due([window(86, reset: moved)], sent: first.sent)
+            #expect(again.alerts.isEmpty && again.sent == first.sent)
+        }
+        // Keys saved by earlier versions have the same format.
+        #expect(due([window(85)], sent: ["claude5 h@16666"]).alerts.isEmpty)
+    }
+
+    @Test func aNewWindowAlertsAgain() {
+        let sent = due([window(85)]).sent
+        let next = due([window(85, reset: reset + 5 * 3600)], sent: sent, now: Date(timeIntervalSince1970: reset + 60))
+        #expect(next.alerts.count == 1)
+    }
+
+    @Test func thresholdAndLimitAlertOnceEach() {
+        let low = due([window(85)])
+        let full = due([window(100)], sent: low.sent)
+        #expect(full.alerts.map(\.exhausted) == [true] && full.alerts.first?.id.hasSuffix("!") == true)
+        #expect(due([window(100, reset: reset - 1)], sent: full.sent).alerts.isEmpty)
+        #expect(due([window(79)]).alerts.isEmpty)
+        #expect(due([window(80)]).alerts.count == 1)
+    }
+
+    @Test func windowsAndProvidersAreSeparate() {
+        let all = [window(85), window(85, label: "7 j"), window(85, provider: "codex")]
+        let first = due(all)
+        #expect(first.alerts.count == 3)
+        #expect(due(all, sent: first.sent).alerts.isEmpty)
+        #expect(due(all, sent: due([window(85)]).sent).alerts.map(\.q) == Array(all.dropFirst()))
+    }
+
+    @Test func switchedOffAlertsAreNotRemembered() {
+        let off = due([window(85)], threshold: 0)
+        #expect(off.alerts.isEmpty && off.sent.isEmpty)
+        #expect(due([window(100)], full: false).alerts.isEmpty)
+        #expect(due([window(100)], threshold: 0).alerts.count == 1)
+    }
+
+    @Test func endedOrUndatedWindowsDoNotAlert() {
+        var undated = window(85)
+        undated.resetsAt = nil
+        #expect(due([window(85, reset: now.timeIntervalSince1970), undated]).alerts.isEmpty)
+    }
+
+    @Test func aWeeklyAlertOutlivesManySessions() {
+        let week = window(85, reset: reset + 7 * 86_400, label: "7 j")
+        var sent: [String] = [], weekly = 0, sessions = 0
+        // 33 sessions with two alerts each: more than the 40 entries kept before.
+        for n in 0..<33 {
+            let end = reset + Double(n) * 5 * 3600, t = Date(timeIntervalSince1970: end - 600)
+            for used in [85.0, 100] {
+                let r = due([window(used, reset: end), week], sent: sent, now: t)
+                sent = r.sent
+                weekly += r.alerts.filter { $0.q.label == "7 j" }.count
+                sessions += r.alerts.filter { $0.q.label == "5 h" }.count
+            }
+        }
+        #expect(weekly == 1 && sessions == 66)
+        #expect(sent.count == 3)  // the weekly one and the two of the current session
+    }
+
+    @Test func oldAndUnreadableEntriesAreDropped() {
+        #expect(due([], sent: ["claude5 h@1", "n'importe quoi", "claude5 h@16667!"]).sent == ["claude5 h@16667!"])
+    }
+}
+
+@Suite(.serialized) @MainActor struct QuotaStoreTests {
+    private func sample(_ n: Int) -> QuotaSample {
+        QuotaSample(provider: "p", label: "5 h", t: Double(n), used: Double(n % 100), resets: 1e9, src: "live")
+    }
+
+    @Test func diskKeepsTheLastVersion() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk = QuotaDisk(url: dir.appendingPathComponent("quota.json"))
+        #expect(disk.load().isEmpty)
+        // Big writes first: run side by side, they would finish after the small ones.
+        for n in stride(from: 4000, through: 0, by: -200) { disk.save((0...n).map(sample)) }
+        disk.wait()
+        #expect(disk.load() == [sample(0)])
+    }
+
+    /// Puts back the preferences of the test process that the store writes.
+    private func keepingPreferences(_ body: () -> Void) {
+        let keys = ["alertedQuotas", "quotaAlert", "quotaAlertFull"], d = UserDefaults.standard
+        let old = keys.map { d.object(forKey: $0) }
+        defer { for (k, v) in zip(keys, old) { d.set(v, forKey: k) } }
+        body()
+    }
+
+    @Test func aLiveReadingAlertsAtOnceAndOnlyOnce() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [String] = []
+            store.post = { _, body, _ in posted.append(body) }
+            store.quotaAlert = 20
+            store.quotaAlertFull = true
+            let provider = "test-" + UUID().uuidString
+            // Just before a minute boundary, then just after it.
+            let reset = (Date().timeIntervalSince1970 / 60).rounded(.up) * 60 + 7200
+            @MainActor func read(_ used: Double, reset: Double, ago: Double) {
+                let w = QuotaWindow(provider: provider, label: "5 h", usedPercent: used,
+                                    resetsAt: Date(timeIntervalSince1970: reset), source: "live")
+                store.apply(.success(LiveReading(windows: [w], at: Date().addingTimeInterval(-ago))))
+            }
+            read(50, reset: reset, ago: 40)
+            #expect(posted.isEmpty)
+            read(85, reset: reset - 1, ago: 30)
+            #expect(posted.count == 1 && posted.first?.hasPrefix("Il reste 15 % de quota.") == true)
+            read(85, reset: reset - 1, ago: 30)  // the same reading again
+            read(86, reset: reset + 1, ago: 20)
+            store.apply(.failure(LiveError(message: "échec")))
+            #expect(posted.count == 1)
+            read(100, reset: reset, ago: 10)
+            #expect(posted.count == 2 && posted.last?.hasPrefix("Limite atteinte.") == true)
+        }
+    }
+
+    @Test func quittingSavesTheLastReadings() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("quota.json")
+        let store = Store(disk: QuotaDisk(url: url), start: false)
+        let now = Date().timeIntervalSince1970
+        let a = QuotaSample(provider: "p", label: "5 h", t: now - 20, used: 10, resets: now + 3600, src: "live")
+        var b = a
+        b.t = now - 10
+        b.used = 12
+        store.merge([a])
+        store.merge([b])  // less than 10 min after the first write: only saved on quit
+        store.flushAndWait()
+        #expect(Set(QuotaDisk(url: url).load()) == [a, b])
+        let reopened = Store(disk: QuotaDisk(url: url), start: false)
+        #expect(reopened.quotas.map(\.usedPercent) == [12])
+    }
+}

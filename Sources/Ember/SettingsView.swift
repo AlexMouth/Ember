@@ -365,7 +365,7 @@ private struct MenuBarPane: View {
             }
             if store.menuMode == "auto" || store.menuMode == "quota" {
                 SettingsRow(symbol: "gauge.with.dots.needle.50percent", title: "Quota suivi",
-                            detail: "Sert aussi à la couleur de la flamme et à la jauge.") {
+                            detail: "La fenêtre la plus proche de sa limite (5 h, 7 j…). Elle règle aussi la couleur et la jauge. Un « ? » signale un relevé ancien.") {
                     Picker("", selection: store.$menuProvider) {
                         ForEach(quotaProviders) { p in Text(p.name).tag(p.id) }
                     }
@@ -392,16 +392,14 @@ struct MenuBarPreview: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let used = primaryQuota(store.quotas(for: store.menuProvider))?.usedPercent
-        let level = store.menuTint && used != nil ? AppDelegate.alertLevel(used: used) : nil
-        let gauge = store.menuGauge ? used.map { (100 - min(max($0, 0), 100)) / 100 } : nil
-        let t = AppDelegate.current?.menuLabel ?? ""
+        let state = store.menuBar
+        let t = state.text
         VStack(spacing: 0) {
             HStack(spacing: 14) {
                 Spacer()
                 HStack(spacing: 4) {
-                    if let img = AppDelegate.flame(level: level, remaining: gauge) {
-                        Image(nsImage: img).renderingMode(level == nil ? .template : .original)
+                    if let img = AppDelegate.flame(level: state.level, remaining: state.gauge, dimmed: state.dimmed) {
+                        Image(nsImage: img).renderingMode(state.level == nil ? .template : .original)
                     }
                     if !t.isEmpty { Text(t).monospacedDigit() }
                 }
