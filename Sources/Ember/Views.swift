@@ -6,10 +6,16 @@ func money(_ v: Double) -> String {
     v >= 100 ? String(format: "$%.0f", v) : String(format: "$%.2f", v)
 }
 
+/// One decimal, the French way: "1,8", "−37,0", and "+3,2" when signed.
+func decimal(_ v: Double, signed: Bool = false) -> String {
+    let r = (v * 10).rounded() / 10
+    return (r < 0 ? "−" : signed ? "+" : "") + String(format: "%.1f", abs(r)).replacingOccurrences(of: ".", with: ",")
+}
+
 func compact(_ n: Int) -> String {
     let d = Double(n)
-    if d >= 1e9 { return String(format: "%.1fG", d / 1e9) }
-    if d >= 1e6 { return String(format: "%.1fM", d / 1e6) }
+    if d >= 1e9 { return decimal(d / 1e9) + "G" }
+    if d >= 1e6 { return decimal(d / 1e6) + "M" }
     if d >= 1e3 { return String(format: "%.0fk", d / 1e3) }
     return "\(n)"
 }
@@ -36,8 +42,8 @@ struct SourcesView: View {
                             Text(p.name).font(.callout.weight(.semibold))
                             switch p.status {
                             case .active(let n):
-                                HStack(spacing: 5) { Circle().fill(.green).frame(width: 6, height: 6); Text("Suivi actif · \(n) série\(n > 1 ? "s" : "")") }
-                                    .font(.caption).foregroundStyle(.green)
+                                HStack(spacing: 5) { Circle().fill(p.installed ? Color.green : .secondary).frame(width: 6, height: 6); Text("\(p.installed ? "Suivi actif" : "Historique conservé") · \(n) série\(n > 1 ? "s" : "")") }
+                                    .font(.caption).foregroundStyle(p.installed ? Color.green : .secondary)
                             case .detectedNoData(let r): Text(r).font(.caption).foregroundStyle(.secondary)
                             case .notInstalled: EmptyView()
                             }

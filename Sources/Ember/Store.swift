@@ -54,6 +54,8 @@ final class Store: ObservableObject {
     private var seriesCache: [String: [QuotaSample]] = [:]
     private var lastSave = Date.distantPast
     private var unsaved = false
+    /// Set when the history is erased during a scan, whose results are then out of date.
+    private var rescan = false
     private var claudeCosts: [(ts: Double, cost: Double)] = []
     /// Memoised aggregates, dropped whenever `records` changes. Views call these many times per render.
     private var filterCache: [String: [UsageRecord]] = [:]
@@ -65,8 +67,10 @@ final class Store: ObservableObject {
         for x in disk.load() { index[x.key] = x }
         guard start else { rebuildQuotas(); return }
         providers = Discovery.providers().map {
-            ProviderInfo(id: $0.id, name: $0.name, symbol: $0.symbol,
-                         status: $0.installed() ? .detectedNoData(reason: "Analyse…") : .notInstalled, paths: $0.paths)
+            let installed = $0.installed()
+            return ProviderInfo(id: $0.id, name: $0.name, symbol: $0.symbol,
+                                status: installed ? .detectedNoData(reason: "Analyse…") : .notInstalled,
+                                paths: $0.paths, installed: installed)
         }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -116,35 +120,39 @@ final class Store: ObservableObject {
             let installed = all.map { $0.installed() }
             let slots = ScanSlots(count: all.count)
             DispatchQueue.concurrentPerform(iterations: all.count) { i in
-                guard installed[i] else { return }
-                slots.set(i, all[i].scan(cache: cache))
+                if let o = all[i].scanIfNeeded(cache: cache) { slots.set(i, o) }
             }
             let outputs: [(UsageProvider, ScanOutput)] = slots.values.enumerated().compactMap { i, o in o.map { (all[i], $0) } }
             cache.save()
             let (recs, hrs) = Store.aggregate(outputs)
             let samples = outputs.flatMap { $0.1.quotaSamples }
             let costs: [(ts: Double, cost: Double)] = outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries }
-                .map { e in (e.ts, Pricing.shared.cost(UsageRecord(provider: "claude", model: e.model, project: "", day: "",
-                    input: e.input, output: e.output, cacheRead: e.cacheRead, cacheWrite: e.cacheWrite))) }
+                .map { e in (e.ts, Pricing.shared.cost(UsageRecord(e, provider: "claude"))) }
                 .sorted { $0.0 < $1.0 }
             let session = SessionInfo.latest(from: outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries })
             let infos: [ProviderInfo] = all.enumerated().map { i, p in
                 let n = recs.filter { $0.provider == p.id }.count
                 let status: ProviderStatus
-                if !installed[i] { status = .notInstalled }
+                if n > 0 { status = .active(records: n) }  // past usage still counts once the AI is uninstalled
+                else if !installed[i] { status = .notInstalled }
                 else if let d = p as? Detected { status = .detectedNoData(reason: d.reason) }
-                else if n > 0 { status = .active(records: n) }
                 else { status = .detectedNoData(reason: "Aucune donnée d'usage trouvée.") }
-                return ProviderInfo(id: p.id, name: p.name, symbol: p.symbol, status: status, paths: p.paths)
+                return ProviderInfo(id: p.id, name: p.name, symbol: p.symbol, status: status, paths: p.paths, installed: installed[i])
             }
-            await MainActor.run {
+            let erased = await MainActor.run {
+                if self.rescan {  // read before the history was erased: start again instead of showing it
+                    self.rescan = false; self.refreshing = false
+                    self.refresh()
+                    return true
+                }
                 self.records = recs; self.hours = hrs; self.providers = infos; self.claudeCosts = costs; self.session = session
                 self.merge(samples)
                 self.lastRefresh = Date(); self.refreshing = false
                 self.checkBudget()
                 self.checkQuotas()
+                return false
             }
-            await self.refreshLive()
+            if !erased { await self.refreshLive() }
         }
     }
 
@@ -154,17 +162,14 @@ final class Store: ObservableObject {
         for (p, o) in outputs {
             for e in o.entries {
                 let date = Date(timeIntervalSince1970: e.ts)
-                var r = UsageRecord(provider: p.id, model: e.model, project: e.project, day: Day.string(date),
-                                    input: e.input, output: e.output, cacheRead: e.cacheRead, cacheWrite: e.cacheWrite,
-                                    messages: 1, estimated: e.estimated)
+                var r = UsageRecord(e, provider: p.id, day: Day.string(date))
                 if var old = recs[r.id] { old.add(r); r = old }
                 recs[r.id] = r
                 let h = Int(e.ts / 3600)
                 let k = "\(p.id)|\(h)"
                 var b = hrs[k] ?? HourBucket(provider: p.id, hour: h, tokens: 0, cost: 0)
                 b.tokens += e.input + e.output + e.cacheRead + e.cacheWrite
-                b.cost += Pricing.shared.cost(UsageRecord(provider: p.id, model: e.model, project: "", day: "",
-                                                          input: e.input, output: e.output, cacheRead: e.cacheRead, cacheWrite: e.cacheWrite))
+                b.cost += Pricing.shared.cost(UsageRecord(e, provider: p.id))
                 hrs[k] = b
             }
         }
@@ -276,6 +281,7 @@ final class Store: ObservableObject {
     }
 
     /// Groups records by a field and totals each group once, sorted by cost, then tokens, then name.
+    /// Groups with neither tokens nor cost are left out, unless there is nothing else to show (Kiro).
     nonisolated static func breakdown(_ rs: [UsageRecord], by key: KeyPath<UsageRecord, String>,
                                       cost: (UsageRecord) -> Double) -> [Breakdown] {
         var acc: [String: Breakdown] = [:]
@@ -286,7 +292,8 @@ final class Store: ObservableObject {
             b.tokens += r.totalTokens
             acc[k] = b
         }
-        return acc.values.sorted { ($0.cost, $0.tokens, $1.name) > ($1.cost, $1.tokens, $0.name) }
+        let used = acc.values.filter { $0.cost > 0 || $0.tokens > 0 }
+        return (used.isEmpty ? Array(acc.values) : used).sorted { ($0.cost, $0.tokens, $1.name) > ($1.cost, $1.tokens, $0.name) }
     }
 
     /// Keys embed the cutoff day, so a cached entry can never outlive midnight.
@@ -297,12 +304,13 @@ final class Store: ObservableObject {
         return v
     }
 
-    /// Linear projection of this month's spend from the average of days elapsed.
-    var monthProjection: Double {
-        let cal = Calendar.current
-        let day = Double(cal.component(.day, from: Date()))
-        let n = Double(cal.range(of: .day, in: .month, for: Date())?.count ?? 30)
-        return monthCost / max(day, 1) * n
+    var monthProjection: Double { Store.projection(monthCost) }
+
+    /// Linear projection of a month's spend from the time really elapsed, today's hours included.
+    /// The first day counts as a full one: a few hours are too short to extrapolate a whole month from.
+    nonisolated static func projection(_ spent: Double, now: Date = Date(), calendar cal: Calendar = .current) -> Double {
+        guard let month = cal.dateInterval(of: .month, for: now) else { return spent }
+        return spent * month.duration / max(now.timeIntervalSince(month.start), 86400)
     }
 
     /// Spend over the trailing N hours, from hourly buckets (works offline, no account needed).
@@ -410,32 +418,34 @@ final class Store: ObservableObject {
         }
     }
 
-    /// Files erased by `resetHistory()`: the quota history cannot be rebuilt, the scan cache can.
-    nonisolated static let resettableFiles = ["quota-history.json", "scan-cache.json"]
+    /// Files erased by `resetHistory()`: the quota history, the scan cache and the usage of deleted logs.
+    /// Only the cache can be rebuilt.
+    private var resettableFiles: [URL] { [Self.quotaHistory] + cache.files }
+    private static let quotaHistory = URL(fileURLWithPath: Paths.support + "/quota-history.json")
 
     /// Total size on disk of the files `resetHistory()` would erase.
-    nonisolated static func resettableBytes() -> Int64 {
+    func resettableBytes() -> Int64 {
         resettableFiles.reduce(0) { sum, f in
-            let a = try? FileManager.default.attributesOfItem(atPath: Paths.support + "/" + f)
+            let a = try? FileManager.default.attributesOfItem(atPath: f.path)
             return sum + ((a?[.size] as? NSNumber)?.int64Value ?? 0)
         }
     }
 
-    /// Moves the quota history and the scan cache to the Trash (so a mistake can be undone from
-    /// the Finder), then rescans. Returns false if a file could not be moved.
+    /// Moves these files to the Trash (so a mistake can be undone from the Finder), then rescans.
+    /// Returns false if a file could not be moved.
     @discardableResult
     func resetHistory() -> Bool {
+        let trash = { (url: URL) in try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
         // A write still pending would bring the old history back.
         unsaved = false
         disk.wait()
-        var ok = true
-        for f in Self.resettableFiles {
-            let url = URL(fileURLWithPath: Paths.support + "/" + f)
-            guard FileManager.default.fileExists(atPath: url.path) else { continue }
-            do { try FileManager.default.trashItem(at: url, resultingItemURL: nil) } catch { ok = false }
+        var ok = cache.reset(remove: trash)
+        if FileManager.default.fileExists(atPath: Self.quotaHistory.path) {
+            do { try trash(Self.quotaHistory) } catch { ok = false }
         }
         index = [:]
         rebuildQuotas()
+        rescan = refreshing
         refresh()
         return ok
     }
@@ -453,7 +463,8 @@ final class Store: ObservableObject {
 
     nonisolated static func csvRow(_ fields: [String]) -> String { fields.map(csvField).joined(separator: ",") + "\r\n" }
 
-    func exportCSV() -> URL? {
+    /// Writes every record to a CSV file and returns its URL.
+    func exportCSV(to dir: URL = FileManager.default.temporaryDirectory) throws -> URL {
         var s = Store.csvRow(["day", "provider", "model", "project", "input", "output", "cache_read", "cache_write",
                               "messages", "cost_usd", "estimated"])
         for r in records.sorted(by: { $0.day < $1.day }) {
@@ -461,9 +472,22 @@ final class Store: ObservableObject {
                                String(r.cacheRead), String(r.cacheWrite), String(r.messages),
                                String(format: "%.4f", cost(r)), String(r.estimated)])
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("ember-export.csv")
-        try? s.write(to: url, atomically: true, encoding: .utf8)
+        let url = dir.appendingPathComponent("ember-export.csv")
+        try s.write(to: url, atomically: true, encoding: .utf8)
         return url
+    }
+
+    /// Exports, then shows the file in the Finder, or says why it could not be written.
+    func exportAndReveal() {
+        do {
+            NSWorkspace.shared.activateFileViewerSelecting([try exportCSV()])
+        } catch {
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = "L'export CSV a échoué"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
     }
 }
 

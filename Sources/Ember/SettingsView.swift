@@ -653,7 +653,7 @@ private struct DataPane: View {
         }
 
         SettingsGroup("Modifier les prix",
-                      footer: "Format : {\"nom-du-modele\": [entrée, sortie, cache lu, cache écrit]}, en USD par million de tokens, nom insensible à la casse. Tes prix remplacent tous les autres.") {
+                      footer: "Format : {\"nom-du-modele\": [entrée, sortie, cache lu, cache écrit]}, en USD par million de tokens, nom insensible à la casse. « Cache écrit » est le prix d'un cache gardé 5 minutes : celui d'une heure en découle (× 1,6). Tes prix remplacent tous les autres.") {
             SettingsRow(symbol: "pencil", tint: .purple, title: "Mes prix personnalisés",
                         detail: "pricing-overrides.json, dans le dossier de données d'Ember.") {
                 Button("Ouvrir…") {
@@ -671,13 +671,11 @@ private struct DataPane: View {
         }
 
         SettingsGroup("Fichiers") {
-            SettingsRow(symbol: "folder", title: "Dossier de données", detail: "Historique de quota, cache et prix personnalisés.") {
+            SettingsRow(symbol: "folder", title: "Dossier de données", detail: "Historiques de quota et de consommation, cache et prix personnalisés.") {
                 Button("Afficher dans le Finder") { NSWorkspace.shared.open(URL(fileURLWithPath: Paths.support)) }
             }
             SettingsRow(symbol: "square.and.arrow.up", title: "Exporter toute la consommation", detail: "Un fichier CSV : jour, source, modèle, projet, tokens, coût.") {
-                Button("Exporter en CSV…") {
-                    if let u = store.exportCSV() { NSWorkspace.shared.activateFileViewerSelecting([u]) }
-                }
+                Button("Exporter en CSV…") { store.exportAndReveal() }
             }
         }
 
@@ -783,7 +781,7 @@ private struct SourcesPane: View {
                     Spacer(minLength: 12)
                     switch p.status {
                     case .active(let n):
-                        badge("Suivie · \(n) série\(n > 1 ? "s" : "")", .green)
+                        badge("\(p.installed ? "Suivie" : "Historique conservé") · \(n) série\(n > 1 ? "s" : "")", p.installed ? .green : .secondary)
                     case .detectedNoData:
                         badge("Sans données", .secondary)
                     case .notInstalled: EmptyView()
@@ -844,8 +842,8 @@ private struct DangerZone: View {
                 HStack(spacing: 12) {
                     Image(systemName: "trash.fill").font(.system(size: 14)).foregroundStyle(.red).frame(width: 20)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Effacer l'historique de quota et le cache").fontWeight(.medium)
-                        Text("Les courbes de quota des 35 derniers jours seront perdues : elles ne peuvent pas être reconstruites.")
+                        Text("Effacer les historiques et le cache").fontWeight(.medium)
+                        Text("Les courbes de quota des 35 derniers jours et la consommation des journaux supprimés seront perdues : elles ne peuvent pas être reconstruites.")
                             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 16)
@@ -866,7 +864,7 @@ private struct DangerZone: View {
             }
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.red.opacity(0.06)))
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.red.opacity(0.45), lineWidth: 1))
-            Text("Les journaux de tes IA ne sont jamais touchés : la consommation et les coûts se recalculent au prochain scan.")
+            Text("Les journaux de tes IA ne sont jamais touchés : la consommation et les coûts de ceux qui existent encore se recalculent au prochain scan.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
         }
@@ -892,7 +890,7 @@ struct ResetConfirmSheet: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 30)).foregroundStyle(.red)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Effacer l'historique de quota ?").font(.title3.weight(.semibold))
+                    Text("Effacer les historiques ?").font(.title3.weight(.semibold))
                     Text("Cette action ne peut pas être annulée depuis Ember.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
@@ -900,9 +898,10 @@ struct ResetConfirmSheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 item("xmark.circle.fill", .red, "Historique de quota (35 jours) : perdu, les courbes repartent de zéro.")
+                item("xmark.circle.fill", .red, "Consommation des journaux supprimés (Claude Code, Codex, Gemini CLI) : perdue, totaux et coûts baissent d'autant.")
                 item("arrow.clockwise.circle.fill", .orange, "Cache de lecture : reconstruit au prochain scan, qui sera plus long.")
                 item("checkmark.circle.fill", .green, "Journaux de tes IA, réglages et prix personnalisés : conservés.")
-                item("trash.circle.fill", .secondary, "Les fichiers (\(ByteCountFormatter.string(fromByteCount: Store.resettableBytes(), countStyle: .file))) vont dans la Corbeille : tu peux encore les récupérer depuis le Finder.")
+                item("trash.circle.fill", .secondary, "Les fichiers (\(ByteCountFormatter.string(fromByteCount: store.resettableBytes(), countStyle: .file))) vont dans la Corbeille : tu peux encore les récupérer depuis le Finder.")
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -917,9 +916,7 @@ struct ResetConfirmSheet: View {
             }
 
             HStack {
-                Button("Exporter en CSV d'abord…") {
-                    if let u = store.exportCSV() { NSWorkspace.shared.activateFileViewerSelecting([u]) }
-                }
+                Button("Exporter en CSV d'abord…") { store.exportAndReveal() }
                 Spacer()
                 Button("Annuler") { dismiss() }
                     .keyboardShortcut(.cancelAction)

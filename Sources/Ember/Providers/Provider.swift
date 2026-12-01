@@ -13,6 +13,14 @@ struct Entry: Codable, Hashable, Sendable {
     var cacheWrite: Int
     var estimated: Bool = false
     var session: String? = nil  // conversation id, when the source exposes one
+    var cacheWrite1h: Int? = nil  // part of `cacheWrite` kept for one hour, nil when the source does not say
+
+    /// Which of two copies of the same usage to keep: exact over estimated, then the most complete, then `self`.
+    func supersedes(_ other: Entry) -> Bool {
+        if estimated != other.estimated { return other.estimated }
+        if output != other.output { return output > other.output }
+        return cacheWrite1h != nil || other.cacheWrite1h == nil
+    }
 }
 
 /// A quota window read from a local file or a live endpoint.
@@ -36,11 +44,20 @@ protocol UsageProvider: Sendable {
     var name: String { get }
     var symbol: String { get }
     var paths: [String] { get }
+    /// True when the usage of deleted logs is kept: it still counts once the AI is uninstalled.
+    var keepsHistory: Bool { get }
     func installed() -> Bool
     func scan(cache: FileCache) -> ScanOutput
 }
 
+extension UsageProvider {
+    var keepsHistory: Bool { false }
+    /// Scans an AI that is installed, or whose past usage is kept.
+    func scanIfNeeded(cache: FileCache) -> ScanOutput? { installed() || keepsHistory ? scan(cache: cache) : nil }
+}
+
 /// Per-file parse cache keyed by path + mtime + size, so rescans only touch changed files.
+/// Also keeps the usage of logs deleted since they were read (`usage-history.json`, next to the cache).
 /// Thread-safe: providers scan concurrently and share one instance.
 final class FileCache: @unchecked Sendable {
     struct CachedFile: Codable {
@@ -50,14 +67,30 @@ final class FileCache: @unchecked Sendable {
         var offset: Int? = nil
         var inode: UInt64? = nil
         var tailHash: UInt64? = nil
+        var format: Int? = nil
     }
+    /// Raised when the parser of append-only logs reads something new: files cached before are parsed again in full.
+    static let format = 2
+
     private var store: [String: CachedFile] = [:]
     private var dirty = false
     private let url: URL
+
+    /// Provider, then entry key.
+    private typealias History = [String: [String: Entry]]
+    private var history: History = [:]
+    private var historyDirty = false
+    private let historyURL: URL
+    private static let unreadablePrefix = "usage-history-illisible-"
+
     private let lock = NSLock()
+    /// Held during a whole write or reset. Always taken before `lock`.
+    private let saveLock = NSLock()
 
     init(url: URL = URL(fileURLWithPath: Paths.support + "/scan-cache.json")) {
         self.url = url
+        historyURL = url.deletingLastPathComponent().appendingPathComponent("usage-history.json")
+        if let d = try? Data(contentsOf: historyURL) { history = Self.decodeHistory(d) ?? [:] }
         if let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode([String: CachedFile].self, from: d) {
             store = s
         }
@@ -80,12 +113,19 @@ final class FileCache: @unchecked Sendable {
         return h
     }
 
-    func entries(for path: String, parse: () -> [Entry]) -> [Entry] {
+    /// `parse` returns nil when the file cannot be read: what was read before is then kept.
+    func entries(for path: String, parse: () -> [Entry]?) -> [Entry] {
         let sig = Self.signature(path)
         lock.lock()
-        if let c = store[path], c.sig == sig { lock.unlock(); return c.entries }
+        let cached = store[path]
         lock.unlock()
-        let parsed = parse()
+        if let c = cached, c.sig == sig { return c.entries }
+        let result = parse()
+        if result == nil {
+            if let cached, !cached.entries.isEmpty { return cached.entries }
+            guard FileManager.default.fileExists(atPath: path) else { return [] }  // deleted meanwhile
+        }
+        let parsed = result ?? []  // unreadable from the start: not tried again until it changes
         lock.lock(); store[path] = CachedFile(sig: sig, entries: parsed); dirty = true; lock.unlock()
         return parsed
     }
@@ -100,43 +140,136 @@ final class FileCache: @unchecked Sendable {
         lock.lock()
         let cached = store[path]
         lock.unlock()
-        if let c = cached, c.sig == sig { return c.entries }
+        let current = cached?.format == Self.format
+        if let c = cached, current, c.sig == sig { return c.entries }
 
-        let data = (try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)) ?? Data()
+        // Unreadable, or deleted since it was listed: what was read before is kept.
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
+        else { return cached?.entries ?? [] }
         var start = 0
-        if let c = cached, let off = c.offset, off <= data.count, c.inode == inode, c.tailHash == Self.tailHash(data, upTo: off) {
+        if let c = cached, current, let off = c.offset, off <= data.count, c.inode == inode, c.tailHash == Self.tailHash(data, upTo: off) {
             start = off
         }
         let fresh = data[(data.startIndex + start)...]
         let consumed = fresh.lastIndex(of: 0x0A).map { $0 - data.startIndex + 1 } ?? start
         let parsed = parse(fresh)
         let entries = start > 0 ? merge(cached?.entries ?? [], parsed) : parsed
-        let file = CachedFile(sig: sig, entries: entries, offset: consumed, inode: inode, tailHash: Self.tailHash(data, upTo: consumed))
+        let file = CachedFile(sig: sig, entries: entries, offset: consumed, inode: inode,
+                              tailHash: Self.tailHash(data, upTo: consumed), format: Self.format)
         lock.lock(); store[path] = file; dirty = true; lock.unlock()
         return entries
     }
 
-    /// Drops cached files under `prefix` that no longer exist on disk.
-    func prune(keeping paths: Set<String>, prefix: String) {
+    /// Drops cached files under `prefix` that no longer exist on disk. Their usage moves to the history.
+    func prune(keeping paths: Set<String>, prefix: String, provider: String) {
         let root = prefix.hasSuffix("/") ? prefix : prefix + "/"
         lock.lock(); defer { lock.unlock() }
-        for k in store.keys where k.hasPrefix(root) && !paths.contains(k) { store[k] = nil; dirty = true }
+        for (k, file) in store where k.hasPrefix(root) && !paths.contains(k) {
+            for e in file.entries where !e.key.hasPrefix("quota|") {
+                if Self.add(e, to: &history[provider, default: [:]]) { historyDirty = true }
+            }
+            store[k] = nil
+            dirty = true
+        }
     }
 
-    var isDirty: Bool { lock.lock(); defer { lock.unlock() }; return dirty }
+    /// Adds the usage of deleted logs to what the current ones hold, each key counted once. Current logs win,
+    /// except that a total estimated from a database gives way to the exact usage read earlier.
+    func includingHistory(_ live: [Entry], provider: String) -> [Entry] {
+        lock.lock()
+        let past = history[provider] ?? [:]
+        lock.unlock()
+        var all = Dictionary(live.map { ($0.key, $0) }) { a, b in b.supersedes(a) ? b : a }
+        for (key, e) in past where all[key]?.estimated != false { all[key] = all[key].map { e.estimated ? $0 : e } ?? e }
+        return Array(all.values)
+    }
+
+    /// Returns whether `e` changed anything.
+    @discardableResult
+    private static func add(_ e: Entry, to entries: inout [String: Entry]) -> Bool {
+        if let old = entries[e.key], old == e || !e.supersedes(old) { return false }
+        entries[e.key] = e
+        return true
+    }
+
+    var isDirty: Bool { lock.lock(); defer { lock.unlock() }; return dirty || historyDirty }
     var count: Int { lock.lock(); defer { lock.unlock() }; return store.count }
 
-    /// Writes the cache only when something changed; encoding happens outside the lock.
+    /// Every file `reset` would erase.
+    var files: [URL] {
+        let dir = historyURL.deletingLastPathComponent()
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
+        let unreadable = names.filter { $0.hasPrefix(Self.unreadablePrefix) }.sorted()
+        return [url, historyURL] + unreadable.map { dir.appendingPathComponent($0) }
+    }
+
+    /// Writes what changed; encoding happens outside `lock`. The history goes first: until it is safe on disk,
+    /// the cache file still holds the deleted logs.
     func save() {
+        saveLock.lock(); defer { saveLock.unlock() }
         lock.lock()
-        guard dirty else { lock.unlock(); return }
-        let snapshot = store
+        let newCache = dirty ? store : nil, newHistory = historyDirty ? history : nil
         dirty = false
+        historyDirty = false
         lock.unlock()
-        guard let d = try? JSONEncoder().encode(snapshot) else { return }
-        do { try d.write(to: url, options: .atomic) } catch {
+        if let newHistory, !saveHistory(newHistory) {
+            lock.lock(); historyDirty = true; dirty = dirty || newCache != nil; lock.unlock()  // retry next refresh
+            return
+        }
+        guard let newCache else { return }
+        do { try JSONEncoder().encode(newCache).write(to: url, options: .atomic) } catch {
             lock.lock(); dirty = true; lock.unlock()  // retry next refresh
         }
+    }
+
+    /// Merges with the file first, in case another instance wrote to it. It cannot be rebuilt, so a file that
+    /// cannot be read is never overwritten, and one that cannot be decoded is set aside.
+    private func saveHistory(_ new: History) -> Bool {
+        do {
+            var merged: History = [:]
+            if FileManager.default.fileExists(atPath: historyURL.path) {
+                let data = try Data(contentsOf: historyURL)
+                if let old = Self.decodeHistory(data) {
+                    merged = old
+                } else {
+                    let name = Self.unreadablePrefix + "\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).json"
+                    try FileManager.default.moveItem(at: historyURL, to: historyURL.deletingLastPathComponent().appendingPathComponent(name))
+                }
+            }
+            for (provider, entries) in new {
+                for e in entries.values { Self.add(e, to: &merged[provider, default: [:]]) }
+            }
+            try JSONEncoder().encode(merged.mapValues { Array($0.values) }).write(to: historyURL, options: .atomic)
+            lock.lock(); defer { lock.unlock() }
+            for (provider, entries) in merged {
+                for e in entries.values { Self.add(e, to: &history[provider, default: [:]]) }
+            }
+            return true
+        } catch { return false }
+    }
+
+    private static func decodeHistory(_ data: Data) -> History? {
+        (try? JSONDecoder().decode([String: [Entry]].self, from: data))?.mapValues { entries in
+            var byKey: [String: Entry] = [:]
+            for e in entries { add(e, to: &byKey) }
+            return byKey
+        }
+    }
+
+    /// Erases the cache and the history, on disk with `remove` and in memory. What could not be removed
+    /// from the disk stays in memory too. Returns false in that case.
+    func reset(remove: (URL) throws -> Void) -> Bool {
+        saveLock.lock(); defer { saveLock.unlock() }  // a write under way would bring the files back
+        lock.lock(); defer { lock.unlock() }
+        var ok = true
+        for file in files {
+            if FileManager.default.fileExists(atPath: file.path) {
+                do { try remove(file) } catch { ok = false; continue }
+            }
+            if file == url { store = [:]; dirty = false }
+            if file == historyURL { history = [:]; historyDirty = false }
+        }
+        return ok
     }
 }
 
@@ -150,9 +283,12 @@ func files(under dir: String, ext: String) -> [String] {
     return out
 }
 
-func readLines(_ path: String, _ body: (Substring) -> Void) {
-    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else { return }
+/// Returns false when the file cannot be read.
+@discardableResult
+func readLines(_ path: String, _ body: (Substring) -> Void) -> Bool {
+    guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else { return false }
     forEachLine(in: data, body)
+    return true
 }
 
 /// Calls `body` for every non-empty LF-separated line of `data`.

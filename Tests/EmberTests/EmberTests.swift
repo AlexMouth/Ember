@@ -161,8 +161,15 @@ import Testing
         let s = SessionInfo.latest(from: [e(10, "a"), e(20, "b"), e(30, "b"), e(5, "a")])
         #expect(s?.messages == 2)
         #expect(s?.tokens == 400)
-        #expect(s?.duration == 10)
+        #expect(s?.active == 10)
         #expect(SessionInfo.latest(from: []) == nil)
+    }
+
+    @Test func activeTimeLeavesBreaksOut() {
+        #expect(SessionInfo.activeTime([]) == 0)
+        #expect(SessionInfo.activeTime([100]) == 0)
+        // Out of order, with a 10 min break, then weeks without a message.
+        #expect(SessionInfo.activeTime([0, 599, 1199, 300, 3_000_000, 3_000_060]) == 599 + 60)
     }
 
     @Test func versionComparison() {
@@ -294,6 +301,43 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         #expect(!p.isApproximate("claude-sonnet-4-5"))
     }
 
+    @Test func oneHourCacheWritesCostTwiceTheInput() throws {
+        let (p, dir) = try pricing(overrides: #"{"mine": [4, 0, 0, 5], "free-writes": [4, 0, 0, 0]}"#)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func cost(_ model: String, write: Int, oneHour: Int) -> Double {
+            p.cost(UsageRecord(provider: "t", model: model, project: "", day: "", cacheWrite: write, cacheWrite1h: oneHour))
+        }
+        let m = 1_000_000
+        #expect(abs(cost("mine", write: m, oneHour: 0) - 5) < 1e-9)
+        #expect(abs(cost("mine", write: m, oneHour: m) - 8) < 1e-9)
+        #expect(abs(cost("mine", write: 2 * m, oneHour: m) - 13) < 1e-9)
+        #expect(cost("free-writes", write: m, oneHour: m) == 0)
+        let input = p.cost(UsageRecord(provider: "t", model: "claude-sonnet-4-5", project: "", day: "", input: m))
+        #expect(abs(cost("claude-sonnet-4-5", write: m, oneHour: m) - 2 * input) < 1e-9)
+    }
+
+    @Test func oneHourWritesAreReadSummedAndCountedOnce() throws {
+        func line(_ id: String, _ cache: String) -> Substring {
+            Substring(#"{"type":"assistant","timestamp":"2026-05-01T10:00:00Z","sessionId":"s","requestId":"r","message":{"id":"\#(id)","model":"claude-sonnet-4-5","usage":{"output_tokens":1,"cache_creation_input_tokens":100\#(cache)}}}"#)
+        }
+        let es = ClaudeCode.parse(lines: [
+            line("mixed", #","cache_creation":{"ephemeral_5m_input_tokens":40,"ephemeral_1h_input_tokens":60}"#),
+            line("absent", ""),
+            line("too-big", #","cache_creation":{"ephemeral_1h_input_tokens":500}"#),
+        ])
+        let byKey = Dictionary(uniqueKeysWithValues: es.map { ($0.key, $0) })
+        #expect(byKey["mixed|r"]?.cacheWrite1h == 60)
+        #expect(byKey["absent|r"]?.cacheWrite == 100 && byKey["absent|r"]?.cacheWrite1h == nil)
+        #expect(byKey["too-big|r"]?.cacheWrite1h == 100)
+
+        let (recs, hours) = Store.aggregate([(ClaudeCode(), ScanOutput(entries: es))])
+        let r = try #require(recs.first)
+        #expect(recs.count == 1 && r.cacheWrite == 300 && r.cacheWrite1h == 160 && r.totalTokens == 303)
+        let total = Pricing.shared.cost(r)
+        #expect(abs(hours.reduce(0) { $0 + $1.cost } - total) < 1e-9)
+        #expect(abs((SessionInfo.latest(from: es)?.cost ?? 0) - total) < 1e-9)
+    }
+
     @Test func lookupsAreStable() throws {
         let (p, dir) = try pricing(overrides: nil)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -412,9 +456,9 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         #expect(!FileManager.default.fileExists(atPath: cacheURL.path))
 
         // Reload from disk, then prune a file that disappeared.
-        c.prune(keeping: [a, b], prefix: data.path)
+        c.prune(keeping: [a, b], prefix: data.path, provider: "p")
         #expect(!c.isDirty)
-        c.prune(keeping: [a], prefix: data.path + "/")
+        c.prune(keeping: [a], prefix: data.path + "/", provider: "p")
         #expect(c.isDirty && c.count == 1)
         c.save()
         let reloaded = FileCache(url: cacheURL)
@@ -505,8 +549,196 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         let other = dir.appendingPathComponent("logs-other/x.jsonl").path
         _ = c.entries(for: other) { [entry("o")] }
         c.save()
-        c.prune(keeping: [], prefix: dir.appendingPathComponent("logs").path)
+        c.prune(keeping: [], prefix: dir.appendingPathComponent("logs").path, provider: "p")
         #expect(c.count == 1 && !c.isDirty)   // "/logs" must not match "/logs-other"
+    }
+
+    @Test func claudeLogsCachedInAnOlderFormatAreParsedAgain() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let f = dir.appendingPathComponent("s.jsonl"), url = dir.appendingPathComponent("c.json")
+        try "x\n".write(to: f, atomically: false, encoding: .utf8)
+        let old = ["\(f.path)": FileCache.CachedFile(sig: FileCache.signature(f.path), entries: [entry("old")])]
+        try JSONEncoder().encode(old).write(to: url)
+        var parses = 0
+        func scan(_ c: FileCache) -> [String] {
+            c.appendedEntries(for: f.path, parse: { _ in parses += 1; return [entry("new")] }, merge: { $0 + $1 }).map(\.key)
+        }
+        let c = FileCache(url: url)
+        #expect(scan(c) == ["new"] && parses == 1)
+        c.save()
+        #expect(scan(FileCache(url: url)) == ["new"] && parses == 1)
+    }
+}
+
+@Suite struct UsageHistoryTests {
+    private func entry(_ k: String, out: Int = 1, estimated: Bool = false) -> Entry {
+        Entry(key: k, ts: 0, model: "m", project: "p", input: 1, output: out, cacheRead: 0, cacheWrite: 0, estimated: estimated)
+    }
+
+    /// A cache in its own folder, next to a folder of logs.
+    private struct Fixture {
+        let dir: URL
+        var url: URL { dir.appendingPathComponent("cache.json") }
+        var history: URL { dir.appendingPathComponent("usage-history.json") }
+        var logs: URL { dir.appendingPathComponent("logs") }
+        init() throws {
+            dir = try tempDir()
+            try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        }
+        func open() -> FileCache { FileCache(url: url) }
+        /// Reads a log, then deletes it without pruning.
+        func readAndDelete(_ c: FileCache, _ name: String, _ es: [Entry]) throws {
+            let f = logs.appendingPathComponent(name)
+            try name.write(to: f, atomically: true, encoding: .utf8)
+            _ = c.entries(for: f.path) { es }
+            try FileManager.default.removeItem(at: f)
+        }
+        func prune(_ c: FileCache) { c.prune(keeping: [], prefix: logs.path, provider: "p") }
+        func clean() { try? FileManager.default.removeItem(at: dir) }
+    }
+
+    private func outputs(_ c: FileCache, _ live: [Entry] = [], provider: String = "p") -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: c.includingHistory(live, provider: provider).map { ($0.key, $0.output) })
+    }
+
+    @Test func deletedLogsSurviveARestart() throws {
+        let x = try Fixture()
+        defer { x.clean() }
+        let c = x.open()
+        try x.readAndDelete(c, "a", [entry("a"), entry("quota|a")])
+        c.save()
+        #expect(!FileManager.default.fileExists(atPath: x.history.path))
+        // The log disappears while Ember is closed: the cache still holds it.
+        let d = x.open()
+        x.prune(d)
+        #expect(outputs(d) == ["a": 1])   // quota pseudo-entries are not usage
+        d.save()
+        #expect(!d.isDirty)
+        let e = x.open()
+        #expect(e.count == 0 && outputs(e) == ["a": 1])
+        #expect(outputs(e, provider: "other").isEmpty)
+        x.prune(e)
+        #expect(!e.isDirty)
+    }
+
+    @Test func eachUsageCountsOnce() throws {
+        let x = try Fixture()
+        defer { x.clean() }
+        let c = x.open()
+        try x.readAndDelete(c, "a", [entry("k", out: 9), entry("e", out: 5), entry("est", out: 7, estimated: true)])
+        try x.readAndDelete(c, "copy", [entry("k", out: 3), entry("e", out: 50, estimated: true)])
+        x.prune(c)
+        #expect(outputs(c) == ["k": 9, "e": 5, "est": 7])
+        // The log came back: what it says now wins, and nothing is added twice.
+        #expect(outputs(c, [entry("k", out: 2)]) == ["k": 2, "e": 5, "est": 7])
+        // Same log present twice, as with a Codex .jsonl and its .zst.
+        #expect(outputs(c, [entry("n", out: 1), entry("n", out: 4)])["n"] == 4)
+        // A database total gives way to the exact usage, not to another estimate.
+        #expect(outputs(c, [entry("e", out: 80, estimated: true), entry("est", out: 8, estimated: true)])
+            == ["k": 9, "e": 5, "est": 8])
+    }
+
+    @Test func failedReadsKeepWhatWasRead() throws {
+        let x = try Fixture()
+        defer { x.clean() }
+        let c = x.open(), f = x.logs.appendingPathComponent("a")
+        try "1".write(to: f, atomically: true, encoding: .utf8)
+        _ = c.entries(for: f.path) { [entry("a")] }
+        try "22".write(to: f, atomically: true, encoding: .utf8)
+        #expect(c.entries(for: f.path) { nil }.map(\.key) == ["a"])
+        #expect(c.entries(for: f.path) { [entry("b")] }.map(\.key) == ["b"])   // tried again
+
+        // Never read: empty, and not tried again until it changes.
+        let g = x.logs.appendingPathComponent("g")
+        try "1".write(to: g, atomically: true, encoding: .utf8)
+        #expect(c.entries(for: g.path) { nil }.isEmpty)
+        var parsed = false
+        _ = c.entries(for: g.path) { parsed = true; return [] }
+        #expect(!parsed && c.count == 2)
+        #expect(c.entries(for: x.logs.path + "/gone") { nil }.isEmpty && c.count == 2)
+
+        // Append-only log deleted between the listing and the read.
+        let s = x.logs.appendingPathComponent("s")
+        try "1\n".write(to: s, atomically: true, encoding: .utf8)
+        func scan() -> [String] { c.appendedEntries(for: s.path, parse: { _ in [entry("s")] }, merge: { $0 + $1 }).map(\.key) }
+        #expect(scan() == ["s"])
+        try FileManager.default.removeItem(at: s)
+        #expect(scan() == ["s"])
+        x.prune(c)
+        #expect(outputs(c)["s"] == 1)
+    }
+
+    @Test func failedHistoryWriteLeavesTheCacheAlone() throws {
+        let x = try Fixture()
+        defer { x.clean() }
+        let c = x.open()
+        try x.readAndDelete(c, "a", [entry("a")])
+        c.save()
+        // A folder in place of the history can be neither read nor replaced.
+        try FileManager.default.createDirectory(at: x.history, withIntermediateDirectories: true)
+        x.prune(c)
+        c.save()
+        #expect(c.isDirty)
+        #expect(x.open().count == 1)   // the deleted log is still in the cache file
+        try FileManager.default.removeItem(at: x.history)
+        c.save()
+        #expect(!c.isDirty)
+        let d = x.open()
+        #expect(d.count == 0 && outputs(d) == ["a": 1])
+    }
+
+    @Test func corruptHistoryIsSetAside() throws {
+        let x = try Fixture()
+        defer { x.clean() }
+        try "not json".write(to: x.history, atomically: true, encoding: .utf8)
+        let c = x.open()
+        c.save()
+        #expect(try String(contentsOf: x.history, encoding: .utf8) == "not json")   // untouched until needed
+        try x.readAndDelete(c, "a", [entry("a")])
+        x.prune(c)
+        c.save()
+        #expect(outputs(x.open()) == ["a": 1])
+        let aside = try #require(c.files.dropFirst(2).first)
+        #expect(try String(contentsOf: aside, encoding: .utf8) == "not json")
+    }
+
+    @Test func writesFromAnotherInstanceAreMerged() throws {
+        let x = try Fixture()
+        defer { x.clean() }
+        let a = x.open(), b = x.open()
+        try x.readAndDelete(a, "a", [entry("a")])
+        try x.readAndDelete(b, "b", [entry("b")])
+        x.prune(a); x.prune(b)
+        a.save(); b.save()
+        #expect(outputs(b) == ["a": 1, "b": 1])
+        #expect(outputs(x.open()) == ["a": 1, "b": 1])
+    }
+
+    @Test func resetErasesDiskAndMemory() throws {
+        let x = try Fixture()
+        defer { x.clean() }
+        let c = x.open()
+        try x.readAndDelete(c, "a", [entry("a")])
+        x.prune(c)
+        try x.readAndDelete(c, "b", [entry("b")])
+        c.save()
+        try "old".write(to: x.dir.appendingPathComponent("usage-history-illisible-1.json"), atomically: true, encoding: .utf8)
+        #expect(c.files.count == 3)
+
+        // What cannot be removed is kept.
+        struct Refused: Error {}
+        #expect(!c.reset { if $0.lastPathComponent == "usage-history.json" { throw Refused() }; try FileManager.default.removeItem(at: $0) })
+        #expect(c.count == 0 && outputs(c) == ["a": 1])
+
+        #expect(c.reset { try FileManager.default.removeItem(at: $0) })
+        #expect(outputs(c).isEmpty && !c.isDirty)
+        c.save()
+        #expect(c.files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    @Test func onlyLogBasedSourcesKeepAHistory() {
+        #expect(Set(Discovery.providers().filter(\.keepsHistory).map(\.id)) == ["claude", "codex", "gemini"])
     }
 }
 
@@ -524,6 +756,43 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
         let byProject = Store.breakdown(rs, by: \.project) { Double($0.input) }
         #expect(byProject.map(\.name) == ["p1", "p2", "p3"])
         #expect(Store.breakdown([], by: \.model) { _ in 1 }.isEmpty)
+    }
+
+    @Test func emptyGroupsAreLeftOutUnlessAlone() {
+        func r(_ m: String, _ n: Int) -> UsageRecord {
+            UsageRecord(provider: "x", model: m, project: "", day: "2026-05-01", input: n)
+        }
+        // A free model with tokens stays, a model without any usage goes.
+        #expect(Store.breakdown([r("vide", 0), r("gratuit", 5)], by: \.model) { _ in 0 }.map(\.name) == ["gratuit"])
+        #expect(Store.breakdown([r("kiro", 0)], by: \.model) { _ in 0 }.map(\.name) == ["kiro"])
+    }
+
+    @Test func barsStackInLegendOrder() {
+        func p(_ t: Double, _ s: String) -> SpendChart.Pt { .init(date: Date(timeIntervalSince1970: t), source: s, cost: 1) }
+        let want = [p(1, "b"), p(1, "a"), p(1, "Autres"), p(2, "b"), p(2, "a")]
+        #expect(SpendChart.ordered(want.reversed(), by: ["b", "a", "Autres"]) == want)
+    }
+
+    @Test func projectionCountsTheHoursElapsedToday() throws {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try #require(TimeZone(identifier: "UTC"))
+        func project(_ day: Int, _ hour: Int) throws -> Double {
+            let now = try #require(cal.date(from: DateComponents(year: 2026, month: 6, day: day, hour: hour)))
+            return Store.projection(30, now: now, calendar: cal)
+        }
+        #expect(try project(1, 2) == 900)          // the first day counts as a full one
+        #expect(try project(2, 12) == 600)         // 1.5 days out of 30
+        #expect(try project(16, 0) == 60)
+        #expect(try project(30, 23) > 30)
+    }
+
+    @Test func decimalsAreFrench() {
+        #expect(decimal(1.84) == "1,8")
+        #expect(decimal(-37) == "−37,0")
+        #expect(decimal(3.2, signed: true) == "+3,2")
+        #expect(decimal(-0.01) == "0,0")
+        #expect(compact(1_250_000_000) == "1,3G")
+        #expect(shareText(0.018) == "1,8 %")
     }
 }
 
@@ -889,6 +1158,15 @@ private func lines(_ s: String) -> [Substring] { s.split(separator: "\n") }
             read(100, reset: reset, ago: 10)
             #expect(posted.count == 2 && posted.last?.hasPrefix("Limite atteinte.") == true)
         }
+    }
+
+    @Test func csvExportReportsAWriteError() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+        let url = try store.exportCSV(to: dir)
+        #expect(try String(contentsOf: url, encoding: .utf8).hasPrefix("day,provider,model"))
+        #expect(throws: (any Error).self) { try store.exportCSV(to: dir.appendingPathComponent("absent")) }
     }
 
     @Test func quittingSavesTheLastReadings() throws {

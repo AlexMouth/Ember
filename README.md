@@ -41,7 +41,7 @@ Une flamme discrète, **verte** tant que tout va bien, **orange** à partir de 8
 Un clic ouvre le popover :
 
 - une carte par quota, avec le pourcentage restant et les barres 5 h et hebdomadaire ;
-- la session Claude Code en cours : projet, durée, coût et modèle ;
+- la session Claude Code en cours : projet, temps actif (sans les pauses de 10 min ou plus), coût et modèle ;
 - la dépense du jour et des 30 derniers jours, et les sources les plus actives.
 
 <kbd>⌘R</kbd> actualiser · <kbd>⌘D</kbd> tableau de bord · <kbd>⌘,</kbd> réglages · <kbd>⌘Q</kbd> quitter
@@ -76,7 +76,7 @@ Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage
 ### Alertes
 
 - **Budget mensuel :** notification à 80 % puis à 100 %.
-- **Quota :** notification quand il reste 30, 20, 10 ou 5 %, puis quand la limite est atteinte.
+- **Quota :** notification au seuil de ton choix (un seul : 30, 20, 10 ou 5 % restants), puis une autre quand la limite est atteinte. Chacune se désactive séparément.
 
 ### Réglages
 
@@ -121,7 +121,8 @@ Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, C
 > [!IMPORTANT]
 > **Tout est calculé sur ton Mac.** Ember n'a ni compte ni serveur, ne collecte rien et n'envoie aucune statistique d'usage.
 
-- **Fichiers :** les journaux des agents sont ouverts en lecture seule. Le cache et l'historique de quota (35 jours) restent dans `~/Library/Application Support/Ember`.
+- **Fichiers :** les journaux des agents sont ouverts en lecture seule. Le cache, l'historique de quota (35 jours) et l'historique d'usage restent dans `~/Library/Application Support/Ember`.
+- **Journaux supprimés :** quand un journal de Claude Code, Codex ou Gemini CLI disparaît, l'usage qu'Ember y avait déjà lu est conservé, sans limite de durée et sans être compté deux fois. Seuls les dates, modèles, projets, tokens et identifiants sont enregistrés, jamais le contenu des conversations. Un journal supprimé avant qu'Ember l'ait lu ne peut pas être récupéré. Pour tout effacer, ouvre la *Zone de danger* des réglages.
 - **Réseau :** Ember ne contacte que GitHub, pour ses mises à jour.
 - **Claude Code :** pour lire le quota, Ember lance Claude Code. Celui-ci communique avec Anthropic et peut mettre à jour ses propres fichiers et sa connexion. Cette lecture se désactive dans *Réglages › Compte Claude*.
 
@@ -148,6 +149,8 @@ Pour corriger un prix, clique sur **Ouvrir…** dans cette page, modifie le fich
 
 Dans l'ordre : entrée, sortie, lecture du cache, écriture du cache.
 
+Le prix d'écriture est celui du **cache de 5 minutes**. Quand Claude Code garde le cache **une heure**, Ember multiplie ce prix par 1,6, soit 2 × le prix d'entrée aux tarifs d'Anthropic. N'indique donc pas toi-même le prix d'une heure.
+
 ## Développement
 
 **Prérequis :** macOS 14 ou plus récent, avec Xcode ou les Command Line Tools (Swift 6).
@@ -170,7 +173,7 @@ Lancer les tests :
 ./scripts/test.sh
 ```
 
-`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix, projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour.
+`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix, projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour. GitHub Actions est configuré pour la lancer à chaque push sur `main` et pour chaque pull request (`.github/workflows/tests.yml`).
 
 <details>
 <summary><b>Variables de compilation</b></summary>
@@ -195,7 +198,7 @@ Ces variables s'appliquent à `build_app.sh`, et donc aussi à `release.sh`.
 <br>
 
 ```bash
-VERSION=0.6.0 ./scripts/release.sh
+VERSION=x.y.z ./scripts/release.sh
 ```
 
 Le script produit quatre fichiers dans `dist/`. **Les quatre doivent être joints à la Release GitHub :**
@@ -222,7 +225,7 @@ La mise à jour intégrée refuse tout ZIP dont la signature est absente ou inva
    ```
 2. Puis, à chaque version :
    ```bash
-   SIGN_IDENTITY="Developer ID Application: Nom (TEAMID)" NOTARY_PROFILE=<profil> VERSION=0.6.0 ./scripts/release.sh
+   SIGN_IDENTITY="Developer ID Application: Nom (TEAMID)" NOTARY_PROFILE=<profil> VERSION=x.y.z ./scripts/release.sh
    ```
 
 </details>
@@ -254,13 +257,14 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Store.swift` | état, rafraîchissement, alertes |
 | `Sources/Ember/MenuBarState.swift` | contenu de la barre des menus |
 | `Sources/Ember/Quota.swift` | modèle et calculs de quota (rythme, projection) |
+| `Sources/Ember/LiveClaude.swift` | lecture du quota Claude en direct, avec Claude Code |
 | `Sources/Ember/QuotaViews.swift` | courbes, cartes, infobulles |
 | `Sources/Ember/SpendViews.swift` | graphique de dépense (4 styles), classements, répartition des tokens |
 | `Sources/Ember/Screens.swift` | popover, tableau de bord, pages par agent |
 | `Sources/Ember/SettingsView.swift` | fenêtre des Réglages |
 | `Sources/Ember/Pricing.swift` | résolution des prix (personnalisé, models.dev, intégré, famille) |
 | `Sources/Ember/Updater.swift` | mise à jour intégrée (signature Ed25519, retour arrière) |
-| `Sources/Ember/Debug.swift` | `--dump` et `--snapshot` |
+| `Sources/Ember/Debug.swift` | `--dump`, `--live` et `--snapshot` |
 | `Tests/EmberTests/` | tests swift-testing |
 
 </details>

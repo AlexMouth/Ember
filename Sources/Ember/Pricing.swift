@@ -6,6 +6,10 @@ struct Price: Codable, Equatable, Sendable {
     var output: Double
     var cacheRead: Double
     var cacheWrite: Double
+
+    /// Anthropic bills a cache write 1.25× the input price for 5 minutes and 2× for one hour. Derived from the
+    /// 5-minute price rather than the input one, so it follows the user's own corrections.
+    var cacheWrite1h: Double { cacheWrite * 1.6 }
 }
 
 /// Where a price comes from, in priority order.
@@ -129,7 +133,8 @@ final class Pricing: @unchecked Sendable {
         guard let res = lookup(r.model) else { return 0 }
         let p = res.price
         return (Double(r.input) * p.input + Double(r.output) * p.output
-            + Double(r.cacheRead) * p.cacheRead + Double(r.cacheWrite) * p.cacheWrite) / 1_000_000
+            + Double(r.cacheRead) * p.cacheRead + Double(r.cacheWrite - r.cacheWrite1h) * p.cacheWrite
+            + Double(r.cacheWrite1h) * p.cacheWrite1h) / 1_000_000
     }
 
     func isApproximate(_ model: String) -> Bool { lookup(model)?.approximate ?? false }
