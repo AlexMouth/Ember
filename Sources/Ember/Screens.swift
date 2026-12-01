@@ -424,7 +424,7 @@ struct MenuBarView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            UpdateBanner()
+            UpdateBanner { openSettings(.about) }
             ForEach(quotaIDs, id: \.self) { QuotaHero(pid: $0) }
             if quotaIDs.isEmpty, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.installed }) {
                 QuotaMissing(provider: "claude")
