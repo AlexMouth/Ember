@@ -241,8 +241,8 @@ struct QuotaChart: View {
                     .foregroundStyle(Color.orange.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
             }
             RuleMark(x: .value("now", info.now)).foregroundStyle(Color.orange.opacity(0.45))
-                .annotation(position: .top, alignment: .center, spacing: 2) {
-                    Text("Maintenant").font(.system(size: 9, weight: .medium)).foregroundStyle(Color.orange)
+                .annotation(position: .top, alignment: .center, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                    Text("Maintenant").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 }
             PointMark(x: .value("t", info.isStale ? info.readAt ?? info.now : info.now), y: .value("v", info.remaining)).foregroundStyle(Color.orange).symbolSize(40)
             if let h = hover.date, let s = hoverSample(h) {

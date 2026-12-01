@@ -81,6 +81,7 @@ struct SettingsIcon: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(page.tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+            .accessibilityHidden(true)
     }
 }
 
@@ -145,6 +146,7 @@ struct SettingsRow<Control: View>: View {
         HStack(spacing: 12) {
             if let symbol {
                 Image(systemName: symbol).font(.system(size: 14)).foregroundStyle(tint).frame(width: 20)
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -275,13 +277,13 @@ private struct GeneralPane: View {
         SettingsGroup("Démarrage") {
             SettingsRow(symbol: "power", title: "Ouvrir Ember à l'ouverture de session",
                         detail: "Ember se lance discrètement dans la barre des menus, sans fenêtre.") {
-                Toggle("", isOn: $login.enabled).labelsHidden().toggleStyle(.switch)
+                Toggle("Ouvrir Ember à l'ouverture de session", isOn: $login.enabled).labelsHidden().toggleStyle(.switch)
             }
         }
         SettingsGroup("Actualisation", footer: "Ember actualise aussi à chaque ouverture du menu (au plus une fois par minute).") {
             SettingsRow(symbol: "arrow.clockwise", title: "Fréquence",
                         detail: "Relit les journaux de tes IA et le quota Claude.") {
-                Picker("", selection: store.$refreshMinutes) {
+                Picker("Fréquence", selection: store.$refreshMinutes) {
                     ForEach([1, 2, 5, 10, 15, 30], id: \.self) { Text("Toutes les \($0) min").tag($0) }
                 }
                 .labelsHidden().fixedSize()
@@ -330,6 +332,7 @@ private struct SpendStylePicker: View {
                             .foregroundStyle(on ? Color.white : Color.orange)
                             .frame(width: 30, height: 30)
                             .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(on ? Color.orange : Color.orange.opacity(0.14)))
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(s.label).font(.callout.weight(.semibold))
                             Text(s.detail).font(.caption).foregroundStyle(.secondary)
@@ -338,6 +341,7 @@ private struct SpendStylePicker: View {
                         Spacer(minLength: 0)
                         Image(systemName: on ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(on ? Color.orange : Color.secondary.opacity(0.5))
+                            .accessibilityHidden(true)
                     }
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -373,7 +377,7 @@ private struct MenuBarPane: View {
         MenuBarPreview()
         SettingsGroup("Contenu") {
             SettingsRow(symbol: "textformat", title: "Texte affiché") {
-                Picker("", selection: store.$menuMode) {
+                Picker("Texte affiché", selection: store.$menuMode) {
                     Text("Quota restant, sinon dépense").tag("auto")
                     Text("Quota restant").tag("quota")
                     Text("Dépense du jour").tag("cost")
@@ -384,7 +388,7 @@ private struct MenuBarPane: View {
             if store.menuMode == "auto" || store.menuMode == "quota" {
                 SettingsRow(symbol: "gauge.with.dots.needle.50percent", title: "Quota suivi",
                             detail: "La fenêtre la plus proche de sa limite (5 h, 7 j…). Elle règle aussi la couleur et la jauge. Un « ? » signale un relevé ancien.") {
-                    Picker("", selection: store.$menuProvider) {
+                    Picker("Quota suivi", selection: store.$menuProvider) {
                         ForEach(quotaProviders) { p in
                             Text(p.name + (store.hidden.providers.contains(p.id) ? " (masquée)" : "")).tag(p.id)
                         }
@@ -396,11 +400,11 @@ private struct MenuBarPane: View {
         SettingsGroup("Apparence") {
             SettingsRow(symbol: "flame.fill", tint: .green, title: "Flamme colorée selon le quota",
                         detail: "Verte tant que tout va bien, orange dès 80 % utilisés, rouge dès 95 %.") {
-                Toggle("", isOn: store.$menuTint).labelsHidden().toggleStyle(.switch)
+                Toggle("Flamme colorée selon le quota", isOn: store.$menuTint).labelsHidden().toggleStyle(.switch)
             }
             SettingsRow(symbol: "chart.bar.fill", title: "Mini-jauge du quota restant",
                         detail: "Petite barre verticale à droite de la flamme.") {
-                Toggle("", isOn: store.$menuGauge).labelsHidden().toggleStyle(.switch)
+                Toggle("Mini-jauge du quota restant", isOn: store.$menuGauge).labelsHidden().toggleStyle(.switch)
             }
         }
     }
@@ -465,6 +469,7 @@ private struct AlertsPane: View {
                 TextField("Aucun", value: store.$monthlyBudget, format: .currency(code: "USD").precision(.fractionLength(0)))
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                     .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel("Budget mensuel")
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
@@ -481,29 +486,35 @@ private struct AlertsPane: View {
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: "Prévenir si le budget risque d'être dépassé") {
-                Toggle("", isOn: store.$budgetForecast).labelsHidden().toggleStyle(.switch)
+                Toggle("Prévenir si le budget risque d'être dépassé", isOn: store.$budgetForecast).labelsHidden().toggleStyle(.switch)
             }
             .disabled(budget <= 0)
         }
         ProjectBudgetsGroup()
         SettingsGroup("Quotas d'abonnement", footer: "Chaque alerte est envoyée une seule fois par fenêtre (5 h, hebdomadaire…). L'épuisement prévu tient compte du rythme depuis le début de la fenêtre : une courte période intense peut le déclencher.") {
             SettingsRow(symbol: "exclamationmark.triangle", title: "Prévenir quand il reste") {
-                Picker("", selection: store.$quotaAlert) {
+                Picker("Prévenir quand il reste", selection: store.$quotaAlert) {
                     Text("Jamais").tag(0)
                     ForEach([30, 20, 10, 5], id: \.self) { Text("\($0) %").tag($0) }
                 }
                 .labelsHidden().fixedSize()
             }
             SettingsRow(symbol: "xmark.octagon", title: "Prévenir quand la limite est atteinte") {
-                Toggle("", isOn: store.$quotaAlertFull).labelsHidden().toggleStyle(.switch)
+                Toggle("Prévenir quand la limite est atteinte", isOn: store.$quotaAlertFull).labelsHidden().toggleStyle(.switch)
             }
             SettingsRow(symbol: "chart.line.downtrend.xyaxis", title: "Prévenir si le quota risque de s'épuiser",
                         detail: "Si, à ce rythme, il ne tient pas jusqu'à sa réinitialisation.") {
-                Toggle("", isOn: store.$quotaAlertRunOut).labelsHidden().toggleStyle(.switch)
+                Toggle("Prévenir si le quota risque de s'épuiser", isOn: store.$quotaAlertRunOut).labelsHidden().toggleStyle(.switch)
             }
             SettingsRow(symbol: "arrow.counterclockwise", title: "Prévenir quand le quota est de nouveau disponible",
                         detail: "Après avoir atteint sa limite.") {
-                Toggle("", isOn: store.$quotaAlertBack).labelsHidden().toggleStyle(.switch)
+                Toggle("Prévenir quand le quota est de nouveau disponible", isOn: store.$quotaAlertBack).labelsHidden().toggleStyle(.switch)
+            }
+        }
+        SettingsGroup("Bilan de la semaine", footer: "Envoyé le lundi à partir de 8 h, ou plus tard dans la semaine si ton Mac était éteint. Une semaine sans dépense n'a pas de bilan.") {
+            SettingsRow(symbol: "calendar", title: "Recevoir le bilan de la semaine",
+                        detail: "Dépense du lundi au dimanche, évolution et projet principal.") {
+                Toggle("Recevoir le bilan de la semaine", isOn: store.$weekReport).labelsHidden().toggleStyle(.switch)
             }
         }
         SettingsGroup {
@@ -542,7 +553,7 @@ private struct ClaudePane: View {
         SettingsGroup("Quota en direct",
                       footer: "Ember demande le quota à Claude Code, qu'il lance brièvement en arrière-plan, sans envoyer de message à Claude. Claude Code utilise sa propre connexion : Ember n'a pas accès à tes identifiants. Il faut l'avoir installé et connecté avec un abonnement Claude. Désactivé, la session 5 h est estimée à partir de ta consommation.") {
             SettingsRow(symbol: "antenna.radiowaves.left.and.right", title: "Lire le quota réel du compte Claude") {
-                Toggle("", isOn: store.$liveClaude).labelsHidden().toggleStyle(.switch)
+                Toggle("Lire le quota réel du compte Claude", isOn: store.$liveClaude).labelsHidden().toggleStyle(.switch)
                     .onChange(of: store.liveClaude) { store.retryLive() }
             }
         }
@@ -568,6 +579,7 @@ private struct ClaudePane: View {
                 .font(.system(size: 18, weight: .bold)).foregroundStyle(.white)
                 .frame(width: 40, height: 40)
                 .background(color.gradient, in: Circle())
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -689,7 +701,7 @@ private struct DataPane: View {
 
         SettingsGroup(title: "Prix des modèles utilisés",
                       footer: "Prix en USD par million de tokens. Ordre de priorité : tes prix personnalisés, puis models.dev, puis les prix intégrés à Ember, puis le prix d'un modèle de la même famille (≈). Un modèle sans prix est compté 0 $. Les prix affichés sont les prix actuels : chaque usage est compté au prix connu de son jour. Certaines requêtes longues et le mode rapide de Claude coûtent plus cher : Ember en tient compte pour les modèles indiqués dans le README, sauf si tu as fixé leur prix.") {
-            Picker("", selection: $flags.pricesAllTime) {
+            Picker("Période", selection: $flags.pricesAllTime) {
                 Text("30 jours").tag(false)
                 Text("Tout").tag(true)
             }
@@ -737,8 +749,7 @@ private struct DataPane: View {
                       footer: "Ember télécharge la liste publique de models.dev, sans rien envoyer sur ton usage. Un nouveau prix s'applique à partir du jour où Ember l'a vu : les usages plus anciens gardent leur prix. Si tu désactives l'option, Ember garde les prix déjà connus.") {
             SettingsRow(symbol: "clock.arrow.circlepath", tint: .blue, title: "Actualiser chaque jour",
                         detail: "Sans attendre une nouvelle version d'Ember.") {
-                Toggle("", isOn: store.$autoPrices).labelsHidden().toggleStyle(.switch)
-                    .accessibilityLabel("Actualiser les prix chaque jour")
+                Toggle("Actualiser les prix chaque jour", isOn: store.$autoPrices).labelsHidden().toggleStyle(.switch)
                     .onChange(of: store.autoPrices) { _, on in if on { store.refreshPrices() } }
             }
             SettingsRow(symbol: "calendar", tint: .blue, title: "Dernière vérification",
@@ -804,7 +815,7 @@ private struct DataPane: View {
                         HStack(spacing: 6) {
                             ForEach(r.providers.sorted(), id: \.self) { id in
                                 if let p = store.all.providers.first(where: { $0.id == id }) {
-                                    ProviderIcon(id: p.id, symbol: p.symbol, size: 14).help(p.name)
+                                    ProviderIcon(id: p.id, symbol: p.symbol, size: 14, spoken: p.name).help(p.name)
                                 }
                             }
                             Text(r.model).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
@@ -937,6 +948,7 @@ private struct DangerZone: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
                     Image(systemName: "trash.fill").font(.system(size: 14)).foregroundStyle(.red).frame(width: 20)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Effacer les historiques et le cache").fontWeight(.medium)
                         Text("Les courbes de quota des 35 derniers jours et la consommation des journaux supprimés seront perdues : elles ne peuvent pas être reconstruites.")
@@ -985,6 +997,7 @@ struct ResetConfirmSheet: View {
             HStack(alignment: .top, spacing: 14) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(.system(size: 30)).foregroundStyle(.red)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Effacer les historiques ?").font(.title3.weight(.semibold))
                     Text("Cette action ne peut pas être annulée depuis Ember.")

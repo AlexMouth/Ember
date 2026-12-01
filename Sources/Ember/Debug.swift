@@ -81,6 +81,10 @@ extension EmberApp {
                             }
                             window.close()
                         }
+                        for (w, dark) in [(560.0, false), (980.0, false), (980.0, true)] {
+                            saveWindow(SpendChart(data: store.filtered(.all), ui: ui, stacked: true, styleOverride: .heatmap).padding(20),
+                                       "calendar-\(Int(w))" + (dark ? "" : "-light"), w: w, h: 420, dark: dark)
+                        }
                         for p in SettingsPage.allCases {
                             let flags = SettingsFlags()
                             flags.pane = p
