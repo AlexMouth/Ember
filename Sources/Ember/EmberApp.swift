@@ -32,7 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) static weak var current: AppDelegate?
     let store = Store(start: !SnapshotMode.on)
     /// Shared with the windows, so that anything can open them on a given page.
-    let dashState = DashState()
+    let dashState = DashState(defaults: SnapshotMode.on ? nil : .standard)
     let settingsState = SettingsFlags()
     private var item: NSStatusItem?
     private let popover = NSPopover()
@@ -41,7 +41,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var shown: MenuBarState?
     private var bag = Set<AnyCancellable>()
 
-    func applicationWillTerminate(_ notification: Notification) { store.flushAndWait() }
+    func applicationWillTerminate(_ notification: Notification) {
+        store.flushAndWait()
+        // Quitting normally right after an update is not a failed start.
+        if !SnapshotMode.on { Updater.confirmStart(of: Bundle.main.bundleURL) }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.current = self
@@ -66,6 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async { self?.updateLabel() }
         }.store(in: &bag)
         updateLabel()
+        Updater.shared.readFailure()
+        Updater.shared.confirmStart { [weak store] in store?.lastRefresh != nil }
         Updater.shared.startAutoCheck()
         HotKey.shared.start { [weak self] in self?.toggle() }
         if CommandLine.arguments.contains("--open-dashboard") { showDashboard() }
@@ -156,7 +162,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.setContentSize(NSSize(width: 900, height: 620))
             w.isReleasedWhenClosed = false
-            w.titlebarAppearsTransparent = true
+            // Not transparent: the page scrolls under the toolbar, which needs the system's backing to stay readable.
+            w.titlebarAppearsTransparent = false
             w.titleVisibility = .hidden
             w.isOpaque = false
             w.backgroundColor = .clear

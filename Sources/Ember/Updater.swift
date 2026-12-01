@@ -5,6 +5,7 @@ import SwiftUI
 /// Self-update from GitHub Releases: checks the latest release, downloads the ZIP,
 /// verifies its Ed25519 signature (`.sig` asset) against the public key built into Ember,
 /// checks the code signature and bundle identity, then swaps the bundle atomically once Ember has quit.
+/// The old version comes back if the new one does not start.
 /// The `.sha256` asset is no longer trusted: it comes from the same release as the ZIP, so anyone
 /// able to replace one could replace the other. Only the holder of the private key can sign.
 @MainActor
@@ -180,7 +181,7 @@ final class Updater: ObservableObject {
                     try Self.verifyAndExtract(zip: zip, work: work, signature: signature, bundleID: bundleID, version: version)
                 }.value
                 state = .installing
-                try Self.launchSwap(target: target, newApp: newApp, work: work)
+                try Self.launchSwap(target: target, newApp: newApp, work: work, version: version)
                 NSApp.terminate(nil)
             } catch {
                 try? FileManager.default.removeItem(at: work)
@@ -189,28 +190,101 @@ final class Updater: ObservableObject {
         }
     }
 
+    /// The bundles that only exist during an update, next to the app. While `previous` is there,
+    /// the new version has not proved yet that it works (see `confirmStart`).
+    nonisolated static func stage(for app: URL) -> URL { app.deletingLastPathComponent().appendingPathComponent(".Ember-update.app") }
+    nonisolated static func previous(for app: URL) -> URL { app.deletingLastPathComponent().appendingPathComponent(".Ember-previous.app") }
+
+    /// Argument given to the old version when it comes back, followed by the version that did not start.
+    nonisolated static let failedArgument = "--update-failed"
+
     /// Runs after Ember quits. The new bundle is first copied next to the old one, then
     /// the two are swapped with renames (same volume, so each step is atomic). If any step
-    /// fails the old bundle is put back, and Ember is relaunched either way.
-    private static func launchSwap(target: URL, newApp: URL, work: URL) throws {
-        let script = """
-        T="$1"; N="$2"; W="$3"; D="$(dirname "$T")"
-        STAGE="$D/.Ember-update.app"; OLD="$D/.Ember-previous.app"
-        i=0; while kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done
-        rm -rf "$STAGE" "$OLD"
-        if ditto "$N" "$STAGE" && xattr -cr "$STAGE"; then
-          if mv "$T" "$OLD"; then
-            if mv "$STAGE" "$T"; then rm -rf "$OLD"; else mv "$OLD" "$T"; fi
-          fi
-        fi
-        rm -rf "$STAGE"
-        open "$T"
-        rm -rf "$W"
-        """
+    /// fails the old bundle is put back.
+    /// The old bundle is kept until the new version removes it itself (see `confirmStart`). If the new
+    /// version cannot be opened, or stops before that, the old one is put back and opened.
+    /// A version that is still running is never stopped, even when it takes long to confirm.
+    /// Arguments: app, new app, work folder, process to wait for, new version, opener (`/usr/bin/open`).
+    nonisolated static let swapScript = """
+    T="$1"; N="$2"; W="$3"; PID="$4"; V="$5"; OPEN="$6"; D="$(dirname "$T")"
+    STAGE="$D/.Ember-update.app"; OLD="$D/.Ember-previous.app"; SWAPPED=
+    i=0; while kill -0 "$PID" 2>/dev/null && [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done
+    if ! kill -0 "$PID" 2>/dev/null; then
+      rm -rf "$STAGE" "$OLD"
+      # mv would move a bundle inside a leftover folder instead of renaming it.
+      if [ ! -e "$STAGE" ] && [ ! -e "$OLD" ] && ditto "$N" "$STAGE" && xattr -cr "$STAGE" && mv "$T" "$OLD"; then
+        if mv "$STAGE" "$T"; then SWAPPED=1; else mv "$OLD" "$T"; fi
+      fi
+      rm -rf "$STAGE"
+    fi
+    rm -rf "$W"
+    if [ -z "$SWAPPED" ]; then "$OPEN" "$T"; exit; fi
+    # open -W ends when the app does. It fails when the app could not be opened, which may be temporary.
+    n=0
+    while [ $n -lt 3 ]; do
+      n=$((n+1))
+      "$OPEN" -W "$T" & WAITER=$!
+      while [ -e "$OLD" ] && kill -0 $WAITER 2>/dev/null; do sleep 0.5; done
+      if [ ! -e "$OLD" ]; then kill $WAITER 2>/dev/null; exit; fi
+      wait $WAITER && break
+      sleep 1
+    done
+    # open can also fail although the app did start, when it is slow to answer.
+    while [ -e "$OLD" ] && ps -axww -o comm= | grep -Fq "$T/Contents/MacOS/"; do sleep 1; done
+    [ -e "$OLD" ] || exit
+    rm -rf "$STAGE"
+    if [ ! -e "$STAGE" ] && mv "$T" "$STAGE"; then
+      if mv "$OLD" "$T"; then rm -rf "$STAGE"; "$OPEN" "$T" --args \(failedArgument) "$V"; exit; fi
+      mv "$STAGE" "$T"
+    fi
+    "$OPEN" "$T"
+    """
+
+    private static func launchSwap(target: URL, newApp: URL, work: URL, version: String) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
-        p.arguments = ["-c", script, "sh", target.path, newApp.path, work.path]
+        p.arguments = ["-c", swapScript, "sh", target.path, newApp.path, work.path,
+                       String(ProcessInfo.processInfo.processIdentifier), version, "/usr/bin/open"]
         try p.run()
+    }
+
+    /// Tells the script of an update that this version works, by removing the previous one.
+    /// The rename comes first: the previous version is never seen half deleted.
+    nonisolated static func confirmStart(of app: URL) {
+        let fm = FileManager.default, old = previous(for: app), stage = stage(for: app)
+        guard app.pathExtension == "app", fm.fileExists(atPath: old.path) else { return }
+        try? fm.removeItem(at: stage)
+        guard (try? fm.moveItem(at: old, to: stage)) != nil else { return }
+        try? fm.removeItem(at: stage)
+    }
+
+    /// Confirms an update once Ember has run for 10 seconds and finished its first reading, where a
+    /// new version is the most likely to crash. A very long reading is not waited for beyond a minute.
+    func confirmStart(when read: @escaping @MainActor () -> Bool) {
+        let app = Bundle.main.bundleURL
+        guard !SnapshotMode.on, FileManager.default.fileExists(atPath: Self.previous(for: app).path) else { return }
+        Task {
+            for second in 1...60 {
+                try? await Task.sleep(for: .seconds(1))
+                if second >= 10, read() { break }
+            }
+            await Task.detached { Self.confirmStart(of: app) }.value
+        }
+    }
+
+    /// The version that did not start, when this one was opened in its place.
+    nonisolated static func failedVersion(in arguments: [String]) -> String? {
+        guard let i = arguments.firstIndex(of: failedArgument), i + 1 < arguments.count else { return nil }
+        return arguments[i + 1]
+    }
+
+    /// The last version that did not start. Kept, so that the warning also shows after a restart.
+    private(set) var failed: String? = UserDefaults.standard.string(forKey: "updateFailed")
+
+    func readFailure(in arguments: [String] = CommandLine.arguments) {
+        guard !SnapshotMode.on, let v = Self.failedVersion(in: arguments) else { return }
+        failed = v
+        UserDefaults.standard.set(v, forKey: "updateFailed")
     }
 
     /// Checks the archive's Ed25519 signature, unpacks it and validates the bundle inside
@@ -271,9 +345,15 @@ struct UpdateRow: View {
                 ProgressView().controlSize(.small); Text("Recherche…").foregroundStyle(.secondary); Spacer()
             case .available(let v, _):
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(.orange)
-                Text("Version \(v) disponible").fontWeight(.medium)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Version \(v) disponible").fontWeight(.medium)
+                    if up.failed == v {
+                        Text("Elle n'a pas démarré. Ember est revenu à la version \(up.current).")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Spacer()
-                Button("Mettre à jour") { up.install() }.emberProminent().tint(.orange)
+                Button(up.failed == v ? "Réessayer" : "Mettre à jour") { up.install() }.emberProminent().tint(.orange)
             case .downloading(let f):
                 ProgressView(value: f).frame(width: 90)
                 Text("Téléchargement \(Int(f * 100)) %").foregroundStyle(.secondary).monospacedDigit(); Spacer()

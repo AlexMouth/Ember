@@ -32,6 +32,12 @@ struct Period: Equatable {
         let d = days()
         return UsageFilter(from: d.from, to: d.to, provider: provider, model: model, project: project)
     }
+
+    /// The day shown alone between two identical dates, if any.
+    var onlyDay: String? {
+        let d = days()
+        return range == .custom && d.from == d.to ? d.from : nil
+    }
 }
 
 extension SessionInfo {
@@ -40,6 +46,33 @@ extension SessionInfo {
         let from = f.from.flatMap(Day.date) ?? .distantPast
         let end = f.to.flatMap(Day.date).flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) } ?? .distantFuture
         return sessions.filter { $0.last >= from && $0.start < end && (f.project == nil || $0.projectKey == f.project) }
+    }
+}
+
+/// The order of the sessions. Equal ones go from the most recent to the oldest.
+enum SessionSort: String, CaseIterable, Identifiable {
+    case recent = "Plus récentes", cost = "Plus chères", active = "Plus longues", tokens = "Plus de tokens"
+    var id: String { rawValue }
+
+    private func value(_ s: SessionInfo) -> Double {
+        switch self { case .recent: 0; case .cost: s.cost; case .active: s.active; case .tokens: Double(s.tokens) }
+    }
+
+    func sorted(_ list: [SessionInfo]) -> [SessionInfo] {
+        list.sorted { (value($0), $0.last, $0.id) > (value($1), $1.last, $1.id) }
+    }
+}
+
+extension SessionInfo {
+    var projectTitle: String { project.isEmpty ? "Sans projet" : project }
+
+    /// Sessions whose project or model contains every word, whatever the case and the accents.
+    static func search(_ sessions: [SessionInfo], _ query: String) -> [SessionInfo] {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return sessions }
+        return sessions.filter { s in
+            words.allSatisfy { s.projectTitle.localizedStandardContains($0) || s.model.localizedStandardContains($0) }
+        }
     }
 }
 
@@ -64,16 +97,18 @@ struct PeriodDates: View {
 struct FilterBar: View {
     @EnvironmentObject var store: Store
     @ObservedObject var ui: DashState
+    /// Nothing to show, once the logs are read.
     let isEmpty: Bool
 
     var body: some View {
+        let isEmpty = isEmpty && store.lastRefresh != nil
         if ui.period.range == .custom || ui.isFiltered {
             VStack(alignment: .leading, spacing: 8) {
                 // The dates go above the filters when names are too long for one line.
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { PeriodDates(period: $ui.period); chips }
+                    HStack(spacing: 8) { dates; chips }
                     VStack(alignment: .leading, spacing: 8) {
-                        PeriodDates(period: $ui.period)
+                        HStack(spacing: 8) { dates }
                         if ui.isFiltered { HStack(spacing: 8) { chips } }
                     }
                 }
@@ -83,10 +118,18 @@ struct FilterBar: View {
                         .font(.caption).foregroundStyle(isEmpty ? Color.orange : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if isEmpty {
-                    Text("Aucun usage entre ces deux dates.").font(.caption).foregroundStyle(.orange)
+                    Text(ui.period.onlyDay == nil ? "Aucun usage entre ces deux dates." : "Aucun usage ce jour-là.").font(.caption).foregroundStyle(.orange)
                 }
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 14)
+        }
+    }
+
+    @ViewBuilder private var dates: some View {
+        PeriodDates(period: $ui.period)
+        if let before = ui.periodBefore {
+            Button(before.range == .custom ? "Revenir aux dates d'avant" : "Revenir à « \(before.range.rawValue) »") { ui.period = before }
+                .buttonStyle(.borderless).fixedSize()
         }
     }
 

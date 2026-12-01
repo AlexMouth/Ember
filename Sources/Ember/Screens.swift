@@ -25,6 +25,18 @@ struct DetectedRow: View {
     }
 }
 
+/// Shown until the first reading ends: before that, nobody knows what an agent has to show.
+struct ReadingPage: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text("Lecture des journaux en cours…").font(.callout).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
+    }
+}
+
 struct DetectedPage: View {
     let p: ProviderInfo
     var body: some View {
@@ -56,18 +68,31 @@ struct Tile: View {
     let title: String, value: String
     var sub: String = ""
     var tint: Color = .orange
+    /// Replaces `sub` when there is something to compare with.
+    var change: ChangeText?
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 Circle().fill(tint).frame(width: 7, height: 7)
+                // One line, so tiles in a row keep the same height.
                 Text(title).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.8)
             }
             Text(value).font(.system(size: 24, weight: .semibold, design: .rounded)).tracking(-0.3).lineLimit(1).minimumScaleFactor(0.6)
-            Text(sub.isEmpty ? " " : sub).font(.caption2).foregroundStyle(.tertiary)
+            if let change, !change.long.isEmpty {
+                ViewThatFits(in: .horizontal) {
+                    Text(change.long).lineLimit(1)
+                    Text(change.short).lineLimit(1).accessibilityLabel(change.long)
+                }
+                .font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Text(sub.isEmpty ? " " : sub).font(.caption2).foregroundStyle(.tertiary)
+            }
         }
         .padding(14).frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
         .card(tint: tint)
         .accessibilityElement(children: .combine)
+        .help(change?.help ?? "")
     }
 }
 
@@ -136,7 +161,7 @@ struct SessionCard: View {
                 Text(s.isLive ? "active" : s.last.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.tertiary)
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(s.project.isEmpty ? "Sans projet" : s.project).font(.callout.weight(.semibold)).lineLimit(1)
+                Text(s.projectTitle).font(.callout.weight(.semibold)).lineLimit(1)
                 Spacer()
                 Text(money(s.cost)).font(.system(size: 20, weight: .bold, design: .rounded)).monospacedDigit()
             }
@@ -162,19 +187,26 @@ func durationText(_ t: TimeInterval) -> String {
     return m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(max(m, 1)) min"
 }
 
-/// Past Claude Code sessions, the latest first.
+/// Past Claude Code sessions, which can be sorted and searched.
 struct SessionHistory: View {
     @EnvironmentObject var store: Store
     @ObservedObject var ui: DashState
-    @StateObject private var list = ListLength()
+    @ObservedObject var list: SessionListState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let all = SessionInfo.matching(store.sessions, ui.filter(provider: "claude"))
+        let period = SessionInfo.matching(store.sessions, ui.filter(provider: "claude"))
+        let all = list.sort.sorted(SessionInfo.search(period, list.query))
         let shown = all.prefix(list.count)
-        if !all.isEmpty {
-            Section_(title: "Sessions", trailing: "\(all.count)") {
+        if !period.isEmpty {
+            Section_(title: "Sessions", trailing: list.isSearching ? "\(all.count) sur \(period.count)" : "\(period.count)") {
                 AnyView(VStack(alignment: .leading, spacing: 10) {
+                    if period.count > 1 || list.isSearching { controls }
+                    if all.isEmpty {
+                        Text("Aucune session ne correspond à « \(list.query.trimmingCharacters(in: .whitespaces)) ».")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(shown) { s in
                         row(s)
                         if s.id != shown.last?.id { Divider() }
@@ -198,6 +230,23 @@ struct SessionHistory: View {
         }
     }
 
+    private var controls: some View {
+        HStack(spacing: 8) {
+            TextField("Rechercher dans les sessions", text: $list.query, prompt: Text("Projet ou modèle"))
+                .textFieldStyle(.roundedBorder).labelsHidden().frame(maxWidth: 260)
+            if list.isSearching {
+                Button("Effacer") { list.query = "" }.buttonStyle(.borderless).fixedSize()
+                    .accessibilityLabel("Effacer la recherche")
+            }
+            Spacer(minLength: 8)
+            Picker("Trier les sessions", selection: $list.sort) {
+                ForEach(SessionSort.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.menu).labelsHidden().fixedSize()
+            .help("« Plus longues » compte le temps actif, sans les pauses de 10 min ou plus.")
+        }
+    }
+
     private func row(_ s: SessionInfo) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
@@ -205,7 +254,7 @@ struct SessionHistory: View {
                     if s.isLive {
                         Circle().fill(Color.green).frame(width: 7, height: 7).accessibilityLabel("En cours")
                     }
-                    Text(s.project.isEmpty ? "Sans projet" : s.project).font(.callout.weight(.medium)).lineLimit(1)
+                    Text(s.projectTitle).font(.callout.weight(.medium)).lineLimit(1)
                 }
                 HStack(spacing: 10) {
                     Text(s.start.formatted(.dateTime.day().month().year().hour().minute())).fixedSize()
@@ -229,6 +278,15 @@ struct SessionHistory: View {
 final class ListLength: ObservableObject {
     static let start = 5, step = 20
     @Published var count = ListLength.start
+}
+
+/// How the sessions are listed. Another order or search starts again from the first rows.
+final class SessionListState: ObservableObject {
+    @Published var count = ListLength.start
+    @Published var sort = SessionSort.recent { didSet { if sort != oldValue { count = ListLength.start } } }
+    @Published var query = "" { didSet { if query != oldValue { count = ListLength.start } } }
+
+    var isSearching: Bool { query.contains { !$0.isWhitespace } }
 }
 
 /// Opens Terminal on Claude Code through a throwaway .command file (no Automation permission needed).
@@ -427,6 +485,7 @@ struct MenuBarView: View {
                 .buttonStyle(.plain).help(gaps.missing.joined(separator: ", "))
                 .accessibilityHint("Ouvre les réglages des prix")
             }
+            if !store.records.isEmpty { WeekChart(days: store.week()) }
             if agents.count > 1 {
                 Divider()
                 ForEach(agents.prefix(4), id: \.0.id) { p, c in
@@ -469,13 +528,59 @@ struct MenuBarView: View {
 // MARK: - Dashboard
 
 final class DashState: ObservableObject {
-    @Published var period = Period()
+    @Published var period = Period() {
+        didSet {
+            if picked?.day != period { picked = nil }  // changed by hand: nothing to go back to
+            save()
+        }
+    }
     /// Filters picked in the rankings. The project is its key.
     @Published var model: String?
     @Published var project: String?
-    @Published var sel: String? = "overview"
+    @Published var sel: String? = "overview" { didSet { save() } }
     @Published var mode = "Mois"
     @Published var export: ExportOptions?
+    /// Not published: typing a search only redraws the list.
+    let sessions = SessionListState()
+
+    /// Where the page and the period are kept, nil to keep nothing.
+    private var defaults: UserDefaults?
+    private var saved: SavedView?
+
+    init(defaults: UserDefaults? = nil) {
+        if let defaults, let saved = SavedView(defaults) {
+            sel = saved.page
+            period = saved.period()
+            self.saved = saved
+        }
+        self.defaults = defaults  // last: what was just read is not written back
+    }
+
+    /// A day picked in the calendar is a detour: the period it replaced is the one kept.
+    private func save() {
+        guard let defaults else { return }
+        let now = SavedView(page: sel, period: periodBefore ?? period)
+        guard now != saved else { return }
+        saved = now
+        now.save(defaults)
+    }
+
+    /// The day picked in the calendar, and the period it replaced.
+    private var picked: (day: Period, before: Period)?
+
+    /// Period to go back to, as long as the day picked in the calendar is shown.
+    var periodBefore: Period? { picked?.before }
+
+    /// Shows this day alone or, when it already is, goes back to the period it replaced.
+    func pick(_ day: Date) {
+        if period.onlyDay == Day.string(day) {
+            period = periodBefore ?? Period()
+        } else {
+            let one = Period(range: .custom, from: day, to: day)
+            picked = (one, periodBefore ?? period)
+            period = one
+        }
+    }
 
     var isFiltered: Bool { model != nil || project != nil }
     /// Agent shown alone, if any.
@@ -488,10 +593,10 @@ struct DashboardView: View {
     @EnvironmentObject var store: Store
     @ObservedObject var ui: DashState
 
-    /// Page shown: the overview instead of an agent hidden since, or opened from an old notification.
+    /// Page shown: the one asked stays kept, so that it comes back with its agent.
     var sel: String {
-        let sel = ui.sel ?? "overview"
-        return store.hidden.providers.contains(sel) ? "overview" : sel
+        SavedView.page(ui.sel, providers: store.providers, quotas: Set(store.quotas.map(\.provider)),
+                       hidden: store.hidden.providers, loaded: store.lastRefresh != nil)
     }
     var provider: String? { sel == "overview" ? nil : ui.provider }
 
@@ -552,7 +657,8 @@ struct DashboardView: View {
                     case "overview": OverviewPage(data: data, ui: ui)
                     case "sources": SourcesView()
                     default:
-                        if let d = detectedOnly.first(where: { $0.id == sel }) { DetectedPage(p: d) }
+                        if store.lastRefresh == nil, store.quotas(for: sel).isEmpty { ReadingPage() }
+                        else if let d = detectedOnly.first(where: { $0.id == sel }) { DetectedPage(p: d) }
                         else { ProviderPage(id: sel, data: data, ui: ui) }
                     }
                 }
@@ -652,11 +758,12 @@ struct OverviewPage: View {
     @ObservedObject var ui: DashState
 
     var body: some View {
+        let changes = store.changes(ui.period, model: ui.model, project: ui.project)
         VStack(alignment: .leading, spacing: gridSpacing) {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
             HStack(spacing: gridSpacing) {
-                Tile(title: "Dépense (équiv. API)", value: money(store.totalCost(data)))
-                Tile(title: "Tokens", value: compact(store.totalTokens(data)), tint: .blue)
+                Tile(title: "Dépense (équiv. API)", value: money(store.totalCost(data)), change: changes?.cost)
+                Tile(title: "Tokens", value: compact(store.totalTokens(data)), tint: .blue, change: changes?.tokens)
                 Tile(title: "Rythme", value: money(store.burnRate) + "/h", sub: "3 dernières heures", tint: .red)
                 Tile(title: "Projection du mois", value: money(store.monthProjection),
                      sub: store.monthlyBudget > 0 ? "budget \(money(store.monthlyBudget))" : "fin de mois", tint: .purple)
@@ -693,6 +800,7 @@ struct ProviderPage: View {
         let estimate = id == "claude" ? store.sessionEstimate : nil
         let cost = store.totalCost(data), tok = store.totalTokens(data)
         let models = store.breakdown(data, by: \.model)
+        let changes = store.changes(ui.period, provider: id, model: ui.model, project: ui.project)
         return VStack(alignment: .leading, spacing: gridSpacing) {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
             if infos.isEmpty {
@@ -733,8 +841,8 @@ struct ProviderPage: View {
                 }
             }
             HStack(spacing: gridSpacing) {
-                Tile(title: "Dépense totale", value: money(cost), sub: "valeur équivalent API", tint: color(for: id))
-                Tile(title: "Tokens", value: compact(tok), sub: "entrée, sortie et cache", tint: .blue)
+                Tile(title: "Dépense totale", value: money(cost), sub: "valeur équivalent API", tint: color(for: id), change: changes?.cost)
+                Tile(title: "Tokens", value: compact(tok), sub: "entrée, sortie et cache", tint: .blue, change: changes?.tokens)
                 Tile(title: "Tokens / $", value: cost > 0 ? compact(Int(Double(tok) / cost)) : "—", tint: .green)
                 Tile(title: "Modèles", value: "\(models.count)", tint: .purple)
             }
@@ -742,7 +850,7 @@ struct ProviderPage: View {
             SpendChart(data: data, ui: ui, stacked: false, provider: id)
             Rankings(ui: ui, provider: id, models: "Modèles", projects: "Projets", tint: color(for: id))
             TokenBreakdown(data: data)
-            if id == "claude" { SessionHistory(ui: ui) }
+            if id == "claude" { SessionHistory(ui: ui, list: ui.sessions) }
         }
     }
 }

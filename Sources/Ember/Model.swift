@@ -48,6 +48,7 @@ struct HourBucket: Codable, Hashable {
     var tokens: Int
     var cost: Double
     var projectKey = ""
+    var model = ""
 }
 
 enum ProviderStatus: Equatable {

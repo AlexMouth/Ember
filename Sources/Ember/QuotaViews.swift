@@ -127,15 +127,44 @@ struct HoverTip: View {
 struct Badge: View {
     let text: String
     let good: Bool
+    var spoken: String? = nil  // full wording, when `text` is shortened
     var body: some View {
         HStack(spacing: 4) {
             Circle().fill(good ? Color.green : Color.red).frame(width: 6, height: 6)
-            Text(text).font(.caption.weight(.semibold)).foregroundStyle(good ? Color.green : Color.red)
+            Text(text).font(.caption.weight(.semibold)).foregroundStyle(good ? Color.green : Color.red).lineLimit(1)
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background((good ? Color.green : Color.red).opacity(0.14), in: Capsule())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
+        .accessibilityLabel(spoken ?? text)
+    }
+}
+
+/// First line of a quota card. On a narrow card only the window's name stays: the icon already tells the agent.
+struct QuotaHeader: View {
+    let provider: String
+    let symbol: String
+    let name: String
+    let title: String
+    let reset: String
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            row(name + " · " + title)
+            row(title)
+        }
+    }
+
+    private func row(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            ProviderIcon(id: provider, symbol: symbol, size: 18)
+            Text(text.uppercased())
+                .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.8)
+                .accessibilityLabel(name + " · " + title)
+            Spacer()
+            Text(reset).font(.caption).foregroundStyle(.secondary).lineLimit(1).layoutPriority(1)
+        }
     }
 }
 
@@ -239,7 +268,8 @@ struct QuotaChart: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                 AxisGridLine().foregroundStyle(Color.secondary.opacity(0.12))
-                AxisValueLabel(format: fmt).font(.caption2)
+                // Labels that would touch are dropped; their grid lines stay.
+                AxisValueLabel(format: fmt, collisionResolution: .greedy(minimumSpacing: 8)).font(.caption2)
             }
         }
         .frame(height: height)
@@ -269,36 +299,44 @@ struct QuotaPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                let pid = info.q.provider
-                ProviderIcon(id: pid, symbol: store.providers.first { $0.id == pid }?.symbol ?? "sparkles", size: 18)
-                Text(store.providerName(pid).uppercased() + " · " + info.q.title.uppercased())
-                    .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer()
-                Text(resetText(info.q.resetsAt)).font(.caption).foregroundStyle(.secondary)
-            }
-            HStack(alignment: .firstTextBaseline) {
-                Text(String(format: "%.0f %%", info.remaining)).font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5)
-                Text("restants").font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                if info.isStale, let r = info.readAt {
-                    Label(readingText(r), systemImage: "clock.badge.exclamationmark")
-                        .font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                        .help("Ce relevé n'est plus à jour." + (info.q.provider == "claude" && store.liveProblem != nil ? " " + store.liveStatus : ""))
-                } else {
-                    Badge(text: aheadText(info), good: info.ahead >= 0)
-                }
+            let pid = info.q.provider
+            QuotaHeader(provider: pid, symbol: store.providers.first { $0.id == pid }?.symbol ?? "sparkles",
+                        name: store.providerName(pid), title: info.q.title, reset: resetText(info.q.resetsAt))
+            // One line whatever the width, so charts side by side start at the same height.
+            ViewThatFits(in: .horizontal) {
+                level(short: false)
+                level(short: true)
             }
             .accessibilityElement(children: .combine)
             QuotaChart(info: info, height: height)
+                .padding(.top, 8)  // keeps "Maintenant" clear of the badge
             let p = info.projected
             Text(p.map { $0 >= 0 ? String(format: "Au rythme actuel : ≈ %.0f %% restants au reset", $0)
-                                : "Au rythme actuel, la limite sera atteinte avant le reset" } ?? " ")
+                                : "Au rythme actuel, limite atteinte avant le reset" } ?? " ")
                 .font(.caption).foregroundStyle((p ?? 0) >= 0 ? Color.secondary : Color.red)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .card()
+    }
+
+    private func level(short: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(String(format: "%.0f %%", info.remaining))
+                .font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5).lineLimit(1)
+            Text("restants").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Spacer()
+            if info.isStale, let r = info.readAt {
+                let text = readingText(r)
+                Label(short ? text.replacingOccurrences(of: "relevé du ", with: "") : text, systemImage: "clock.badge.exclamationmark")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.orange).lineLimit(1)
+                    .help("Ce relevé n'est plus à jour." + (info.q.provider == "claude" && store.liveProblem != nil ? " " + store.liveStatus : ""))
+                    .accessibilityLabel(text)
+            } else {
+                Badge(text: short ? (info.ahead >= 0 ? "+" : "−") + decimal(abs(info.ahead)) + " pts" : aheadText(info),
+                      good: info.ahead >= 0, spoken: aheadText(info))
+            }
+        }
     }
 }
 
@@ -308,13 +346,8 @@ struct SessionEstimatePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                ProviderIcon(id: "claude", symbol: "sparkles", size: 18)
-                Text("CLAUDE CODE · " + e.window.title.uppercased())
-                    .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer()
-                Text(e.resetLabel).font(.caption).foregroundStyle(.secondary)
-            }
+            QuotaHeader(provider: "claude", symbol: "sparkles", name: "Claude Code",
+                        title: e.window.title, reset: e.resetLabel)
             HStack(alignment: .firstTextBaseline) {
                 Text(e.left.map { (e.isEstimated ? "≈ " : "") + String(format: "%.0f %%", $0) } ?? "—")
                     .font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5)
