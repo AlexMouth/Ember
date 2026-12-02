@@ -121,7 +121,10 @@ final class Store: ObservableObject {
         rebuildQuotas()
         if !SnapshotMode.on {
             Task.detached(priority: .utility) {
-                if Pricing.shared.saveHistory() { await MainActor.run { self.pricesChanged() } }
+                // Rules downloaded on an earlier day, newer than those of the app.
+                let rules = RulesDownload.loadSaved().map { SpecialPrice.store.offer($0) } ?? false
+                let history = Pricing.shared.saveHistory()
+                if rules || history { await MainActor.run { rules ? self.reloadPrices() : self.pricesChanged() } }
             }
         }
         refresh()
@@ -371,10 +374,12 @@ final class Store: ObservableObject {
         Task.detached(priority: .utility) {
             let answer = await PriceDownload.fetch(etag: checked.etag)
             let changed = Pricing.shared.apply(answer)
+            // The long-request and rerouting rules come from the repository, signed. A failure keeps those in use.
+            let rules = await RulesDownload.fetch().map { RulesDownload.apply($0.data, signature: $0.signature) } ?? false
             await MainActor.run {
                 self.pricesUpdating = false
                 if case .failed(let why) = answer { self.pricesProblem = why } else { self.pricesProblem = nil }
-                if changed { self.pricesChanged() }
+                if rules { self.reloadPrices() } else if changed { self.pricesChanged() }
             }
         }
     }
