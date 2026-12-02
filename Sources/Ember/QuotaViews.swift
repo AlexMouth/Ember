@@ -169,13 +169,14 @@ struct QuotaHeader: View {
 }
 
 func aheadText(_ i: QuotaInfo) -> String {
-    i.ahead >= 0 ? decimal(i.ahead, signed: true) + " pts d'avance" : decimal(-i.ahead) + " pts de retard"
+    i.ahead >= 0 ? decimal(i.ahead, signed: true) + tr(" pts d'avance", " pts ahead") : decimal(-i.ahead) + tr(" pts de retard", " pts behind")
 }
 
 /// "relevé du 28/11 à 8 h 04"
 func readingText(_ d: Date) -> String {
     let c = Calendar.current.dateComponents([.day, .month, .hour, .minute], from: d)
-    return String(format: "relevé du %d/%02d à %d h %02d", c.day ?? 0, c.month ?? 0, c.hour ?? 0, c.minute ?? 0)
+    return Lang.french ? String(format: "relevé du %d/%02d à %d h %02d", c.day ?? 0, c.month ?? 0, c.hour ?? 0, c.minute ?? 0)
+        : String(format: "read on %d/%d at %d:%02d", c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
 }
 
 struct QuotaChart: View {
@@ -218,7 +219,7 @@ struct QuotaChart: View {
     }
 
     var body: some View {
-        let fmt: Date.FormatStyle = info.q.windowMinutes >= 1440 ? .dateTime.day().month(.abbreviated) : .dateTime.hour().minute()
+        let fmt: Date.FormatStyle = info.q.windowMinutes >= 1440 ? Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated) : Date.FormatStyle(locale: Lang.locale).hour().minute()
         Chart {
             ForEach(points(info.seriesAndCrossings)) { p in
                 AreaMark(x: .value("t", p.t), yStart: .value("a", p.pace), yEnd: .value("b", max(p.v, p.pace)), series: .value("s", "ahead"))
@@ -242,16 +243,16 @@ struct QuotaChart: View {
             }
             RuleMark(x: .value("now", info.now)).foregroundStyle(Color.orange.opacity(0.45))
                 .annotation(position: .top, alignment: .center, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                    Text("Maintenant").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                    Text(tr("Maintenant", "Now")).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 }
             PointMark(x: .value("t", info.isStale ? info.readAt ?? info.now : info.now), y: .value("v", info.remaining)).foregroundStyle(Color.orange).symbolSize(40)
             if let h = hover.date, let s = hoverSample(h) {
                 RuleMark(x: .value("t", s.t)).foregroundStyle(Color.primary.opacity(0.35))
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        HoverTip(lines: [(s.future ? "Prévu" : "Restant", decimal(s.v) + " %"),
-                                         ("Attendu", decimal(s.pace) + " %"),
-                                         ("Écart", decimal(s.v - s.pace, signed: true) + " pts")],
-                                 title: s.t.formatted(date: .abbreviated, time: .shortened) + (s.future ? " · projection" : ""))
+                        HoverTip(lines: [(s.future ? tr("Prévu", "Forecast") : tr("Restant", "Left"), decimal(s.v) + Lang.percent),
+                                         (tr("Attendu", "On pace"), decimal(s.pace) + Lang.percent),
+                                         (tr("Écart", "Gap"), decimal(s.v - s.pace, signed: true) + " pts")],
+                                 title: s.t.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Lang.locale)) + (s.future ? " · projection" : ""))
                     }
                 PointMark(x: .value("t", s.t), y: .value("v", s.v)).foregroundStyle(s.future ? Color.orange.opacity(0.8) : Color.primary).symbolSize(36)
             }
@@ -262,7 +263,7 @@ struct QuotaChart: View {
         .chartYAxis {
             AxisMarks(position: .leading, values: [0, 50, 100]) { v in
                 AxisGridLine().foregroundStyle(Color.secondary.opacity(0.18))
-                AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int(d)) %").font(.caption2) } }
+                AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int(d))\(Lang.percent)").font(.caption2) } }
             }
         }
         .chartXAxis {
@@ -274,18 +275,18 @@ struct QuotaChart: View {
         }
         .frame(height: height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Évolution du quota restant")
+        .accessibilityLabel(tr("Évolution du quota restant", "Remaining quota over time"))
         .accessibilityValue(accessibilitySummary)
     }
 
     /// What the chart shows, in one sentence, for VoiceOver.
     var accessibilitySummary: String {
         if info.isStale, let r = info.readAt {
-            return String(format: "%.0f %% restants, ", info.remaining) + readingText(r) + ". Niveau inconnu depuis."
+            return String(format: tr("%.0f %% restants, ", "%.0f%% left, "), info.remaining) + readingText(r) + tr(". Niveau inconnu depuis.", ". Level unknown since.")
         }
-        var s = String(format: "%.0f %% restants, %.0f %% attendus à ce stade", info.remaining, info.pace(at: info.now))
+        var s = String(format: tr("%.0f %% restants, %.0f %% attendus à ce stade", "%.0f%% left, %.0f%% expected at this point"), info.remaining, info.pace(at: info.now))
         if let p = info.projected {
-            s += p >= 0 ? String(format: ". Projection : %.0f %% au reset", p) : ". Projection : limite atteinte avant le reset"
+            s += p >= 0 ? String(format: tr(". Projection : %.0f %% au reset", ". Projection: %.0f%% at the reset"), p) : tr(". Projection : limite atteinte avant le reset", ". Projection: limit reached before the reset")
         }
         return s
     }
@@ -309,10 +310,10 @@ struct QuotaPanel: View {
             }
             .accessibilityElement(children: .combine)
             QuotaChart(info: info, height: height)
-                .padding(.top, 8)  // keeps "Maintenant" clear of the badge
+                .padding(.top, 8)  // keeps tr("Maintenant", "Now") clear of the badge
             let p = info.projected
-            Text(p.map { $0 >= 0 ? String(format: "Au rythme actuel : ≈ %.0f %% restants au reset", $0)
-                                : "Au rythme actuel, limite atteinte avant le reset" } ?? " ")
+            Text(p.map { $0 >= 0 ? String(format: tr("Au rythme actuel : ≈ %.0f %% restants au reset", "At the current pace: ≈ %.0f%% left at the reset"), $0)
+                                : tr("Au rythme actuel, limite atteinte avant le reset", "At the current pace, limit reached before the reset") } ?? " ")
                 .font(.caption).foregroundStyle((p ?? 0) >= 0 ? Color.secondary : Color.red)
         }
         .padding(16)
@@ -322,15 +323,15 @@ struct QuotaPanel: View {
 
     private func level(short: Bool) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(String(format: "%.0f %%", info.remaining))
+            Text(pct(info.remaining))
                 .font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5).lineLimit(1)
-            Text("restants").font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            Text(tr("restants", "left")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             if info.isStale, let r = info.readAt {
                 let text = readingText(r)
-                Label(short ? text.replacingOccurrences(of: "relevé du ", with: "") : text, systemImage: "clock.badge.exclamationmark")
+                Label(short ? text.replacingOccurrences(of: tr("relevé du ", "read on "), with: "") : text, systemImage: "clock.badge.exclamationmark")
                     .font(.caption.weight(.semibold)).foregroundStyle(.orange).lineLimit(1)
-                    .help("Ce relevé n'est plus à jour." + (info.q.provider == "claude" && store.liveProblem != nil ? " " + store.liveStatus : ""))
+                    .help(tr("Ce relevé n'est plus à jour.", "This reading is out of date.") + (info.q.provider == "claude" && store.liveProblem != nil ? " " + store.liveStatus : ""))
                     .accessibilityLabel(text)
             } else {
                 Badge(text: short ? (info.ahead >= 0 ? "+" : "−") + decimal(abs(info.ahead)) + " pts" : aheadText(info),
@@ -349,17 +350,17 @@ struct SessionEstimatePanel: View {
             QuotaHeader(provider: "claude", symbol: "sparkles", name: "Claude Code",
                         title: e.window.title, reset: e.resetLabel)
             HStack(alignment: .firstTextBaseline) {
-                Text(e.left.map { (e.isEstimated ? "≈ " : "") + String(format: "%.0f %%", $0) } ?? "—")
+                Text(e.left.map { (e.isEstimated ? "≈ " : "") + pct($0) } ?? "—")
                     .font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5)
-                Text(e.left == nil ? "niveau inconnu" : "restants").font(.callout).foregroundStyle(.secondary)
+                Text(e.left == nil ? tr("niveau inconnu", "unknown level") : tr("restants", "left")).font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 if e.isEstimated, e.left != nil {
-                    Text("Estimation").font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    Text(tr("Estimation", "Estimate")).font(.caption.weight(.semibold)).foregroundStyle(.orange)
                 }
             }
             shareBar((e.left ?? 0) / 100, e.used.map(quotaColor) ?? .clear)
-            Text(!e.isEstimated ? "La prochaine session s'ouvrira à ton prochain message."
-                 : e.left == nil ? "Pas assez de sessions passées pour estimer le niveau." : SessionEstimate.note)
+            Text(!e.isEstimated ? tr("La prochaine session s'ouvrira à ton prochain message.", "The next session will open with your next message.")
+                 : e.left == nil ? tr("Pas assez de sessions passées pour estimer le niveau.", "Not enough past sessions to estimate the level.") : SessionEstimate.note)
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)

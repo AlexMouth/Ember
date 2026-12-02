@@ -98,9 +98,9 @@ enum PriceDownload {
 
     static func read(_ data: Data, status: Int, etag: String?) -> Answer {
         if status == 304 { return .unchanged }
-        guard status == 200 else { return .failed("models.dev a répondu par une erreur (\(status)).") }
+        guard status == 200 else { return .failed(tr("models.dev a répondu par une erreur (\(status)).", "models.dev answered with an error (\(status)).")) }
         guard data.count <= maxBytes, let table = PriceBook.parse(data)
-        else { return .failed("La réponse de models.dev n'est pas lisible.") }
+        else { return .failed(tr("La réponse de models.dev n'est pas lisible.", "The models.dev answer can't be read.")) }
         return .table(table, etag: etag)
     }
 }

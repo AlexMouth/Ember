@@ -24,9 +24,10 @@ extension QuotaWindow {
 
     var title: String {
         switch label {
-        case "5 h": "Session 5 h"
-        case "7 j": "Hebdomadaire"
-        default: scope.map { "Hebdomadaire · \($0)" } ?? "Fenêtre \(label)"
+        case "5 h": tr("Session 5 h", "5 h session")
+        case "7 j": tr("Hebdomadaire", "Weekly")
+        default: scope.map { tr("Hebdomadaire · \($0)", "Weekly · \($0)") }
+            ?? tr("Fenêtre \(label)", "\(label.replacingOccurrences(of: " j", with: " d")) window")
         }
     }
 }
@@ -226,7 +227,7 @@ struct SessionEstimate: Equatable {
     var resetsAt: Date?
 
     static let label = "5 h"
-    static let note = "Estimation d'après la dépense Claude Code de ce Mac. L'usage sur d'autres appareils ou sur claude.ai n'est pas compté."
+    static var note: String { tr("Estimation d'après la dépense Claude Code de ce Mac. L'usage sur d'autres appareils ou sur claude.ai n'est pas compté.", "Estimate based on this Mac's Claude Code spend. Usage on other devices or on claude.ai isn't counted.") }
 
     /// The window this estimate stands in for.
     var window: QuotaWindow {
@@ -235,7 +236,7 @@ struct SessionEstimate: Equatable {
     /// With no open session there is nothing to estimate: the next message starts a full one.
     var isEstimated: Bool { resetsAt != nil }
     var left: Double? { used.map { max(0, 100 - $0) } }
-    var resetLabel: String { isEstimated ? resetText(resetsAt) : "aucune session ouverte" }
+    var resetLabel: String { isEstimated ? resetText(resetsAt) : tr("aucune session ouverte", "no open session") }
     private static let span = 5 * 3600.0
     /// Sessions start at their first message, rounded down to 10 min.
     private static let grid = 600.0

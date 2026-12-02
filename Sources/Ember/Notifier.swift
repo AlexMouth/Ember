@@ -21,8 +21,8 @@ enum NoticeResult: Equatable, Sendable {
     var problem: String? {
         switch self {
         case .sent: nil
-        case .refused: "macOS bloque les notifications d'Ember : les alertes attendent ton autorisation."
-        case .failed(let reason): "La dernière notification n'a pas pu être envoyée : \(reason)"
+        case .refused: tr("macOS bloque les notifications d'Ember : les alertes attendent ton autorisation.", "macOS blocks Ember's notifications: alerts are waiting for your permission.")
+        case .failed(let reason): tr("La dernière notification n'a pas pu être envoyée : \(reason)", "The last notification couldn't be sent: \(reason)")
         }
     }
 }
@@ -30,7 +30,7 @@ enum NoticeResult: Equatable, Sendable {
 enum Notifier {
     /// Reads the permission each time, since it can change while Ember runs, and asks for it if needed.
     @MainActor static func post(_ notice: Notice) async -> NoticeResult {
-        guard Bundle.main.bundleIdentifier != nil else { return .failed("Ember ne tourne pas depuis une app.") }
+        guard Bundle.main.bundleIdentifier != nil else { return .failed(tr("Ember ne tourne pas depuis une app.", "Ember isn't running from an app.")) }
         let center = UNUserNotificationCenter.current()
         let c = UNMutableNotificationContent()
         c.title = notice.title

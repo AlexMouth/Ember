@@ -209,7 +209,7 @@ final class Pricing: @unchecked Sendable {
             if let data = FileManager.default.contents(atPath: overridesPath) {
                 load(try? JSONSerialization.jsonObject(with: data), into: &t, source: .custom)
             } else {
-                t.problems = ["Le fichier ne peut pas être ouvert : aucun prix personnalisé n'est utilisé."]
+                t.problems = [tr("Le fichier ne peut pas être ouvert : aucun prix personnalisé n'est utilisé.", "The file can't be opened: no custom price is used.")]
             }
         }
         return t
@@ -226,12 +226,12 @@ final class Pricing: @unchecked Sendable {
 
     private static func load(_ raw: Any?, into t: inout Tables, source: PriceSource) {
         guard let raw = raw as? [String: Any] else {
-            if source == .custom { t.problems = ["Le fichier n'est pas un JSON valide : aucun prix personnalisé n'est utilisé."] }
+            if source == .custom { t.problems = [tr("Le fichier n'est pas un JSON valide : aucun prix personnalisé n'est utilisé.", "The file isn't valid JSON: no custom price is used.")] }
             return
         }
         for (k, v) in raw.sorted(by: { $0.key < $1.key }) {
             guard let price = price(v) else {
-                if source == .custom { t.problems.append("« \(k) » ignoré : il faut 4 prix positifs ou nuls.") }
+                if source == .custom { t.problems.append(tr("« \(k) » ignoré : il faut 4 prix positifs ou nuls.", "“\(k)” ignored: it needs 4 prices, positive or zero.")) }
                 continue
             }
             let key = source == .custom ? k.lowercased() : k

@@ -38,18 +38,18 @@ struct QuotaHero: View {
                 if let problem {
                     // A failed reading is usually temporary: ask again. The other problems need the user.
                     Button { if problem == .failed { store.retryLive() } else { problem.fix() } } label: {
-                        Label("Estimation", systemImage: "exclamationmark.triangle.fill")
+                        Label(tr("Estimation", "Estimate"), systemImage: "exclamationmark.triangle.fill")
                     }
                     .buttonStyle(.plain).font(.caption.weight(.medium)).foregroundStyle(.orange)
                     .disabled(store.liveRetrying)
-                    .help(store.liveStatus + "\nCliquer pour : " + (problem == .failed ? "Réessayer" : problem.fixTitle))
+                    .help(store.liveStatus + tr("\nCliquer pour : ", "\nClick to: ") + (problem == .failed ? tr("Réessayer", "Retry") : problem.fixTitle))
                 }
             }
             if let t = tight {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(t.leftText)
                         .font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
-                    Text("% restant").font(.callout).foregroundStyle(.secondary)
+                    Text(tr("% restant", "% left")).font(.callout).foregroundStyle(.secondary)
                     if qs.count > 1 { Text("· \(t.title)").font(.callout).foregroundStyle(.tertiary) }
                 }
             }
@@ -59,7 +59,7 @@ struct QuotaHero: View {
                         Text(q.title).font(.caption)
                         Spacer()
                         Text(q.reset).font(.caption).foregroundStyle(.tertiary)
-                        Text(q.left == nil ? "—" : q.leftText + " %").font(.caption.weight(.semibold)).monospacedDigit()
+                        Text(q.left == nil ? "—" : q.leftText + Lang.percent).font(.caption.weight(.semibold)).monospacedDigit()
                             .frame(minWidth: 34, alignment: .trailing)
                     }
                     shareBar((q.left ?? 0) / 100, q.used.map(quotaColor) ?? .clear)
@@ -67,8 +67,8 @@ struct QuotaHero: View {
                 .help(q.estimated ? SessionEstimate.note : "")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(store.providerName(pid)), \(q.title)")
-                .accessibilityValue((q.left.map { String(format: "%.0f %% restants", $0) } ?? "niveau inconnu")
-                    + (q.estimated && q.left != nil ? " (estimation), " : ", ") + q.reset)
+                .accessibilityValue((q.left.map { String(format: tr("%.0f %% restants", "%.0f%% left"), $0) } ?? tr("niveau inconnu", "unknown level"))
+                    + (q.estimated && q.left != nil ? tr(" (estimation), ", " (estimate), ") : ", ") + q.reset)
             }
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
@@ -115,14 +115,14 @@ struct MenuBarView: View {
             Spacer()
             if store.refreshing { ProgressView().controlSize(.small) }
             else if let t = store.lastRefresh {
-                Text(t.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.tertiary)
-                    .help("Dernière actualisation")
+                Text(t.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Lang.locale))).font(.caption).foregroundStyle(.tertiary)
+                    .help(tr("Dernière actualisation", "Last refresh"))
             }
             Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless).help("Actualiser").accessibilityLabel("Actualiser").disabled(store.refreshing)
+                .buttonStyle(.borderless).help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
                 .keyboardShortcut("r")
             Button { openSettings(nil) } label: { Image(systemName: "gearshape") }
-                .buttonStyle(.borderless).help("Réglages").accessibilityLabel("Réglages")
+                .buttonStyle(.borderless).help(tr("Réglages", "Settings")).accessibilityLabel(tr("Réglages", "Settings"))
                 .keyboardShortcut(",")
         }
         .foregroundStyle(.secondary)
@@ -139,11 +139,11 @@ struct MenuBarView: View {
         let maxCost = max(agents.first?.1 ?? 1, 0.0001)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                stat("Aujourd'hui", money(store.todayCost))
+                stat(tr("Aujourd'hui", "Today"), money(store.todayCost))
                 Spacer()
-                stat("30 jours", money(store.totalCost(month)))
+                stat(tr("30 jours", "30 days"), money(store.totalCost(month)))
                 Spacer()
-                stat("Tokens 30 j", compact(store.totalTokens(month)))
+                stat(tr("Tokens 30 j", "Tokens 30 d"), compact(store.totalTokens(month)))
             }
             let gaps = PriceGaps(month)
             if !gaps.missing.isEmpty {
@@ -153,7 +153,7 @@ struct MenuBarView: View {
                         .fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help(gaps.missing.joined(separator: ", "))
-                .accessibilityHint("Ouvre les réglages des prix")
+                .accessibilityHint(tr("Ouvre les réglages des prix", "Opens the price settings"))
             }
             if !store.records.isEmpty { WeekChart(days: store.week()) }
             if agents.count > 1 {
@@ -185,12 +185,12 @@ struct MenuBarView: View {
     var footer: some View {
         HStack {
             Button { openDashboard() } label: {
-                Label("Tableau de bord", systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity)
+                Label(tr("Tableau de bord", "Dashboard"), systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity)
             }
             .emberProminent().tint(.orange).controlSize(.large).keyboardShortcut("d")
             Button { NSApplication.shared.terminate(nil) } label: { Image(systemName: "power") }
                 .emberGlass().controlSize(.large)
-                .help("Quitter Ember").accessibilityLabel("Quitter Ember").keyboardShortcut("q")
+                .help(tr("Quitter Ember", "Quit Ember")).accessibilityLabel(tr("Quitter Ember", "Quit Ember")).keyboardShortcut("q")
         }
     }
 }

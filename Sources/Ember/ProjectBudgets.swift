@@ -46,8 +46,8 @@ extension Store {
         for b in budgetsFollowed where !b.level.isEmpty {
             let state = month + " " + b.level
             guard ProjectBudgetDisk.loadSent()[b.key] != state else { continue }
-            alert(Notice(title: "Ember — \(b.name) : budget \(b.level) %",
-                         body: String(format: "Dépense du mois : $%.2f sur $%.0f.", b.spent, b.budget),
+            alert(Notice(title: tr("Ember — \(b.name) : budget \(b.level) %", "Ember — \(b.name): budget \(b.level)%"),
+                         body: String(format: tr("Dépense du mois : $%.2f sur $%.0f.", "Month spend: $%.2f of $%.0f."), b.spent, b.budget),
                          id: "budget \(state) \(b.key)")) {
                 var sent = ProjectBudgetDisk.loadSent().filter { $0.value.hasPrefix(month) }
                 sent[b.key] = state
@@ -64,14 +64,14 @@ struct ProjectBudgetsCard: View {
     let budgets: [ProjectBudget]
 
     var body: some View {
-        Section_(title: "Budgets par projet", trailing: "Ce mois-ci") {
+        Section_(title: tr("Budgets par projet", "Project budgets"), trailing: tr("Ce mois-ci", "This month")) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 ForEach(budgets) { b in
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(b.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle).help(b.name)
                             Spacer(minLength: 12)
-                            Text("\(money(b.spent)) sur \(money(b.budget))")
+                            Text(tr("\(money(b.spent)) sur \(money(b.budget))", "\(money(b.spent)) of \(money(b.budget))"))
                                 .font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
                         }
                         ProgressView(value: min(b.ratio, 1)).tint(b.tint).accessibilityHidden(true)
@@ -92,29 +92,29 @@ struct ProjectBudgetsGroup: View {
         let chosen = all.filter { store.projectBudgets[$0.key] != nil }
             .sorted { ($0.name, $0.key) < ($1.name, $1.key) }
         let others = all.filter { store.projectBudgets[$0.key] == nil }
-        SettingsGroup(title: "Budgets par projet",
-                      footer: "Notification à 80 % puis à 100 % de chaque budget mensuel, même sans budget général. Un projet masqué n'est pas suivi.") {
-            Menu("Ajouter…") {
+        SettingsGroup(title: tr("Budgets par projet", "Project budgets"),
+                      footer: tr("Notification à 80 % puis à 100 % de chaque budget mensuel, même sans budget général. Un projet masqué n'est pas suivi.", "Notification at 80% then 100% of each monthly budget, even without an overall budget. A hidden project isn't tracked.")) {
+            Menu(tr("Ajouter…", "Add…")) {
                 ForEach(others, id: \.key) { p in Button(p.name) { store.setBudget(0, project: p.key) } }
             }
             .menuStyle(.borderlessButton).fixedSize()
             .disabled(others.isEmpty)
-            .accessibilityLabel("Ajouter un budget de projet")
+            .accessibilityLabel(tr("Ajouter un budget de projet", "Add a project budget"))
         } content: {
             if chosen.isEmpty {
-                Text("Aucun budget par projet.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
+                Text(tr("Aucun budget par projet.", "No project budget.")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
             }
             ForEach(chosen, id: \.key) { p in
                 SettingsRow(symbol: "folder", title: p.name, detail: detail(p.key)) {
                     HStack(spacing: 8) {
-                        TextField("Aucun", value: Binding { store.projectBudgets[p.key] ?? 0 } set: { store.setBudget($0, project: p.key) },
-                                  format: .currency(code: "USD").precision(.fractionLength(0)))
+                        TextField(tr("Aucun", "None"), value: Binding { store.projectBudgets[p.key] ?? 0 } set: { store.setBudget($0, project: p.key) },
+                                  format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                             .textFieldStyle(.roundedBorder)
-                            .accessibilityLabel("Budget de \(p.name)")
+                            .accessibilityLabel(tr("Budget de \(p.name)", "Budget for \(p.name)"))
                         Button { store.setBudget(nil, project: p.key) } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless).help("Retirer ce budget")
-                            .accessibilityLabel("Retirer le budget de \(p.name)")
+                            .buttonStyle(.borderless).help(tr("Retirer ce budget", "Remove this budget"))
+                            .accessibilityLabel(tr("Retirer le budget de \(p.name)", "Remove the budget for \(p.name)"))
                     }
                 }
             }
@@ -122,9 +122,9 @@ struct ProjectBudgetsGroup: View {
     }
 
     private func detail(_ key: String) -> String {
-        if store.hidden.projects.contains(key) { return "Projet masqué : budget non suivi." }
-        guard let b = store.budgetsFollowed.first(where: { $0.key == key }) else { return "Saisis un montant pour suivre ce projet." }
-        return "\(money(b.spent)) ce mois-ci"
+        if store.hidden.projects.contains(key) { return tr("Projet masqué : budget non suivi.", "Hidden project: budget not tracked.") }
+        guard let b = store.budgetsFollowed.first(where: { $0.key == key }) else { return tr("Saisis un montant pour suivre ce projet.", "Enter an amount to track this project.") }
+        return tr("\(money(b.spent)) ce mois-ci", "\(money(b.spent)) this month")
     }
 }
 
@@ -138,19 +138,19 @@ struct HiddenProjectsGroup: View {
         // Hidden projects first: they are the ones that can no longer be found anywhere else.
         let sorted = all.filter { store.hidden.projects.contains($0.key) } + all.filter { !store.hidden.projects.contains($0.key) }
         let shown = sorted.prefix(max(list.count, store.hidden.projects.count))
-        SettingsGroup("Projets affichés") {
+        SettingsGroup(tr("Projets affichés", "Shown projects")) {
             if sorted.isEmpty {
-                Text("Aucun projet pour l'instant.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
+                Text(tr("Aucun projet pour l'instant.", "No project yet.")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
             }
             ForEach(shown, id: \.key) { p in
                 SettingsRow(symbol: "folder", title: p.name) {
-                    Toggle("Afficher \(p.name)", isOn: Binding { !store.hidden.projects.contains(p.key) }
+                    Toggle(tr("Afficher \(p.name)", "Show \(p.name)"), isOn: Binding { !store.hidden.projects.contains(p.key) }
                            set: { store.hide(project: p.key, !$0) })
                         .labelsHidden().toggleStyle(.switch)
                 }
             }
             if sorted.count > shown.count {
-                Button("Afficher \(min(ListLength.step, sorted.count - shown.count)) de plus") { list.count = shown.count + ListLength.step }
+                Button(tr("Afficher \(min(ListLength.step, sorted.count - shown.count)) de plus", "Show \(min(ListLength.step, sorted.count - shown.count)) more")) { list.count = shown.count + ListLength.step }
                     .buttonStyle(.link).frame(maxWidth: .infinity).padding(10)
             }
         }

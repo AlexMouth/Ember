@@ -27,30 +27,30 @@ struct ExportSheet: View {
         let projects = Dictionary(store.records.map { ($0.projectKey, $0.project) }, uniquingKeysWith: { a, _ in a })
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Exporter en CSV").font(.title3.weight(.semibold))
-                Text("Une ligne par jour, agent, modèle et projet, avec les tokens et le coût. Le chemin des projets n'est pas exporté.")
+                Text(tr("Exporter en CSV", "Export to CSV")).font(.title3.weight(.semibold))
+                Text(tr("Une ligne par jour, agent, modèle et projet, avec les tokens et le coût. Le chemin des projets n'est pas exporté.", "One row per day, agent, model and project, with tokens and cost. Project paths aren't exported."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Form {
-                Picker("Période", selection: $options.period.range) {
-                    ForEach(Range.allCases) { Text($0.rawValue).tag($0) }
+                Picker(tr("Période", "Period"), selection: $options.period.range) {
+                    ForEach(Range.allCases) { Text($0.title).tag($0) }
                 }
                 if options.period.range == .custom {
-                    LabeledContent("Dates") { PeriodDates(period: $options.period) }
+                    LabeledContent(tr("Dates", "Dates")) { PeriodDates(period: $options.period) }
                 }
-                choice("Agent", all: "Tous", $options.provider, values(\.provider), store.providerName)
-                choice("Modèle", all: "Tous", $options.model, values(\.model)) { $0 }
-                choice("Projet", all: "Tous", $options.project, values(\.projectKey), { projects[$0] ?? store.projectName($0) })
+                choice(tr("Agent", "Agent"), all: tr("Tous", "All"), $options.provider, values(\.provider), store.providerName)
+                choice(tr("Modèle", "Model"), all: tr("Tous", "All"), $options.model, values(\.model)) { $0 }
+                choice(tr("Projet", "Project"), all: tr("Tous", "All"), $options.project, values(\.projectKey), { projects[$0] ?? store.projectName($0) })
             }
-            Text("Pour Codex, la colonne « messages » compte les relevés d'usage, pas les messages.")
+            Text(tr("Pour Codex, la colonne « messages » compte les relevés d'usage, pas les messages.", "For Codex, the “messages” column counts usage records, not messages."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Text(rows.isEmpty ? "Aucun usage pour ces choix."
-                     : "\(rows.count) ligne\(rows.count > 1 ? "s" : "") · \(money(store.totalCost(rows)))")
+                Text(rows.isEmpty ? tr("Aucun usage pour ces choix.", "No usage for these choices.")
+                     : tr("\(rows.count) ligne\(rows.count > 1 ? "s" : "") · \(money(store.totalCost(rows)))", "\(rows.count) row\(rows.count > 1 ? "s" : "") · \(money(store.totalCost(rows)))"))
                     .font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                Button("Annuler", role: .cancel, action: close).keyboardShortcut(.cancelAction)
-                Button("Exporter…") { if store.export(rows) { close() } }
+                Button(tr("Annuler", "Cancel"), role: .cancel, action: close).keyboardShortcut(.cancelAction)
+                Button(tr("Exporter…", "Export…")) { if store.export(rows) { close() } }
                     .keyboardShortcut(.defaultAction).disabled(rows.isEmpty)
             }
         }
@@ -135,7 +135,7 @@ extension Store {
         } catch {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = "L'export CSV a échoué"
+            alert.messageText = tr("L'export CSV a échoué", "The CSV export failed")
             alert.informativeText = error.localizedDescription
             alert.runModal()
             return false

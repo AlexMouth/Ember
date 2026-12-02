@@ -53,6 +53,12 @@ extension SessionInfo {
 enum SessionSort: String, CaseIterable, Identifiable {
     case recent = "Plus récentes", cost = "Plus chères", active = "Plus longues", tokens = "Plus de tokens"
     var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .recent: tr("Plus récentes", "Most recent"); case .cost: tr("Plus chères", "Most expensive")
+        case .active: tr("Plus longues", "Longest"); case .tokens: tr("Plus de tokens", "Most tokens")
+        }
+    }
     /// Kept in the preferences instead of the text shown on screen, which can change.
     var key: String {
         switch self { case .recent: "recent"; case .cost: "cost"; case .active: "active"; case .tokens: "tokens" }
@@ -68,7 +74,7 @@ enum SessionSort: String, CaseIterable, Identifiable {
 }
 
 extension SessionInfo {
-    var projectTitle: String { project.isEmpty ? "Sans projet" : project }
+    var projectTitle: String { project.isEmpty ? tr("Sans projet", "No project") : project }
 
     /// Sessions whose project or model contains every word, whatever the case and the accents.
     static func search(_ sessions: [SessionInfo], _ query: String) -> [SessionInfo] {
@@ -87,10 +93,10 @@ struct PeriodDates: View {
     var body: some View {
         if period.range == .custom {
             HStack(spacing: 8) {
-                Text("Du").fixedSize()
-                DatePicker("Début", selection: $period.from, in: ...Date(), displayedComponents: .date)
-                Text("au").fixedSize()
-                DatePicker("Fin", selection: $period.to, in: ...Date(), displayedComponents: .date)
+                Text(tr("Du", "From")).fixedSize()
+                DatePicker(tr("Début", "Start"), selection: $period.from, in: ...Date(), displayedComponents: .date)
+                Text(tr("au", "to")).fixedSize()
+                DatePicker(tr("Fin", "End"), selection: $period.to, in: ...Date(), displayedComponents: .date)
             }
             .labelsHidden().datePickerStyle(.compact)
         }
@@ -117,12 +123,12 @@ struct FilterBar: View {
                     }
                 }
                 if ui.isFiltered {
-                    Text(isEmpty ? "Aucun usage ne correspond sur cette page et cette période."
-                                 : "Les filtres ne changent ni les quotas, ni le rythme, ni la projection du mois, ni la barre latérale.")
+                    Text(isEmpty ? tr("Aucun usage ne correspond sur cette page et cette période.", "No usage matches on this page and period.")
+                                 : tr("Les filtres ne changent ni les quotas, ni le rythme, ni la projection du mois, ni la barre latérale.", "Filters don't change the quotas, the pace, the month projection or the sidebar."))
                         .font(.caption).foregroundStyle(isEmpty ? Color.orange : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if isEmpty {
-                    Text(ui.period.onlyDay == nil ? "Aucun usage entre ces deux dates." : "Aucun usage ce jour-là.").font(.caption).foregroundStyle(.orange)
+                    Text(ui.period.onlyDay == nil ? tr("Aucun usage entre ces deux dates.", "No usage between these two dates.") : tr("Aucun usage ce jour-là.", "No usage that day.")).font(.caption).foregroundStyle(.orange)
                 }
             }
             .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 14)
@@ -132,21 +138,21 @@ struct FilterBar: View {
     @ViewBuilder private var dates: some View {
         PeriodDates(period: $ui.period)
         if let before = ui.periodBefore {
-            Button(before.range == .custom ? "Revenir aux dates d'avant" : "Revenir à « \(before.range.rawValue) »") { ui.period = before }
+            Button(before.range == .custom ? tr("Revenir aux dates d'avant", "Back to previous dates") : tr("Revenir à « \(before.range.title) »", "Back to “\(before.range.title)”")) { ui.period = before }
                 .buttonStyle(.borderless).fixedSize()
         }
     }
 
     @ViewBuilder private var chips: some View {
         if let model = ui.model {
-            chip("Modèle", model.isEmpty ? "—" : model) { ui.model = nil }
+            chip(tr("Modèle", "Model"), model.isEmpty ? "—" : model) { ui.model = nil }
         }
         if let project = ui.project {
-            chip("Projet", store.projectName(project)) { ui.project = nil }
+            chip(tr("Projet", "Project"), store.projectName(project)) { ui.project = nil }
         }
         Spacer(minLength: 0)
         if ui.model != nil && ui.project != nil {
-            Button("Tout retirer") { ui.model = nil; ui.project = nil }.buttonStyle(.borderless).fixedSize()
+            Button(tr("Tout retirer", "Remove all")) { ui.model = nil; ui.project = nil }.buttonStyle(.borderless).fixedSize()
         }
     }
 
@@ -163,7 +169,7 @@ struct FilterBar: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help("Retirer ce filtre")
-        .accessibilityLabel("Retirer le filtre \(kind.lowercased()) \(name)")
+        .help(tr("Retirer ce filtre", "Remove this filter"))
+        .accessibilityLabel(tr("Retirer le filtre \(kind.lowercased()) \(name)", "Remove the \(kind.lowercased()) filter \(name)"))
     }
 }

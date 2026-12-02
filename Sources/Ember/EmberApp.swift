@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let host = NSHostingController(rootView: MenuBarView(
             openDashboard: { [weak self] in self?.showDashboard() },
             openSettings: { [weak self] in self?.showSettings($0) }
-        ).environmentObject(store))
+        ).environmentObject(store).environment(\.locale, Lang.locale))
         host.sizingOptions = [.preferredContentSize]
         popover.contentViewController = host
         popover.behavior = .transient
@@ -157,7 +157,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.performClose(nil)
         if let page { dashState.sel = page }
         if dashboard == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: DashboardView(ui: dashState).environmentObject(store)))
+            let w = NSWindow(contentViewController: NSHostingController(rootView: DashboardView(ui: dashState).environmentObject(store).environment(\.locale, Lang.locale)))
             w.title = "Ember"
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.setContentSize(NSSize(width: 900, height: 620))
@@ -180,8 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.performClose(nil)
         if let pane { settingsState.pane = pane }
         if settings == nil {
-            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(flags: settingsState).environmentObject(store)))
-            w.title = "Réglages Ember"
+            let w = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(flags: settingsState).environmentObject(store).environment(\.locale, Lang.locale)))
+            w.title = tr("Réglages Ember", "Ember Settings")
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden

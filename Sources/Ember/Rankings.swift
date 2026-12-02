@@ -6,7 +6,7 @@ import SwiftUI
 final class ExpandState: ObservableObject { @Published var open = false }
 
 func shareText(_ f: Double) -> String {
-    f <= 0 ? "0 %" : f < 0.001 ? "<0,1 %" : f < 0.1 ? decimal(f * 100) + " %" : String(format: "%.0f %%", f * 100)
+    f <= 0 ? ("0" + Lang.percent) : f < 0.001 ? tr("<0,1 %", "<0.1%") : f < 0.1 ? decimal(f * 100) + Lang.percent : pct(f * 100)
 }
 
 /// Models and projects side by side. Each list ignores its own filter, so another row can be picked.
@@ -54,20 +54,20 @@ struct RankingCard: View {
             .map { (rank: $0.offset + 1, row: $0.element) }
         return Section_(title: title, trailing: rows.isEmpty ? "" : "\(rows.count)") {
             AnyView(VStack(alignment: .leading, spacing: 3) {
-                if rows.isEmpty { Text("Aucune donnée.").foregroundStyle(.secondary) }
+                if rows.isEmpty { Text(tr("Aucune donnée.", "No data.")).foregroundStyle(.secondary) }
                 ForEach(shown, id: \.row.key) { item in
                     let picked = item.row.key == selection.wrappedValue
                     Button { selection.wrappedValue = picked ? nil : item.row.key } label: {
                         line(item.rank, item.row, lead: lead, total: total, picked: picked)
                     }
                     .buttonStyle(.plain)
-                    .help(picked ? "Retirer ce filtre" : "N'afficher que cette ligne")
+                    .help(picked ? tr("Retirer ce filtre", "Remove this filter") : tr("N'afficher que cette ligne", "Show only this row"))
                     .accessibilityAddTraits(picked ? .isSelected : [])
-                    .accessibilityHint(picked ? "Retire le filtre" : "Filtre la page")
+                    .accessibilityHint(picked ? tr("Retire le filtre", "Removes the filter") : tr("Filtre la page", "Filters the page"))
                 }
                 if rows.count > shown.count || (ex.open && rows.count > limit) {
                     Button { withAnimation(reduceMotion ? nil : .snappy) { ex.open.toggle() } } label: {
-                        Label(ex.open ? "Afficher moins" : "Afficher \(rows.count - shown.count) de plus",
+                        Label(ex.open ? tr("Afficher moins", "Show less") : tr("Afficher \(rows.count - shown.count) de plus", "Show \(rows.count - shown.count) more"),
                               systemImage: ex.open ? "chevron.up" : "chevron.down")
                             .font(.caption.weight(.medium))
                     }
@@ -88,7 +88,7 @@ struct RankingCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(r.name.isEmpty ? "—" : r.name).lineLimit(1).truncationMode(.middle)
                     if key == \UsageRecord.model && Pricing.shared.isApproximate(r.name) {
-                        Text("≈").foregroundStyle(.orange).help("Prix approché par famille")
+                        Text("≈").foregroundStyle(.orange).help(tr("Prix approché par famille", "Price approximated by family"))
                     }
                     Spacer(minLength: 8)
                     Text(compact(r.tokens)).font(.caption.monospacedDigit()).foregroundStyle(.tertiary)
@@ -113,12 +113,12 @@ struct TokenBreakdown: View {
     let data: [UsageRecord]
     var body: some View {
         let parts: [(String, Int, Color)] = [
-            ("Entrée", data.reduce(0) { $0 + $1.input }, .blue), ("Sortie", data.reduce(0) { $0 + $1.output }, .orange),
-            ("Cache écrit", data.reduce(0) { $0 + $1.cacheWrite }, .purple), ("Cache lu", data.reduce(0) { $0 + $1.cacheRead }, .teal),
+            (tr("Entrée", "Input"), data.reduce(0) { $0 + $1.input }, .blue), (tr("Sortie", "Output"), data.reduce(0) { $0 + $1.output }, .orange),
+            (tr("Cache écrit", "Cache write"), data.reduce(0) { $0 + $1.cacheWrite }, .purple), (tr("Cache lu", "Cache read"), data.reduce(0) { $0 + $1.cacheRead }, .teal),
         ].sorted { $0.1 > $1.1 }
         let total = parts.reduce(0) { $0 + $1.1 }
         let top = log10(Double(max(parts.first?.1 ?? 1, 1)) + 1)
-        return Section_(title: "Répartition des tokens", trailing: compact(total)) {
+        return Section_(title: tr("Répartition des tokens", "Token breakdown"), trailing: compact(total)) {
             AnyView(VStack(alignment: .leading, spacing: 10) {
                 ForEach(parts, id: \.0) { p in
                     HStack(spacing: 10) {
@@ -134,7 +134,7 @@ struct TokenBreakdown: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Text("Barres en échelle logarithmique : sans elle, le cache lu écraserait tout le reste.")
+                Text(tr("Barres en échelle logarithmique : sans elle, le cache lu écraserait tout le reste.", "Bars on a log scale: without it, cache reads would dwarf everything else."))
                     .font(.caption).foregroundStyle(.tertiary)
             })
         }

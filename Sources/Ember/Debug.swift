@@ -46,7 +46,7 @@ extension EmberApp {
                         @MainActor func save<V: View>(_ v: V, _ name: String, w: CGFloat, dark: Bool = true) {
                             let r = ImageRenderer(content: v.environmentObject(store).frame(width: w)
                                 .padding(0).background(dark ? Color(white: 0.11) : Color(white: 0.96))
-                                .environment(\.colorScheme, dark ? .dark : .light))
+                                .environment(\.colorScheme, dark ? .dark : .light).environment(\.locale, Lang.locale))
                             r.scale = 2
                             if let img = r.nsImage, let t = img.tiffRepresentation, let b = NSBitmapImageRep(data: t),
                                let png = b.representation(using: .png, properties: [:]) {
@@ -70,7 +70,7 @@ extension EmberApp {
                             window.isReleasedWhenClosed = false
                             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
                             let view = NSHostingView(rootView: v.environmentObject(store).frame(width: w, height: h)
-                                .background(Color(nsColor: .windowBackgroundColor)))
+                                .background(Color(nsColor: .windowBackgroundColor)).environment(\.locale, Lang.locale))
                             window.contentView = view
                             window.orderBack(nil)
                             RunLoop.main.run(until: Date().addingTimeInterval(1.5))
@@ -97,7 +97,7 @@ extension EmberApp {
                         filtered.period.range = .custom
                         for (w, dark) in [(600.0, false), (900.0, true)] {
                             saveWindow(FilterBar(ui: filtered, isEmpty: !dark).padding(20), "filters-\(Int(w))", w: w, h: 160, dark: dark)
-                            save(Rankings(ui: filtered, provider: nil, models: "Modèles", projects: "Projets", tint: .orange).padding(20),
+                            save(Rankings(ui: filtered, provider: nil, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: .orange).padding(20),
                                  "rankings-\(Int(w))", w: w, dark: dark)
                         }
                         save(OverviewPage(data: store.filtered(filtered.filter(provider: nil)), ui: filtered).padding(20),

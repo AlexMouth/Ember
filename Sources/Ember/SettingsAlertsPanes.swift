@@ -9,73 +9,73 @@ struct AlertsPane: View {
 
     var forecastRange: String {
         let f = store.monthForecast
-        return f.hasRange ? " (probablement entre \(money(f.low)) et \(money(f.high)))" : ""
+        return f.hasRange ? tr(" (probablement entre \(money(f.low)) et \(money(f.high)))", " (probably between \(money(f.low)) and \(money(f.high)))") : ""
     }
 
     var body: some View {
         let budget = store.monthlyBudget
         let spent = store.monthCost
-        SettingsGroup("Budget mensuel", footer: "Notification à 80 % puis à 100 % du budget. Le dépassement prévu est signalé une fois par mois, à partir du 5. Laisse 0 pour désactiver ces alertes.") {
-            SettingsRow(symbol: "dollarsign.circle", title: "Budget", detail: "En équivalent API (USD).") {
-                TextField("Aucun", value: store.$monthlyBudget, format: .currency(code: "USD").precision(.fractionLength(0)))
+        SettingsGroup(tr("Budget mensuel", "Monthly budget"), footer: tr("Notification à 80 % puis à 100 % du budget. Le dépassement prévu est signalé une fois par mois, à partir du 5. Laisse 0 pour désactiver ces alertes.", "Notification at 80% then at 100% of the budget. A forecast overrun is flagged once a month, from the 5th. Leave 0 to turn these alerts off.")) {
+            SettingsRow(symbol: "dollarsign.circle", title: "Budget", detail: tr("En équivalent API (USD).", "As API-equivalent cost (USD).")) {
+                TextField(tr("Aucun", "None"), value: store.$monthlyBudget, format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                     .textFieldStyle(.roundedBorder)
-                    .accessibilityLabel("Budget mensuel")
+                    .accessibilityLabel(tr("Budget mensuel", "Monthly budget"))
             }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Ce mois-ci").foregroundStyle(.secondary)
+                    Text(tr("Ce mois-ci", "This month")).foregroundStyle(.secondary)
                     Spacer()
                     Text(money(spent)).font(.title3.weight(.semibold)).monospacedDigit()
-                    if budget > 0 { Text("sur \(money(budget))").foregroundStyle(.secondary) }
+                    if budget > 0 { Text(tr("sur \(money(budget))", "of \(money(budget))")).foregroundStyle(.secondary) }
                 }
                 if budget > 0 {
                     let f = min(spent / budget, 1)
                     ProgressView(value: f).tint(f >= 1 ? .red : f >= 0.8 ? .orange : .green)
                 }
-                Text("Projection en fin de mois : \(money(store.monthProjection))" + forecastRange).font(.caption).foregroundStyle(.secondary)
+                Text(tr("Projection en fin de mois : \(money(store.monthProjection))", "Month-end projection: \(money(store.monthProjection))") + forecastRange).font(.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
-            SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: "Prévenir si le budget risque d'être dépassé") {
-                Toggle("Prévenir si le budget risque d'être dépassé", isOn: store.$budgetForecast).labelsHidden().toggleStyle(.switch)
+            SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: tr("Prévenir si le budget risque d'être dépassé", "Warn if the budget may be exceeded")) {
+                Toggle(tr("Prévenir si le budget risque d'être dépassé", "Warn if the budget may be exceeded"), isOn: store.$budgetForecast).labelsHidden().toggleStyle(.switch)
             }
             .disabled(budget <= 0)
         }
         ProjectBudgetsGroup()
-        SettingsGroup("Quotas d'abonnement", footer: "Chaque alerte est envoyée une seule fois par fenêtre (5 h, hebdomadaire…). L'épuisement prévu tient compte du rythme depuis le début de la fenêtre : une courte période intense peut le déclencher.") {
-            SettingsRow(symbol: "exclamationmark.triangle", title: "Prévenir quand il reste") {
-                Picker("Prévenir quand il reste", selection: store.$quotaAlert) {
-                    Text("Jamais").tag(0)
-                    ForEach([30, 20, 10, 5], id: \.self) { Text("\($0) %").tag($0) }
+        SettingsGroup(tr("Quotas d'abonnement", "Subscription quotas"), footer: tr("Chaque alerte est envoyée une seule fois par fenêtre (5 h, hebdomadaire…). L'épuisement prévu tient compte du rythme depuis le début de la fenêtre : une courte période intense peut le déclencher.", "Each alert is sent only once per window (5h, weekly…). The forecast run-out uses the pace since the window began: a short intense burst can trigger it.")) {
+            SettingsRow(symbol: "exclamationmark.triangle", title: tr("Prévenir quand il reste", "Warn when remaining")) {
+                Picker(tr("Prévenir quand il reste", "Warn when remaining"), selection: store.$quotaAlert) {
+                    Text(tr("Jamais", "Never")).tag(0)
+                    ForEach([30, 20, 10, 5], id: \.self) { Text("\($0)\(Lang.percent)").tag($0) }
                 }
                 .labelsHidden().fixedSize()
             }
-            SettingsRow(symbol: "xmark.octagon", title: "Prévenir quand la limite est atteinte") {
-                Toggle("Prévenir quand la limite est atteinte", isOn: store.$quotaAlertFull).labelsHidden().toggleStyle(.switch)
+            SettingsRow(symbol: "xmark.octagon", title: tr("Prévenir quand la limite est atteinte", "Warn when the limit is reached")) {
+                Toggle(tr("Prévenir quand la limite est atteinte", "Warn when the limit is reached"), isOn: store.$quotaAlertFull).labelsHidden().toggleStyle(.switch)
             }
-            SettingsRow(symbol: "chart.line.downtrend.xyaxis", title: "Prévenir si le quota risque de s'épuiser",
-                        detail: "Si, à ce rythme, il ne tient pas jusqu'à sa réinitialisation.") {
-                Toggle("Prévenir si le quota risque de s'épuiser", isOn: store.$quotaAlertRunOut).labelsHidden().toggleStyle(.switch)
+            SettingsRow(symbol: "chart.line.downtrend.xyaxis", title: tr("Prévenir si le quota risque de s'épuiser", "Warn if the quota may run out"),
+                        detail: tr("Si, à ce rythme, il ne tient pas jusqu'à sa réinitialisation.", "If, at this pace, it won’t last until it resets.")) {
+                Toggle(tr("Prévenir si le quota risque de s'épuiser", "Warn if the quota may run out"), isOn: store.$quotaAlertRunOut).labelsHidden().toggleStyle(.switch)
             }
-            SettingsRow(symbol: "arrow.counterclockwise", title: "Prévenir quand le quota est de nouveau disponible",
-                        detail: "Après avoir atteint sa limite.") {
-                Toggle("Prévenir quand le quota est de nouveau disponible", isOn: store.$quotaAlertBack).labelsHidden().toggleStyle(.switch)
+            SettingsRow(symbol: "arrow.counterclockwise", title: tr("Prévenir quand le quota est de nouveau disponible", "Warn when the quota is available again"),
+                        detail: tr("Après avoir atteint sa limite.", "After it hit its limit.")) {
+                Toggle(tr("Prévenir quand le quota est de nouveau disponible", "Warn when the quota is available again"), isOn: store.$quotaAlertBack).labelsHidden().toggleStyle(.switch)
             }
         }
-        SettingsGroup("Bilan de la semaine", footer: "Envoyé le lundi à partir de 8 h, ou plus tard dans la semaine si ton Mac était éteint. Une semaine sans dépense n'a pas de bilan.") {
-            SettingsRow(symbol: "calendar", title: "Recevoir le bilan de la semaine",
-                        detail: "Dépense du lundi au dimanche, évolution et projet principal.") {
-                Toggle("Recevoir le bilan de la semaine", isOn: store.$weekReport).labelsHidden().toggleStyle(.switch)
+        SettingsGroup(tr("Bilan de la semaine", "Weekly summary"), footer: tr("Envoyé le lundi à partir de 8 h, ou plus tard dans la semaine si ton Mac était éteint. Une semaine sans dépense n'a pas de bilan.", "Sent on Monday from 8 AM, or later in the week if your Mac was off. A week with no spend has no summary.")) {
+            SettingsRow(symbol: "calendar", title: tr("Recevoir le bilan de la semaine", "Get the weekly summary"),
+                        detail: tr("Dépense du lundi au dimanche, évolution et projet principal.", "Spend from Monday to Sunday, trend and top project.")) {
+                Toggle(tr("Recevoir le bilan de la semaine", "Get the weekly summary"), isOn: store.$weekReport).labelsHidden().toggleStyle(.switch)
             }
         }
         SettingsGroup {
-            SettingsRow(symbol: "bell", title: "Tester les notifications",
-                        detail: flags.noticeTesting ? "Envoi…" : flags.noticeTested && store.noticeProblem == nil
-                            ? "Notification envoyée. Si elle n'apparaît pas, regarde le mode Concentration et le style des alertes d'Ember."
-                            : "Envoie une notification d'essai.") {
-                Button("Envoyer") {
+            SettingsRow(symbol: "bell", title: tr("Tester les notifications", "Test notifications"),
+                        detail: flags.noticeTesting ? tr("Envoi…", "Sending…") : flags.noticeTested && store.noticeProblem == nil
+                            ? tr("Notification envoyée. Si elle n'apparaît pas, regarde le mode Concentration et le style des alertes d'Ember.", "Notification sent. If it doesn’t show up, check Focus mode and Ember’s alert style.")
+                            : tr("Envoie une notification d'essai.", "Sends a test notification.")) {
+                Button(tr("Envoyer", "Send")) {
                     flags.noticeTesting = true
-                    store.notify(Notice(title: "Ember", body: "Les notifications fonctionnent.", id: "test-" + UUID().uuidString)) { _ in
+                    store.notify(Notice(title: "Ember", body: tr("Les notifications fonctionnent.", "Notifications work."), id: "test-" + UUID().uuidString)) { _ in
                         flags.noticeTesting = false
                         flags.noticeTested = true
                     }
@@ -86,7 +86,7 @@ struct AlertsPane: View {
                 HStack(spacing: 12) {
                     WarningText(problem)
                     Spacer()
-                    Button("Ouvrir les réglages de macOS") { Notifier.openSystemSettings() }
+                    Button(tr("Ouvrir les réglages de macOS", "Open macOS Settings")) { Notifier.openSystemSettings() }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
             }
@@ -101,10 +101,10 @@ struct ClaudePane: View {
 
     var body: some View {
         if store.liveClaude { statusCard }
-        SettingsGroup("Quota en direct",
-                      footer: "Ember demande le quota à Claude Code, qu'il lance brièvement en arrière-plan, sans envoyer de message à Claude. Claude Code utilise sa propre connexion : Ember n'a pas accès à tes identifiants. Il faut l'avoir installé et connecté avec un abonnement Claude. Désactivé, la session 5 h est estimée à partir de ta consommation.") {
-            SettingsRow(symbol: "antenna.radiowaves.left.and.right", title: "Lire le quota réel du compte Claude") {
-                Toggle("Lire le quota réel du compte Claude", isOn: store.$liveClaude).labelsHidden().toggleStyle(.switch)
+        SettingsGroup(tr("Quota en direct", "Live quota"),
+                      footer: tr("Ember demande le quota à Claude Code, qu'il lance brièvement en arrière-plan, sans envoyer de message à Claude. Claude Code utilise sa propre connexion : Ember n'a pas accès à tes identifiants. Il faut l'avoir installé et connecté avec un abonnement Claude. Désactivé, la session 5 h est estimée à partir de ta consommation.", "Ember asks Claude Code for the quota, running it briefly in the background, without sending any message to Claude. Claude Code uses its own sign-in: Ember has no access to your credentials. It must be installed and signed in with a Claude subscription. When off, the 5-hour session is estimated from your usage.")) {
+            SettingsRow(symbol: "antenna.radiowaves.left.and.right", title: tr("Lire le quota réel du compte Claude", "Read the real Claude account quota")) {
+                Toggle(tr("Lire le quota réel du compte Claude", "Read the real Claude account quota"), isOn: store.$liveClaude).labelsHidden().toggleStyle(.switch)
                     .onChange(of: store.liveClaude) { store.retryLive() }
             }
         }
@@ -113,17 +113,17 @@ struct ClaudePane: View {
     private var statusCard: some View {
         let (color, symbol, title, detail): (Color, String, String, String) = switch store.liveProblem {
         case nil where store.liveStatus == "OK":
-            (.green, "checkmark", "Connecté", "Le quota affiché est celui de ton compte, lu en direct.")
+            (.green, "checkmark", tr("Connecté", "Connected"), tr("Le quota affiché est celui de ton compte, lu en direct.", "The quota shown is your account’s, read live."))
         case nil:
-            (.gray, "hourglass", "En attente", "Première lecture en cours…")
+            (.gray, "hourglass", tr("En attente", "Waiting"), tr("Première lecture en cours…", "First reading in progress…"))
         case .notInstalled:
-            (.orange, "arrow.down.circle", "Claude Code introuvable",
-             "Ember lit le quota avec Claude Code, la version du Terminal. Installe-le, puis connecte-toi avec ton abonnement Claude.")
+            (.orange, "arrow.down.circle", tr("Claude Code introuvable", "Claude Code not found"),
+             tr("Ember lit le quota avec Claude Code, la version du Terminal. Installe-le, puis connecte-toi avec ton abonnement Claude.", "Ember reads the quota with Claude Code, the Terminal version. Install it, then sign in with your Claude subscription."))
         case .unavailable:
-            (.red, "xmark", "Pas de quota", store.liveStatus)
+            (.red, "xmark", tr("Pas de quota", "No quota"), store.liveStatus)
         case .failed:
-            (.orange, "exclamationmark.triangle", "Lecture impossible",
-             store.liveStatus + " Ember réessaiera tout seul. Si cela dure, ouvre Claude Code pour vérifier ta connexion.")
+            (.orange, "exclamationmark.triangle", tr("Lecture impossible", "Can’t read"),
+             store.liveStatus + tr(" Ember réessaiera tout seul. Si cela dure, ouvre Claude Code pour vérifier ta connexion.", " Ember will try again on its own. If it lasts, open Claude Code to check your sign-in."))
         }
         return HStack(alignment: .top, spacing: 14) {
             Image(systemName: symbol)
@@ -137,7 +137,7 @@ struct ClaudePane: View {
                 if let problem = store.liveProblem {
                     HStack {
                         Button(problem.fixTitle) { problem.fix() }.emberProminent().tint(.orange)
-                        Button("Réessayer") { store.retryLive() }.disabled(store.liveRetrying)
+                        Button(tr("Réessayer", "Try again")) { store.retryLive() }.disabled(store.liveRetrying)
                         if store.liveRetrying { ProgressView().controlSize(.small) }
                     }
                     .padding(.top, 6)
@@ -156,10 +156,10 @@ struct ClaudeLinkStatus: View {
     @EnvironmentObject var store: Store
     var body: some View {
         let (c, t): (Color, String) = switch store.liveProblem {
-        case nil: store.liveStatus == "OK" ? (.green, "Connecté") : (.gray, "En attente")
-        case .notInstalled: (.orange, "Introuvable")
-        case .unavailable: (.red, "Pas de quota")
-        case .failed: (.orange, "Lecture impossible")
+        case nil: store.liveStatus == "OK" ? (.green, tr("Connecté", "Connected")) : (.gray, tr("En attente", "Waiting"))
+        case .notInstalled: (.orange, tr("Introuvable", "Not found"))
+        case .unavailable: (.red, tr("Pas de quota", "No quota"))
+        case .failed: (.orange, tr("Lecture impossible", "Can’t read"))
         }
         HStack(spacing: 6) {
             Circle().fill(c).frame(width: 8, height: 8)

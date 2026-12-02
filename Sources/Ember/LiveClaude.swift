@@ -99,7 +99,7 @@ actor LiveClaude {
 
     private static func fetch() async -> Outcome {
         guard let path = ClaudeCLI.locate() else {
-            return .failure(LiveError(kind: .notInstalled, message: "Claude Code est introuvable sur ce Mac."))
+            return .failure(LiveError(kind: .notInstalled, message: tr("Claude Code est introuvable sur ce Mac.", "Claude Code can't be found on this Mac.")))
         }
         return await withCheckedContinuation { c in
             // Blocking I/O: keep it off Swift's small cooperative pool.
@@ -135,7 +135,7 @@ actor LiveClaude {
         // Writing to a process that already quit must be an error, not a SIGPIPE that kills Ember.
         _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
         do { try p.run() } catch {
-            return .failure(LiveError(message: "Impossible de lancer Claude Code : \(error.localizedDescription)"))
+            return .failure(LiveError(message: tr("Impossible de lancer Claude Code : \(error.localizedDescription)", "Couldn't start Claude Code: \(error.localizedDescription)")))
         }
         defer {
             // End of input is the normal way out. Signals are a last resort, and only for this process.
@@ -153,7 +153,7 @@ actor LiveClaude {
             line.append(10)
             return (try? input.fileHandleForWriting.write(contentsOf: line)) != nil
         }
-        let gone = LiveError(message: "Claude Code s'est arrêté sans donner le quota. S'il est ancien, mets-le à jour.")
+        let gone = LiveError(message: tr("Claude Code s'est arrêté sans donner le quota. S'il est ancien, mets-le à jour.", "Claude Code stopped without giving the quota. If it's old, update it."))
         guard send("init", ["subtype": "initialize"]) else { return .failure(gone) }
 
         let fd = output.fileHandleForReading.fileDescriptor
@@ -175,7 +175,7 @@ actor LiveClaude {
             var poller = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
             let ready = left > .zero ? poll(&poller, 1, Int32((left / .milliseconds(1)).rounded(.up))) : 0
             if ready < 0, errno == EINTR { continue }
-            if ready == 0 { return .failure(LiveError(message: "Claude Code n'a pas répondu à temps.")) }
+            if ready == 0 { return .failure(LiveError(message: tr("Claude Code n'a pas répondu à temps.", "Claude Code didn't answer in time."))) }
             let n = Darwin.read(fd, &chunk, chunk.count)
             if n < 0, errno == EINTR { continue }
             guard n > 0, buffer.count < 4_000_000 else { return .failure(gone) }
@@ -189,21 +189,21 @@ actor LiveClaude {
               o["type"] as? String == "control_response",
               let r = o["response"] as? [String: Any], let id = r["request_id"] as? String else { return nil }
         guard r["subtype"] as? String == "success" else {
-            return (id, .failure(LiveError(message: "Claude Code n'a pas accepté la demande de quota. S'il est ancien, mets-le à jour.")))
+            return (id, .failure(LiveError(message: tr("Claude Code n'a pas accepté la demande de quota. S'il est ancien, mets-le à jour.", "Claude Code didn't accept the quota request. If it's old, update it."))))
         }
         return (id, .success(r["response"] as? [String: Any] ?? [:]))
     }
 
     /// Turns a `get_usage` answer into quota windows.
     static func parse(_ usage: [String: Any]) -> Result<[QuotaWindow], LiveError> {
-        let unexpected = LiveError(message: "Réponse inattendue de Claude Code : cette version n'est peut-être pas prise en charge.")
+        let unexpected = LiveError(message: tr("Réponse inattendue de Claude Code : cette version n'est peut-être pas prise en charge.", "Unexpected answer from Claude Code: this version may not be supported."))
         guard let available = usage["rate_limits_available"] as? Bool else { return .failure(unexpected) }
         guard available else {
-            return .failure(LiveError(kind: .unavailable, message: "Claude Code ne donne pas de quota : il faut qu'il soit connecté avec un abonnement Claude."))
+            return .failure(LiveError(kind: .unavailable, message: tr("Claude Code ne donne pas de quota : il faut qu'il soit connecté avec un abonnement Claude.", "Claude Code gives no quota: it must be signed in with a Claude subscription.")))
         }
         guard let raw = usage["rate_limits"] else { return .failure(unexpected) }
         if raw is NSNull {
-            return .failure(LiveError(message: "Claude Code n'a pas pu lire le quota, sans préciser pourquoi."))
+            return .failure(LiveError(message: tr("Claude Code n'a pas pu lire le quota, sans préciser pourquoi.", "Claude Code couldn't read the quota, without saying why.")))
         }
         guard let limits = raw as? [String: Any], limits["five_hour"] != nil || limits["seven_day"] != nil else {
             return .failure(unexpected)
@@ -211,7 +211,7 @@ actor LiveClaude {
         // When the service cannot be reached, Claude Code answers with a level up to 1 h old and leaves `limits` out.
         // Dating that level from now would be wrong. With `limits`, the level is at most 1 min old.
         guard limits["limits"] != nil else {
-            return .failure(LiveError(message: "Claude Code n'a pas pu obtenir de relevé récent."))
+            return .failure(LiveError(message: tr("Claude Code n'a pas pu obtenir de relevé récent.", "Claude Code couldn't get a recent reading.")))
         }
         var out: [QuotaWindow] = []
         for (key, label) in [("five_hour", "5 h"), ("seven_day", "7 j")] {

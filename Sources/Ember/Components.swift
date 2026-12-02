@@ -19,8 +19,8 @@ struct DetectedRow: View {
             ProviderIcon(id: p.id, symbol: p.symbol, size: 16)
             Text(p.name).font(.callout)
             Spacer()
-            if isRunning(p) { Circle().fill(.green).frame(width: 7, height: 7); Text("ouvert").font(.caption).foregroundStyle(.secondary) }
-            else { Text("installé").font(.caption).foregroundStyle(.tertiary) }
+            if isRunning(p) { Circle().fill(.green).frame(width: 7, height: 7); Text(tr("ouvert", "open")).font(.caption).foregroundStyle(.secondary) }
+            else { Text(tr("installé", "installed")).font(.caption).foregroundStyle(.tertiary) }
         }
     }
 }
@@ -30,7 +30,7 @@ struct ReadingPage: View {
     var body: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text("Lecture des journaux en cours…").font(.callout).foregroundStyle(.secondary)
+            Text(tr("Lecture des journaux en cours…", "Reading logs…")).font(.callout).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
@@ -47,15 +47,15 @@ struct DetectedPage: View {
                     Text(p.name).font(.title2.weight(.semibold))
                     HStack(spacing: 6) {
                         Circle().fill(isRunning(p) ? Color.green : Color.gray).frame(width: 7, height: 7)
-                        Text(isRunning(p) ? "En cours d'utilisation" : "Installé").font(.callout).foregroundStyle(.secondary)
+                        Text(isRunning(p) ? tr("En cours d'utilisation", "In use") : tr("Installé", "Installed")).font(.callout).foregroundStyle(.secondary)
                     }
                 }
             }
-            Section_(title: "Suivi") {
+            Section_(title: tr("Suivi", "Tracking")) {
                 AnyView(VStack(alignment: .leading, spacing: 8) {
-                    Text("Ember voit cette IA sur ton Mac, mais elle ne laisse aucun compteur de tokens ni de quota lisible en local (l'usage est géré côté serveur). Aucune dépense ne peut donc être calculée.")
+                    Text(tr("Ember voit cette IA sur ton Mac, mais elle ne laisse aucun compteur de tokens ni de quota lisible en local (l'usage est géré côté serveur). Aucune dépense ne peut donc être calculée.", "Ember sees this AI on your Mac, but it leaves no token or quota counter readable locally (usage is tracked on the server). So no spend can be calculated."))
                         .font(.callout).foregroundStyle(.secondary)
-                    Text("Lit : " + p.paths.joined(separator: " · ")).font(.caption2).foregroundStyle(.tertiary)
+                    Text(tr("Lit : ", "Reads: ") + p.paths.joined(separator: " · ")).font(.caption2).foregroundStyle(.tertiary)
                 })
             }
         }
@@ -129,19 +129,19 @@ struct QuotaMissing: View {
     let provider: String
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("Quota indisponible", systemImage: "gauge.with.dots.needle.0percent").font(.headline)
+            Label(tr("Quota indisponible", "Quota unavailable"), systemImage: "gauge.with.dots.needle.0percent").font(.headline)
             if provider == "claude" {
-                Text("Ember n'a pas de relevé récent du quota Claude. La lecture en direct passe par Claude Code, qui doit être installé et connecté avec un abonnement Claude. L'historique se construit ensuite tout seul.")
+                Text(tr("Ember n'a pas de relevé récent du quota Claude. La lecture en direct passe par Claude Code, qui doit être installé et connecté avec un abonnement Claude. L'historique se construit ensuite tout seul.", "Ember has no recent reading of the Claude quota. Live reading goes through Claude Code, which must be installed and signed in with a Claude subscription. The history then builds up on its own."))
                     .font(.callout).foregroundStyle(.secondary)
                 HStack {
-                    Button(store.liveClaude ? "Lecture activée — actualiser" : "Activer la lecture en direct") {
+                    Button(store.liveClaude ? tr("Lecture activée — actualiser", "Reading on — refresh") : tr("Activer la lecture en direct", "Turn on live reading")) {
                         if store.liveClaude { store.retryLive() } else { store.liveClaude = true; store.refresh() }
                     }
                     .disabled(store.liveRetrying)
                     if !store.liveStatus.isEmpty { Text(store.liveStatus).font(.caption).foregroundStyle(.secondary) }
                 }
             } else {
-                Text("Aucun relevé de quota local récent pour cette source.").font(.callout).foregroundStyle(.secondary)
+                Text(tr("Aucun relevé de quota local récent pour cette source.", "No recent local quota reading for this source.")).font(.callout).foregroundStyle(.secondary)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)
@@ -156,9 +156,9 @@ struct SessionCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(s.isLive ? Color.green : Color.gray).frame(width: 7, height: 7)
-                Text(s.isLive ? "Session en cours" : "Dernière session").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(s.isLive ? tr("Session en cours", "Current session") : tr("Dernière session", "Last session")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
-                Text(s.isLive ? "active" : s.last.formatted(.relative(presentation: .named))).font(.caption).foregroundStyle(.tertiary)
+                Text(s.isLive ? "active" : s.last.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Lang.locale))).font(.caption).foregroundStyle(.tertiary)
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(s.projectTitle).font(.callout.weight(.semibold)).lineLimit(1)
@@ -167,9 +167,9 @@ struct SessionCard: View {
             }
             HStack(spacing: 12) {
                 Label(durationText(s.active), systemImage: "clock").lineLimit(1).fixedSize()
-                    .help("Temps actif, sans les pauses de 10 min ou plus. Commencée le "
-                          + s.start.formatted(.dateTime.day().month().hour().minute()) + ".")
-                    .accessibilityLabel("Temps actif : " + durationText(s.active))
+                    .help(tr("Temps actif, sans les pauses de 10 min ou plus. Commencée le ", "Active time, without breaks of 10 min or more. Started on ")
+                          + s.start.formatted(Date.FormatStyle(locale: Lang.locale).day().month().hour().minute()) + ".")
+                    .accessibilityLabel(tr("Temps actif : ", "Active time: ") + durationText(s.active))
                 Label(compact(s.tokens), systemImage: "circle.grid.2x2").fixedSize()
                     .accessibilityLabel(compact(s.tokens) + " tokens")
                 Label("\(s.messages) msg", systemImage: "bubble.left").fixedSize()
@@ -200,11 +200,11 @@ struct SessionHistory: View {
         let all = list.sort.sorted(SessionInfo.search(period, list.query))
         let shown = all.prefix(list.count)
         if !period.isEmpty {
-            Section_(title: "Sessions", trailing: list.isSearching ? "\(all.count) sur \(period.count)" : "\(period.count)") {
+            Section_(title: "Sessions", trailing: list.isSearching ? tr("\(all.count) sur \(period.count)", "\(all.count) of \(period.count)") : "\(period.count)") {
                 AnyView(VStack(alignment: .leading, spacing: 10) {
                     controls(search: period.count > 1 || list.isSearching, export: all)
                     if all.isEmpty {
-                        Text("Aucune session ne correspond à « \(list.query.trimmingCharacters(in: .whitespaces)) ».")
+                        Text(tr("Aucune session ne correspond à « \(list.query.trimmingCharacters(in: .whitespaces)) ».", "No session matches “\(list.query.trimmingCharacters(in: .whitespaces))”."))
                             .font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -219,12 +219,12 @@ struct SessionHistory: View {
                                 list.count = more > 0 ? shown.count + more : ListLength.start
                             }
                         } label: {
-                            Label(more > 0 ? "Afficher \(more) de plus" : "Afficher moins",
+                            Label(more > 0 ? tr("Afficher \(more) de plus", "Show \(more) more") : tr("Afficher moins", "Show less"),
                                   systemImage: more > 0 ? "chevron.down" : "chevron.up").font(.caption.weight(.medium))
                         }.buttonStyle(.borderless)
                     }
-                    Text("Le coût et les tokens portent sur toute la session, même si elle dépasse la période choisie. Le modèle est celui du dernier message"
-                         + (ui.model == nil ? "." : " : le filtre par modèle ne s'applique pas ici."))
+                    Text(tr("Le coût et les tokens portent sur toute la session, même si elle dépasse la période choisie. Le modèle est celui du dernier message", "Cost and tokens cover the whole session, even if it goes beyond the chosen period. The model is the one of the last message")
+                         + (ui.model == nil ? "." : tr(" : le filtre par modèle ne s'applique pas ici.", ": the model filter doesn't apply here.")))
                         .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
                 })
             }
@@ -235,25 +235,25 @@ struct SessionHistory: View {
     private func controls(search: Bool, export: [SessionInfo]) -> some View {
         HStack(spacing: 8) {
             if search {
-                TextField("Rechercher dans les sessions", text: $list.query, prompt: Text("Projet ou modèle"))
+                TextField(tr("Rechercher dans les sessions", "Search sessions"), text: $list.query, prompt: Text(tr("Projet ou modèle", "Project or model")))
                     .textFieldStyle(.roundedBorder).labelsHidden().frame(maxWidth: 260)
                 if list.isSearching {
-                    Button("Effacer") { list.query = "" }.buttonStyle(.borderless).fixedSize()
-                        .accessibilityLabel("Effacer la recherche")
+                    Button(tr("Effacer", "Clear")) { list.query = "" }.buttonStyle(.borderless).fixedSize()
+                        .accessibilityLabel(tr("Effacer la recherche", "Clear search"))
                 }
             }
             Spacer(minLength: 8)
             if search {
-                Picker("Trier les sessions", selection: $list.sort) {
-                    ForEach(SessionSort.allCases) { Text($0.rawValue).tag($0) }
+                Picker(tr("Trier les sessions", "Sort sessions"), selection: $list.sort) {
+                    ForEach(SessionSort.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.menu).labelsHidden().fixedSize()
-                .help("« Plus longues » compte le temps actif, sans les pauses de 10 min ou plus.")
+                .help(tr("« Plus longues » compte le temps actif, sans les pauses de 10 min ou plus.", "“Longest” counts active time, without breaks of 10 min or more."))
             }
             Button { store.exportSessions(export) } label: { Image(systemName: "square.and.arrow.up") }
                 .buttonStyle(.borderless).disabled(export.isEmpty)
-                .help("Exporter ces \(export.count) session\(export.count > 1 ? "s" : "") en CSV")
-                .accessibilityLabel("Exporter les sessions en CSV")
+                .help(tr("Exporter ces \(export.count) session\(export.count > 1 ? "s" : "") en CSV", "Export these \(export.count) session\(export.count > 1 ? "s" : "") to CSV"))
+                .accessibilityLabel(tr("Exporter les sessions en CSV", "Export sessions to CSV"))
         }
     }
 
@@ -262,15 +262,15 @@ struct SessionHistory: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if s.isLive {
-                        Circle().fill(Color.green).frame(width: 7, height: 7).accessibilityLabel("En cours")
+                        Circle().fill(Color.green).frame(width: 7, height: 7).accessibilityLabel(tr("En cours", "In progress"))
                     }
                     Text(s.projectTitle).font(.callout.weight(.medium)).lineLimit(1)
                 }
                 HStack(spacing: 10) {
-                    Text(s.start.formatted(.dateTime.day().month().year().hour().minute())).fixedSize()
+                    Text(s.start.formatted(Date.FormatStyle(locale: Lang.locale).day().month().year().hour().minute())).fixedSize()
                     Label(durationText(s.active), systemImage: "clock").fixedSize()
-                        .help("Temps actif, sans les pauses de 10 min ou plus.")
-                        .accessibilityLabel("Temps actif : " + durationText(s.active))
+                        .help(tr("Temps actif, sans les pauses de 10 min ou plus.", "Active time, without breaks of 10 min or more."))
+                        .accessibilityLabel(tr("Temps actif : ", "Active time: ") + durationText(s.active))
                     Label(compact(s.tokens), systemImage: "circle.grid.2x2").fixedSize()
                         .accessibilityLabel(compact(s.tokens) + " tokens")
                     Text(s.model).lineLimit(1).foregroundStyle(.tertiary)
@@ -306,14 +306,14 @@ final class SessionListState: ObservableObject {
 /// Opens Terminal on Claude Code through a throwaway .command file (no Automation permission needed).
 /// `/login` is for an account that is signed out or has no usable sign-in.
 enum ClaudeLink {
-    static let installPage = URL(string: "https://code.claude.com/docs/fr/setup")!
+    static let installPage = URL(string: tr("https://code.claude.com/docs/fr/setup", "https://code.claude.com/docs/en/setup"))!
 
     /// Uses the same `claude` as the readings: nvm and others only add theirs to the PATH of interactive shells.
     static func script(login: Bool, path: String?) -> String {
         func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         var lines = ["#!/bin/zsh -l", "clear"]
         if let path { lines.append("export PATH=\(quoted((path as NSString).deletingLastPathComponent)):\"$PATH\"") }
-        if login { lines.append("echo \"Connexion de Claude Code…\"") }
+        if login { lines.append("echo \"" + tr("Connexion de Claude Code…", "Signing in to Claude Code…") + "\"") }
         lines.append((path.map(quoted) ?? "claude") + (login ? " /login" : ""))
         return lines.joined(separator: "\n") + "\n"
     }
@@ -330,9 +330,9 @@ extension LiveError.Kind {
     /// What the user can do about the problem.
     var fixTitle: String {
         switch self {
-        case .notInstalled: "Installer Claude Code"
-        case .unavailable: "Se connecter"
-        case .failed: "Ouvrir Claude Code"
+        case .notInstalled: tr("Installer Claude Code", "Install Claude Code")
+        case .unavailable: tr("Se connecter", "Sign in")
+        case .failed: tr("Ouvrir Claude Code", "Open Claude Code")
         }
     }
 

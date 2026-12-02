@@ -12,7 +12,7 @@ final class HotKey: ObservableObject {
     enum Choice: String, CaseIterable, Identifiable {
         case off = "", controlOption = "⌃⌥E", controlOptionCommand = "⌃⌥⌘E", optionShiftCommand = "⌥⇧⌘E"
         var id: String { rawValue }
-        var title: String { self == .off ? "Désactivé" : rawValue }
+        var title: String { self == .off ? tr("Désactivé", "Off") : rawValue }
         var modifiers: Int {
             switch self {
             case .off: 0
@@ -54,8 +54,8 @@ final class HotKey: ObservableObject {
         }
         if status != noErr {
             problem = status == OSStatus(eventHotKeyExistsErr)
-                ? "Ce raccourci est déjà pris par une autre app. Choisis-en un autre."
-                : "macOS a refusé ce raccourci (erreur \(status)). Choisis-en un autre."
+                ? tr("Ce raccourci est déjà pris par une autre app. Choisis-en un autre.", "This shortcut is already taken by another app. Pick another one.")
+                : tr("macOS a refusé ce raccourci (erreur \(status)). Choisis-en un autre.", "macOS refused this shortcut (error \(status)). Pick another one.")
         }
     }
 

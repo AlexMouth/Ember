@@ -3,6 +3,8 @@
 # does not find the swift-testing macro plugin or framework on its own, so point it there.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# The tests check the French texts, whatever the language of the Mac running them.
+export EMBER_LANG=${EMBER_LANG:-fr}
 DEV=$(xcode-select -p)
 PLUGINS=$DEV/usr/lib/swift/host/plugins/testing
 FW=$DEV/Library/Developer/Frameworks

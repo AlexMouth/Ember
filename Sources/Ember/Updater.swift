@@ -128,7 +128,7 @@ final class Updater: ObservableObject {
                 guard (resp as? HTTPURLResponse)?.statusCode == 200,
                       let j = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let tag = j["tag_name"] as? String else {
-                    throw Self.error("Impossible de lire la dernière version (dépôt privé ou hors ligne).")
+                    throw Self.error(tr("Impossible de lire la dernière version (dépôt privé ou hors ligne).", "Can't read the latest version (private repository or offline)."))
                 }
                 let v = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
                 let urls = (j["assets"] as? [[String: Any]] ?? []).compactMap { $0["browser_download_url"] as? String }
@@ -159,15 +159,15 @@ final class Updater: ObservableObject {
         guard case .available(let version, let url) = state else { return }
         let target = Bundle.main.bundleURL
         guard target.pathExtension == "app", !target.path.contains("/.build/") else {
-            state = .failed("Ember ne tourne pas depuis une app installée. Installe-la dans /Applications pour activer la mise à jour.")
+            state = .failed(tr("Ember ne tourne pas depuis une app installée. Installe-la dans /Applications pour activer la mise à jour.", "Ember isn't running from an installed app. Install it in /Applications to turn on updates."))
             return
         }
         guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
-            state = .failed("Dossier d'installation non modifiable : \(target.deletingLastPathComponent().path)")
+            state = .failed(tr("Dossier d'installation non modifiable : \(target.deletingLastPathComponent().path)", "Install folder can't be changed: \(target.deletingLastPathComponent().path)"))
             return
         }
         guard let sigURL = signatureURL else {
-            state = .failed("Cette version n'est pas signée : mise à jour refusée. Télécharge-la manuellement depuis GitHub.")
+            state = .failed(tr("Cette version n'est pas signée : mise à jour refusée. Télécharge-la manuellement depuis GitHub.", "This version isn't signed: update refused. Download it yourself from GitHub."))
             return
         }
         state = .downloading(0)
@@ -178,7 +178,7 @@ final class Updater: ObservableObject {
                 var sigReq = URLRequest(url: sigURL); sigReq.timeoutInterval = 15
                 let (sigData, sigResp) = try await Self.session.data(for: sigReq)
                 guard (sigResp as? HTTPURLResponse)?.statusCode == 200, sigData.count < 1024 else {
-                    throw Self.error("Signature de la mise à jour illisible.")
+                    throw Self.error(tr("Signature de la mise à jour illisible.", "The update's signature can't be read."))
                 }
                 let signature = String(decoding: sigData, as: UTF8.self)
                 let progress = DownloadProgress { f in Task { @MainActor in
@@ -307,9 +307,9 @@ final class Updater: ObservableObject {
         guard let failed, newer(failed, than: current) else { return nil }
         switch state {
         case .available(let v, _) where v == failed:
-            return "Elle n'a pas démarré. Ember est revenu à la version \(current)."
+            return tr("Elle n'a pas démarré. Ember est revenu à la version \(current).", "It didn't start. Ember went back to version \(current).")
         case .idle, .checking, .failed:
-            return "La version \(failed) n'a pas démarré. Ember est revenu à la version \(current)."
+            return tr("La version \(failed) n'a pas démarré. Ember est revenu à la version \(current).", "Version \(failed) didn't start. Ember went back to version \(current).")
         case .available, .upToDate, .downloading, .installing: return nil
         }
     }
@@ -319,19 +319,19 @@ final class Updater: ObservableObject {
     nonisolated static func verifyAndExtract(zip: URL, work: URL, signature: String, bundleID: String?, version: String) throws -> URL {
         let data = try Data(contentsOf: zip, options: .mappedIfSafe)
         guard isSigned(data, signature: signature) else {
-            throw error("La signature de la mise à jour est invalide : installation annulée.")
+            throw error(tr("La signature de la mise à jour est invalide : installation annulée.", "The update's signature is invalid: install canceled."))
         }
         let out = work.appendingPathComponent("out")
         try run("/usr/bin/ditto", ["-x", "-k", zip.path, out.path])
         let newApp = out.appendingPathComponent("Ember.app")
-        guard FileManager.default.fileExists(atPath: newApp.path) else { throw error("Archive invalide : Ember.app introuvable.") }
+        guard FileManager.default.fileExists(atPath: newApp.path) else { throw error(tr("Archive invalide : Ember.app introuvable.", "Invalid archive: Ember.app not found.")) }
         try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", newApp.path])
         let info = Bundle(url: newApp)?.infoDictionary
         guard info?["CFBundleIdentifier"] as? String == bundleID else {
-            throw error("L'archive ne contient pas Ember (identifiant différent).")
+            throw error(tr("L'archive ne contient pas Ember (identifiant différent).", "The archive doesn't contain Ember (different identifier)."))
         }
         guard (info?["CFBundleShortVersionString"] as? String) == version else {
-            throw error("La version de l'archive ne correspond pas à la release \(version).")
+            throw error(tr("La version de l'archive ne correspond pas à la release \(version).", "The archive's version doesn't match release \(version)."))
         }
         return newApp
     }
@@ -345,7 +345,7 @@ final class Updater: ObservableObject {
         p.executableURL = URL(fileURLWithPath: exe); p.arguments = args
         p.standardError = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice
         try p.run(); p.waitUntilExit()
-        if p.terminationStatus != 0 { throw error("\((exe as NSString).lastPathComponent) a échoué") }
+        if p.terminationStatus != 0 { throw error(tr("\((exe as NSString).lastPathComponent) a échoué", "\((exe as NSString).lastPathComponent) failed")) }
     }
 }
 
@@ -371,7 +371,7 @@ struct UpdateRow: View {
             }
             if case .available(let v, _) = up.state {
                 if let openNotes {
-                    Button("Voir les nouveautés", action: openNotes).buttonStyle(.link).font(.caption)
+                    Button(tr("Voir les nouveautés", "See what's new"), action: openNotes).buttonStyle(.link).font(.caption)
                 } else {
                     ReleaseNotesView(notes: up.notes).id(v)  // a new version starts at the top again
                 }
@@ -383,26 +383,26 @@ struct UpdateRow: View {
         HStack(spacing: 8) {
             switch up.state {
             case .idle, .upToDate:
-                Text(up.state == .upToDate ? "Ember est à jour (v\(up.current))" : "Version \(up.current)").foregroundStyle(.secondary)
+                Text(up.state == .upToDate ? tr("Ember est à jour (v\(up.current))", "Ember is up to date (v\(up.current))") : "Version \(up.current)").foregroundStyle(.secondary)
                 Spacer()
-                Button("Rechercher") { up.check() }
+                Button(tr("Rechercher", "Check")) { up.check() }
             case .checking:
-                ProgressView().controlSize(.small); Text("Recherche…").foregroundStyle(.secondary); Spacer()
+                ProgressView().controlSize(.small); Text(tr("Recherche…", "Checking…")).foregroundStyle(.secondary); Spacer()
             case .available(let v, _):
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(.orange).accessibilityHidden(true)
-                Text("Version \(v) disponible").fontWeight(.medium)
+                Text(tr("Version \(v) disponible", "Version \(v) available")).fontWeight(.medium)
                 Spacer()
-                Button(up.failed == v ? "Réessayer" : "Mettre à jour") { up.install() }.emberProminent().tint(.orange)
+                Button(up.failed == v ? tr("Réessayer", "Try again") : tr("Mettre à jour", "Update")) { up.install() }.emberProminent().tint(.orange)
             case .downloading(let f):
                 ProgressView(value: f).frame(width: 90)
-                Text("Téléchargement \(Int(f * 100)) %").foregroundStyle(.secondary).monospacedDigit(); Spacer()
+                Text(tr("Téléchargement \(Int(f * 100)) %", "Downloading \(Int(f * 100))%")).foregroundStyle(.secondary).monospacedDigit(); Spacer()
             case .installing:
-                ProgressView().controlSize(.small); Text("Installation, redémarrage…").foregroundStyle(.secondary); Spacer()
+                ProgressView().controlSize(.small); Text(tr("Installation, redémarrage…", "Installing, restarting…")).foregroundStyle(.secondary); Spacer()
             case .failed(let m):
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).accessibilityHidden(true)
                 Text(m).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
-                Button("Réessayer") { up.state = .idle; up.check() }
+                Button(tr("Réessayer", "Try again")) { up.state = .idle; up.check() }
             }
         }.font(.callout)
     }
