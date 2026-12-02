@@ -283,7 +283,11 @@ final class ListLength: ObservableObject {
 /// How the sessions are listed. Another order or search starts again from the first rows.
 final class SessionListState: ObservableObject {
     @Published var count = ListLength.start
-    @Published var sort = SessionSort.recent { didSet { if sort != oldValue { count = ListLength.start } } }
+    @Published var sort = SessionSort.recent {
+        didSet { if sort != oldValue { count = ListLength.start; sortChanged?() } }
+    }
+    /// Told when the order changes, to keep it.
+    var sortChanged: (() -> Void)?
     @Published var query = "" { didSet { if query != oldValue { count = ListLength.start } } }
 
     var isSearching: Bool { query.contains { !$0.isWhitespace } }

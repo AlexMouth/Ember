@@ -337,7 +337,7 @@ import Testing
     }
 }
 
-// MARK: - Page and period kept
+// MARK: - Page, period, filters and order kept
 
 /// Preferences kept in memory: the tests write nothing to the Mac.
 final class MemoryDefaults: UserDefaults {
@@ -350,17 +350,23 @@ final class MemoryDefaults: UserDefaults {
 @MainActor @Suite struct SavedViewTests {
     func memory() throws -> MemoryDefaults { try #require(MemoryDefaults(suiteName: "ember-tests-memory")) }
 
-    @Test func thePageAndThePeriodComeBackWithoutTheFilters() throws {
+    @Test func thePagePeriodFiltersAndOrderComeBack() throws {
         let d = try memory()
         let ui = DashState(defaults: d)
         #expect(ui.sel == "overview" && ui.period.range == .all && d.writes == 0)
-        ui.sel = "claude"; ui.period.range = .week; ui.model = "m"; ui.project = "/a"
-        #expect(d.writes == 2)
-        ui.sel = "claude"
-        #expect(d.writes == 2)   // nothing new to write
+        ui.sel = "claude"; ui.period.range = .week; ui.model = "m"; ui.project = "/a"; ui.sessions.sort = .cost
+        #expect(d.writes == 5)
+        ui.sel = "claude"; ui.model = "m"; ui.sessions.sort = .cost
+        #expect(d.writes == 5)   // nothing new to write
+        ui.sessions.query = "abc"
+        #expect(d.writes == 5)   // a search is not kept
         let again = DashState(defaults: d)
-        #expect(again.sel == "claude" && again.period.range == .week && !again.isFiltered)
-        #expect(d.writes == 2)   // reading writes nothing back
+        #expect(again.sel == "claude" && again.period.range == .week)
+        #expect(again.model == "m" && again.project == "/a" && again.sessions.sort == .cost && again.sessions.query.isEmpty)
+        #expect(d.writes == 5)   // reading writes nothing back
+        ui.model = nil; ui.project = nil; ui.sessions.sort = .recent
+        let cleared = DashState(defaults: d)
+        #expect(!cleared.isFiltered && cleared.sessions.sort == .recent)
         for range in Range.allCases {
             ui.period.range = range
             #expect(DashState(defaults: d).period.range == range)
@@ -401,6 +407,12 @@ final class MemoryDefaults: UserDefaults {
         #expect(v.period().range == .all)
         v.range = "custom"; v.from = "2026-05-01"
         #expect(v.period().range == .all)   // the end is missing
+        v.sort = "plus cher"
+        #expect(v.sessionSort == .recent)
+        for s in SessionSort.allCases { #expect(SavedView(page: nil, period: Period(), sort: s).sessionSort == s) }
+        // What older versions kept has no filter and the usual order.
+        let old = try JSONDecoder().decode(SavedView.self, from: Data(#"{"page":"claude","range":"week"}"#.utf8))
+        #expect(old.model == nil && old.project == nil && old.sessionSort == .recent)
         v.to = "2026-06-01"
         let now = try #require(Day.date("2026-05-10"))
         let days = v.period(now: now).days()

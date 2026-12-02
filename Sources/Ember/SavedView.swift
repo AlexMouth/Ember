@@ -1,6 +1,7 @@
 import Foundation
 
-/// The page and the period of the dashboard, kept for the next launch. The filters, and a day picked in the calendar, are not.
+/// The page, the period, the filters and the order of the sessions, kept for the next launch.
+/// A day picked in the calendar and a search are not.
 struct SavedView: Codable, Equatable {
     static let key = "dashboard"
 
@@ -10,12 +11,23 @@ struct SavedView: Codable, Equatable {
     /// Days of a custom period only.
     var from: String?
     var to: String?
+    /// Filters picked in the rankings. The project is its key. Missing in what older versions kept.
+    var model: String?
+    var project: String?
+    /// `SessionSort.key`.
+    var sort: String?
 
-    init(page: String?, period: Period) {
+    init(page: String?, period: Period, model: String? = nil, project: String? = nil, sort: SessionSort = .recent) {
         self.page = page ?? "overview"
         range = period.range.key
         if period.range == .custom { (from, to) = period.days() }
+        self.model = model
+        self.project = project
+        self.sort = sort == .recent ? nil : sort.key
     }
+
+    /// The order kept, or the usual one when it is unknown.
+    var sessionSort: SessionSort { SessionSort.allCases.first { $0.key == sort } ?? .recent }
 
     /// nil when nothing is kept, or nothing readable.
     init?(_ defaults: UserDefaults) {

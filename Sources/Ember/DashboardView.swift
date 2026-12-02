@@ -11,15 +11,15 @@ final class DashState: ObservableObject {
         }
     }
     /// Filters picked in the rankings. The project is its key.
-    @Published var model: String?
-    @Published var project: String?
+    @Published var model: String? { didSet { save() } }
+    @Published var project: String? { didSet { save() } }
     @Published var sel: String? = "overview" { didSet { save() } }
     @Published var mode = "Mois"
     @Published var export: ExportOptions?
     /// Not published: typing a search only redraws the list.
     let sessions = SessionListState()
 
-    /// Where the page and the period are kept, nil to keep nothing.
+    /// Where the page, the period, the filters and the order of the sessions are kept, nil to keep nothing.
     private var defaults: UserDefaults?
     private var saved: SavedView?
 
@@ -27,15 +27,19 @@ final class DashState: ObservableObject {
         if let defaults, let saved = SavedView(defaults) {
             sel = saved.page
             period = saved.period()
+            model = saved.model
+            project = saved.project
+            sessions.sort = saved.sessionSort
             self.saved = saved
         }
         self.defaults = defaults  // last: what was just read is not written back
+        sessions.sortChanged = { [weak self] in self?.save() }
     }
 
     /// A day picked in the calendar is a detour: the period it replaced is the one kept.
     private func save() {
         guard let defaults else { return }
-        let now = SavedView(page: sel, period: periodBefore ?? period)
+        let now = SavedView(page: sel, period: periodBefore ?? period, model: model, project: project, sort: sessions.sort)
         guard now != saved else { return }
         saved = now
         now.save(defaults)
