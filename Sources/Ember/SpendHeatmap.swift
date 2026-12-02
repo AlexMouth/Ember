@@ -247,23 +247,33 @@ struct HeatmapHover: View {
                     tip(current, focus: true).allowsHitTesting(false)
                 }
             }
+            .modifier(Spoken(grid: self))
+    }
+
+    /// VoiceOver for the calendar, apart from the body: the whole chain was too slow to type-check.
+    struct Spoken: ViewModifier {
+        let grid: HeatmapHover
+
+        func body(content: Content) -> some View {
+            content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Calendrier des dépenses")
-            .accessibilityValue(spoken(current))
+            .accessibilityValue(grid.spoken(grid.current))
             .accessibilityHint("Change de jour avec les flèches ou les actions. Active pour n'afficher que ce jour, ou pour revenir.")
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: move(by: 1)
-                case .decrement: move(by: -1)
+                case .increment: grid.move(by: 1)
+                case .decrement: grid.move(by: -1)
                 @unknown default: break
                 }
             }
-            .accessibilityAction { pick(days[current].date) }
+            .accessibilityAction { grid.pick(grid.days[grid.current].date) }
             // macOS shows a button, whose value may not be adjustable with VoiceOver: each move is an action too.
-            .accessibilityAction(named: "Jour précédent") { move(by: -1) }
-            .accessibilityAction(named: "Jour suivant") { move(by: 1) }
-            .accessibilityAction(named: "Semaine précédente") { move(by: -7) }
-            .accessibilityAction(named: "Semaine suivante") { move(by: 7) }
+            .accessibilityAction(named: "Jour précédent") { grid.move(by: -1) }
+            .accessibilityAction(named: "Jour suivant") { grid.move(by: 1) }
+            .accessibilityAction(named: "Semaine précédente") { grid.move(by: -7) }
+            .accessibilityAction(named: "Semaine suivante") { grid.move(by: 7) }
+        }
     }
 
     func ring(_ i: Int, width: CGFloat, color: Color = .primary, outset: CGFloat = 0) -> some View {

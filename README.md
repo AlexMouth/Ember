@@ -244,6 +244,8 @@ Ces variables s'appliquent à `build_app.sh`, et donc aussi à `release.sh`.
 VERSION=x.y.z ./scripts/release.sh
 ```
 
+Le script refuse de construire si des changements ne sont pas commités, ou si la CI (`Tests`) n'est pas verte pour le commit en cours : pousse d'abord, attends que la CI passe. `SKIP_CI_CHECK=1` saute cette vérification, par exemple sans réseau.
+
 Le script produit quatre fichiers dans `dist/`. **Les quatre doivent être joints à la Release GitHub :**
 
 | Fichier | Rôle |

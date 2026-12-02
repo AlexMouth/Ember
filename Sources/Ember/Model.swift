@@ -118,9 +118,13 @@ enum Day {
         let lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
         guard d <= lengths[m - 1] else { return nil }
         let before = y - 1
-        let days = before * 365 + before / 4 - before / 100 + before / 400 - 719_162  // up to 1970-01-01
-            + lengths[..<(m - 1)].reduce(0, +) + d - 1
-        return Date(timeIntervalSince1970: Double((days * 86400 + h * 3600 + min * 60 + sec) * 1000 + ms) / 1000)
+        // Split in typed steps: one long expression is too slow to type-check for some compilers.
+        let yearDays: Int = before * 365 + before / 4 - before / 100 + before / 400 - 719_162  // up to 1970-01-01
+        let monthDays: Int = lengths[..<(m - 1)].reduce(0, +)
+        let days: Int = yearDays + monthDays + d - 1
+        let seconds: Int = days * 86400 + h * 3600 + min * 60 + sec
+        let millis: Int = seconds * 1000 + ms
+        return Date(timeIntervalSince1970: Double(millis) / 1000)
     }
 }
 

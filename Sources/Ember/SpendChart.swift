@@ -354,15 +354,22 @@ struct SpendChart: View {
         .frame(height: 220)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Dépense cumulée du mois")
-        .accessibilityValue("\(money(spent)) au jour \(m.today) sur \(m.days). Projection : \(money(proj))"
-                            + (f.hasRange ? ", probablement entre \(money(f.low)) et \(money(f.high))." : ".")
-                            + (m.prev.last.map { " Mois dernier : \(money($0.1)) au total." } ?? "")
-                            + (budget > 0 ? " Budget : \(money(budget))." : ""))
+        .accessibilityValue(spokenMonth(spent: spent, today: m.today, days: m.days, forecast: f,
+                                        lastMonth: m.prev.last?.1, budget: budget))
         HStack(spacing: 14) {
             legend(Color.orange, "Ce mois")
             legend(Color.orange.opacity(0.8), f.hasRange ? "Projection et fourchette" : "Projection", dashed: true)
             legend(Color.secondary.opacity(0.45), "Mois dernier")
         }
+    }
+
+    /// What VoiceOver reads for the month chart, built in steps: one long expression is too slow to type-check.
+    func spokenMonth(spent: Double, today: Int, days: Int, forecast f: MonthForecast, lastMonth: Double?, budget: Double) -> String {
+        var s = "\(money(spent)) au jour \(today) sur \(days). Projection : \(money(f.value))"
+        s += f.hasRange ? ", probablement entre \(money(f.low)) et \(money(f.high))." : "."
+        if let last = lastMonth { s += " Mois dernier : \(money(last)) au total." }
+        if budget > 0 { s += " Budget : \(money(budget))." }
+        return s
     }
 
     func legend(_ c: Color, _ t: String, dashed: Bool = false) -> some View {
