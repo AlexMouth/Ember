@@ -155,9 +155,15 @@ struct SessionInfo: Equatable, Identifiable {
     var cost: Double
     /// Time spent in the conversation, pauses left out.
     var active: TimeInterval
+    /// Agent that ran it.
+    var provider: String = "claude"
 
     /// Live while the last message is under ten minutes old.
     var isLive: Bool { Date().timeIntervalSince(last) < Self.pause }
+
+    /// Agents whose logs tell each conversation apart, message by message. Kiro and Cursor only keep
+    /// one estimated total per conversation, with neither length nor tokens worth listing.
+    static let providers: Set<String> = ["claude", "codex", "gemini"]
 
     /// Without a message for this long, the conversation is on a break.
     static let pause: TimeInterval = 600
@@ -168,18 +174,18 @@ struct SessionInfo: Equatable, Identifiable {
         return zip(t, t.dropFirst()).reduce(0) { $1.1 - $1.0 < pause ? $0 + $1.1 - $1.0 : $0 }
     }
 
-    /// The conversations, most recent first.
-    static func all(from entries: [Entry], names: ProjectNames = ProjectNames([])) -> [SessionInfo] {
+    /// The conversations of one agent, most recent first.
+    static func all(from entries: [Entry], provider: String = "claude", names: ProjectNames = ProjectNames([])) -> [SessionInfo] {
         Dictionary(grouping: entries.filter { $0.session != nil }, by: { $0.session! }).compactMap { id, mine in
             guard let newest = mine.max(by: { $0.ts < $1.ts }) else { return nil }
-            let key = names.resolve(ProjectNames.key(dir: newest.dir, name: newest.project), provider: "claude")
+            let key = names.resolve(ProjectNames.key(dir: newest.dir, name: newest.project), provider: provider)
             return SessionInfo(
                 id: id, projectKey: key, project: names.label(key), model: newest.model,
                 start: Date(timeIntervalSince1970: mine.map(\.ts).min() ?? newest.ts),
                 last: Date(timeIntervalSince1970: newest.ts), messages: mine.count,
                 tokens: mine.reduce(0) { $0 + $1.input + $1.output + $1.cacheRead + $1.cacheWrite },
-                cost: mine.reduce(0.0) { $0 + Pricing.shared.cost(UsageRecord($1, provider: "claude")) },
-                active: activeTime(mine.map(\.ts)))
+                cost: mine.reduce(0.0) { $0 + Pricing.shared.cost(UsageRecord($1, provider: provider)) },
+                active: activeTime(mine.map(\.ts)), provider: provider)
         }
         .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
     }

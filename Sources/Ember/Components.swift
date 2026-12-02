@@ -187,15 +187,16 @@ func durationText(_ t: TimeInterval) -> String {
     return m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(max(m, 1)) min"
 }
 
-/// Past Claude Code sessions, which can be sorted and searched.
+/// Past sessions of one agent, which can be sorted and searched.
 struct SessionHistory: View {
     @EnvironmentObject var store: Store
     @ObservedObject var ui: DashState
     @ObservedObject var list: SessionListState
+    var provider = "claude"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let period = SessionInfo.matching(store.sessions, ui.filter(provider: "claude"))
+        let period = SessionInfo.matching(store.sessions.filter { $0.provider == provider }, ui.filter(provider: provider))
         let all = list.sort.sorted(SessionInfo.search(period, list.query))
         let shown = all.prefix(list.count)
         if !period.isEmpty {

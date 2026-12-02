@@ -13,7 +13,12 @@ final class DashState: ObservableObject {
     /// Filters picked in the rankings. The project is its key.
     @Published var model: String? { didSet { save() } }
     @Published var project: String? { didSet { save() } }
-    @Published var sel: String? = "overview" { didSet { save() } }
+    @Published var sel: String? = "overview" {
+        didSet {
+            if sel != oldValue { sessions.query = "" }  // a search typed on one agent's page means nothing on another
+            save()
+        }
+    }
     @Published var mode = "Mois"
     @Published var export: ExportOptions?
     /// Not published: typing a search only redraws the list.

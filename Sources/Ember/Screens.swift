@@ -155,7 +155,7 @@ struct ProviderPage: View {
             SpendChart(data: data, ui: ui, stacked: false, provider: id)
             Rankings(ui: ui, provider: id, models: "Modèles", projects: "Projets", tint: color(for: id))
             TokenBreakdown(data: data)
-            if id == "claude" { SessionHistory(ui: ui, list: ui.sessions) }
+            if SessionInfo.providers.contains(id) { SessionHistory(ui: ui, list: ui.sessions, provider: id) }
         }
     }
 }
