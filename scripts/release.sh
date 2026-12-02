@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds a universal Ember.app and packages dist/Ember-<version>.dmg, .zip, .zip.sig and .zip.sha256.
+# Builds an Apple Silicon Ember.app and packages dist/Ember-<version>.dmg, .zip, .zip.sig and .zip.sha256.
 # Usage: VERSION=0.5.0 ./scripts/release.sh
 #
 # Upload the four files to the GitHub release. The in-app updater refuses a ZIP whose
@@ -61,7 +61,7 @@ export SIGN_IDENTITY
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 export BUILD_DIR=$WORK/build
-ARCHS="arm64 x86_64" ./scripts/build_app.sh
+ARCHS="arm64" ./scripts/build_app.sh
 APP=$WORK/dmg/Ember.app
 mkdir -p "$WORK/dmg" dist
 ditto --norsrc --noextattr "$BUILD_DIR/Ember.app" "$APP"

@@ -9,7 +9,7 @@
 #   SIGN_IDENTITY  codesign identity, e.g. "Developer ID Application: Name (TEAMID)".
 #                  When set, the app is signed with the hardened runtime and a secure
 #                  timestamp, as notarization requires. Default: ad-hoc ("-").
-#   ARCHS          e.g. "arm64 x86_64" for a universal build
+#   ARCHS          e.g. "arm64" (default: this Mac's)
 #   BUILD_DIR      output folder (default: build)
 set -euo pipefail
 cd "$(dirname "$0")/.."

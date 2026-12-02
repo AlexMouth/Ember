@@ -10,7 +10,7 @@ Quotas en direct · dépense en équivalent API · projections · 100 % local
 
 [![Dernière version](https://img.shields.io/github/v/release/AlexMouth/Ember?label=version&color=F97316)](https://github.com/AlexMouth/Ember/releases/latest)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple)
-![Universel](https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universel-555555)
+![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 ![100 % local](https://img.shields.io/badge/donn%C3%A9es-100%20%25%20locales-22C55E)
 
@@ -133,7 +133,7 @@ Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, C
 > xattr -dr com.apple.quarantine /Applications/Ember.app
 > ```
 
-**Configuration requise :** macOS 14 Sonoma ou plus récent, sur Apple Silicon ou Intel. Sur macOS 26, l'interface adopte Liquid Glass.
+**Configuration requise :** macOS 14 Sonoma ou plus récent, sur un Mac Apple Silicon (M1 ou plus récent). Les Mac Intel ne sont plus pris en charge depuis la 0.16.0. Sur macOS 26, l'interface adopte Liquid Glass.
 
 ## Confidentialité
 
@@ -236,7 +236,7 @@ Ces variables s'appliquent à `build_app.sh`, et donc aussi à `release.sh`.
 | `BUILD_NUMBER` | nombre de commits | `CFBundleVersion` |
 | `BUNDLE_ID` | `local.ember.app` | identifiant du bundle |
 | `SIGN_IDENTITY` | `-` (ad-hoc) | identité de signature, ex. `Developer ID Application: …` (active le runtime durci) |
-| `ARCHS` | architecture de la machine | ex. `"arm64 x86_64"` pour un binaire universel |
+| `ARCHS` | architecture de la machine | ex. `"arm64"` |
 
 </details>
 
