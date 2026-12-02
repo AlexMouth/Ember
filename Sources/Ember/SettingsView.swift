@@ -461,6 +461,11 @@ private struct AlertsPane: View {
     @EnvironmentObject var store: Store
     @ObservedObject var flags: SettingsFlags
 
+    var forecastRange: String {
+        let f = store.monthForecast
+        return f.hasRange ? " (probablement entre \(money(f.low)) et \(money(f.high)))" : ""
+    }
+
     var body: some View {
         let budget = store.monthlyBudget
         let spent = store.monthCost
@@ -482,7 +487,7 @@ private struct AlertsPane: View {
                     let f = min(spent / budget, 1)
                     ProgressView(value: f).tint(f >= 1 ? .red : f >= 0.8 ? .orange : .green)
                 }
-                Text("Projection en fin de mois : \(money(store.monthProjection))").font(.caption).foregroundStyle(.secondary)
+                Text("Projection en fin de mois : \(money(store.monthProjection))" + forecastRange).font(.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14).padding(.vertical, 12)
             SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: "Prévenir si le budget risque d'être dépassé") {

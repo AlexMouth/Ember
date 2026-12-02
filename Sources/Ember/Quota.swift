@@ -16,12 +16,17 @@ struct QuotaSample: Codable, Hashable, Sendable {
 
 extension QuotaWindow {
     var windowMinutes: Int { QuotaMath.minutes(label) }
+    /// The model a weekly window is limited to ("7 j Opus" → "Opus"), nil for a window shared by all models.
+    var scope: String? {
+        let p = label.split(separator: " ", maxSplits: 2)
+        return p.count == 3 && p[1] == "j" ? String(p[2]) : nil
+    }
 
     var title: String {
         switch label {
         case "5 h": "Session 5 h"
         case "7 j": "Hebdomadaire"
-        default: "Fenêtre \(label)"
+        default: scope.map { "Hebdomadaire · \($0)" } ?? "Fenêtre \(label)"
         }
     }
 }
@@ -29,7 +34,8 @@ extension QuotaWindow {
 enum QuotaMath {
     static func minutes(_ label: String) -> Int {
         let p = label.split(separator: " ")
-        guard p.count == 2, let n = Int(p[0]) else { return 0 }
+        // "7 j Opus": a window limited to one model has the same length as "7 j".
+        guard p.count >= 2, let n = Int(p[0]) else { return 0 }
         return p[1] == "h" ? n * 60 : n * 1440
     }
     static func label(minutes m: Int) -> String { m >= 1440 ? "\(m / 1440) j" : "\(m / 60) h" }

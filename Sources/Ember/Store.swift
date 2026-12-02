@@ -297,7 +297,7 @@ final class Store: ObservableObject {
         quotas = latest.values.filter { !hidden.providers.contains($0.provider) }.map {
             QuotaWindow(provider: $0.provider, label: $0.label, usedPercent: $0.used,
                         resetsAt: Date(timeIntervalSince1970: $0.resets), source: $0.src)
-        }.sorted { ($0.provider, $0.windowMinutes) < ($1.provider, $1.windowMinutes) }
+        }.sorted { ($0.provider, $0.windowMinutes, $0.label) < ($1.provider, $1.windowMinutes, $1.label) }
         let hasReading = latest["claude|" + SessionEstimate.label] != nil
         sessionEstimate = hasReading || hidden.providers.contains("claude") ? nil : SessionEstimate.make(samples: Array(index.values), costs: claudeCosts, now: now)
         scheduleClock()
@@ -441,7 +441,7 @@ final class Store: ObservableObject {
     }
 
     private func dropCaches() {
-        filterCache.removeAll(); byFilter.removeAll(); costCache.removeAll()
+        filterCache.removeAll(); byFilter.removeAll(); costCache.removeAll(); forecastCache = nil
     }
 
     /// Keys embed the cutoff day, so a cached entry can never outlive midnight.
@@ -452,7 +452,18 @@ final class Store: ObservableObject {
         return v
     }
 
-    var monthProjection: Double { Store.projection(monthCost) }
+    var monthProjection: Double { monthForecast.value }
+
+    /// Kept for an hour at most: the part of today still to come changes slowly.
+    private var forecastCache: (key: String, value: MonthForecast)?
+    var monthForecast: MonthForecast {
+        let now = Date()
+        let key = Day.string(now) + "|\(Int(now.timeIntervalSince1970 / 3600))"
+        if let hit = forecastCache, hit.key == key { return hit.value }
+        let v = Forecast.month(spent: monthCost, daily: Forecast.daily(records, cost: cost, now: now), now: now)
+        forecastCache = (key, v)
+        return v
+    }
 
     /// Linear projection of a month's spend from the time really elapsed, today's hours included.
     /// The first day counts as a full one: a few hours are too short to extrapolate a whole month from.

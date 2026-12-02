@@ -350,7 +350,7 @@ struct QuotaHero: View {
     }
 
     var rows: [Row] {
-        let real = store.quotas(for: pid).sorted { $0.windowMinutes < $1.windowMinutes }
+        let real = store.quotas(for: pid).sorted { ($0.windowMinutes, $0.label) < ($1.windowMinutes, $1.label) }
             .map { Row(id: $0.id, title: $0.title, used: $0.usedPercent, reset: resetText($0.resetsAt)) }
         guard pid == "claude", let e = store.sessionEstimate else { return real }
         return [Row(id: e.window.id, title: e.window.title, used: e.used, reset: e.resetLabel, estimated: e.isEstimated)] + real
@@ -757,6 +757,14 @@ struct OverviewPage: View {
     let data: [UsageRecord]
     @ObservedObject var ui: DashState
 
+    /// The likely range when there is one, then the budget.
+    var forecastSub: String {
+        let f = store.monthForecast
+        let budget = store.monthlyBudget > 0 ? "budget \(money(store.monthlyBudget))" : ""
+        guard f.hasRange else { return budget.isEmpty ? "fin de mois" : budget }
+        return "\(money(f.low)) à \(money(f.high))" + (budget.isEmpty ? "" : " · " + budget)
+    }
+
     var body: some View {
         let changes = store.changes(ui.period, model: ui.model, project: ui.project)
         VStack(alignment: .leading, spacing: gridSpacing) {
@@ -765,8 +773,7 @@ struct OverviewPage: View {
                 Tile(title: "Dépense (équiv. API)", value: money(store.totalCost(data)), change: changes?.cost)
                 Tile(title: "Tokens", value: compact(store.totalTokens(data)), tint: .blue, change: changes?.tokens)
                 Tile(title: "Rythme", value: money(store.burnRate) + "/h", sub: "3 dernières heures", tint: .red)
-                Tile(title: "Projection du mois", value: money(store.monthProjection),
-                     sub: store.monthlyBudget > 0 ? "budget \(money(store.monthlyBudget))" : "fin de mois", tint: .purple)
+                Tile(title: "Projection du mois", value: money(store.monthProjection), sub: forecastSub, tint: .purple)
             }
             PriceNotice(data: data)
             let provs = Array(Set(store.quotas.map(\.provider))).sorted()
