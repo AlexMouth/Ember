@@ -370,5 +370,6 @@ struct SessionEstimatePanel: View {
 }
 
 func primaryQuota(_ qs: [QuotaWindow]) -> QuotaWindow? {
-    qs.first { $0.label == "7 j" } ?? qs.max { $0.windowMinutes < $1.windowMinutes }
+    qs.first { $0.label == "7 j" } ?? qs.filter { $0.scope == nil }.max { $0.windowMinutes < $1.windowMinutes }
+        ?? qs.max { $0.windowMinutes < $1.windowMinutes }
 }

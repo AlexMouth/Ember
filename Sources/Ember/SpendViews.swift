@@ -286,13 +286,16 @@ struct SpendChart: View {
     @ViewBuilder var cumulativeView: some View {
         let m = monthSeries()
         let spent = m.cur.last?.1 ?? 0
-        let proj = Store.projection(spent)
-        let budget = provider == nil && !ui.isFiltered ? store.monthlyBudget : 0
+        let all = provider == nil && !ui.isFiltered
+        let f = all ? store.monthForecast : Forecast.month(spent: spent, daily: Forecast.daily(store.filtered(allDays), cost: store.cost))
+        let proj = f.value
+        let budget = all ? store.monthlyBudget : 0
         let prevSame = m.prev.first { $0.0 == min(m.today, m.prev.count - 1) }?.1 ?? 0
         let (dt, dc) = deltaText(spent, prevSame)
         HStack(alignment: .bottom, spacing: 24) {
             ChartStat(label: "Dépensé ce mois", value: money(spent), big: true)
             ChartStat(label: "Projection fin de mois", value: money(proj), tint: budget > 0 && proj > budget ? .red : .primary)
+            if f.hasRange { ChartStat(label: "Fourchette probable", value: "\(money(f.low)) – \(money(f.high))") }
             ChartStat(label: "vs même date le mois dernier", value: dt, tint: dc)
             if budget > 0 { ChartStat(label: "Budget", value: money(budget)) }
             Spacer()
@@ -312,6 +315,12 @@ struct SpendChart: View {
                     .foregroundStyle(Color.orange)
                     .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .interpolationMethod(.monotone)
+            }
+            if m.today < m.days && f.hasRange {
+                ForEach([(m.today, spent, spent), (m.days, f.low, f.high)], id: \.0) { p in
+                    AreaMark(x: .value("Jour", p.0), yStart: .value("Bas", p.1), yEnd: .value("Haut", p.2), series: .value("Série", "Fourchette"))
+                        .foregroundStyle(Color.orange.opacity(0.12))
+                }
             }
             if m.today < m.days {
                 ForEach([(m.today, spent), (m.days, proj)], id: \.0) { p in
@@ -345,12 +354,13 @@ struct SpendChart: View {
         .frame(height: 220)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Dépense cumulée du mois")
-        .accessibilityValue("\(money(spent)) au jour \(m.today) sur \(m.days). Projection : \(money(proj))."
+        .accessibilityValue("\(money(spent)) au jour \(m.today) sur \(m.days). Projection : \(money(proj))"
+                            + (f.hasRange ? ", probablement entre \(money(f.low)) et \(money(f.high))." : ".")
                             + (m.prev.last.map { " Mois dernier : \(money($0.1)) au total." } ?? "")
                             + (budget > 0 ? " Budget : \(money(budget))." : ""))
         HStack(spacing: 14) {
             legend(Color.orange, "Ce mois")
-            legend(Color.orange.opacity(0.8), "Projection", dashed: true)
+            legend(Color.orange.opacity(0.8), f.hasRange ? "Projection et fourchette" : "Projection", dashed: true)
             legend(Color.secondary.opacity(0.45), "Mois dernier")
         }
     }

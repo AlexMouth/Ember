@@ -2262,6 +2262,27 @@ final class MemoryDefaults: UserDefaults {
         #expect(try parse(#"{"rate_limits_available":true,"rate_limits":{"limits":[],"five_hour":{"utilization":null}}}"#).get().isEmpty)
     }
 
+    @Test func readsTheLimitsOfEachModel() throws {
+        let q = try parse(#"""
+        {"rate_limits_available":true,"rate_limits":{"limits":[],
+         "five_hour":{"utilization":10,"resets_at":null},"seven_day":{"utilization":20,"resets_at":null},
+         "seven_day_opus":{"utilization":30,"resets_at":"2026-12-03T08:00:00Z"},"seven_day_sonnet":"odd",
+         "model_scoped":[{"display_name":"Fable","utilization":40,"resets_at":null},{"display_name":"Opus","utilization":31},
+                         {"display_name":"a|b@c","utilization":5},{"display_name":"Bad","utilization":"x"},{"utilization":3},
+                         {"display_name":"|@","utilization":1}]}}
+        """#).get()
+        // Opus is read once; what cannot be read is left out without losing the rest.
+        #expect(q.map(\.label) == ["5 h", "7 j", "7 j Opus", "7 j Fable", "7 j abc"])
+        #expect(q.map(\.usedPercent) == [10, 20, 30, 40, 5])
+        #expect(q[2].resetsAt != nil)
+        #expect(q.map(\.title) == ["Session 5 h", "Hebdomadaire", "Hebdomadaire · Opus", "Hebdomadaire · Fable", "Hebdomadaire · abc"])
+        #expect(q.map(\.windowMinutes) == [300, 10_080, 10_080, 10_080, 10_080])
+        #expect(q.map(\.scope) == [nil, nil, "Opus", "Fable", "abc"])
+        #expect(primaryQuota(q)?.label == "7 j")
+        #expect(primaryQuota(Array(q.reversed().dropLast(2)) + [q[0]])?.label == "5 h")  // a model's limit is never the main one
+        #expect(LiveClaude.scopeName("  Opus   4  ") == "Opus 4")
+    }
+
     /// Anything unclear must be an error, never a made-up level.
     @Test func refusesWhatIsNotAFreshReading() throws {
         #expect(try parse(#"{"rate_limits_available":false,"rate_limits":null}"#).problem?.kind == .unavailable)
@@ -3067,5 +3088,57 @@ final class MemoryDefaults: UserDefaults {
         #expect(Set(QuotaDisk(url: url).load()) == [a, b])
         let reopened = Store(disk: QuotaDisk(url: url), start: false)
         #expect(reopened.quotas.map(\.usedPercent) == [12])
+    }
+}
+
+@Suite struct ForecastTests {
+    /// June 2026 starts on a Monday. Weekdays cost `weekday(date)`, weekends nothing, for the 8 weeks before `now`.
+    func forecast(now: (day: Int, hour: Int), spent: Double, history days: Int = 56,
+                  weekday: (Date) -> Double = { _ in 10 }) throws -> (MonthForecast, Date, Calendar) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let date = try #require(cal.date(from: DateComponents(year: 2026, month: 6, day: now.day, hour: now.hour)))
+        let fmt = Forecast.formatter(cal)
+        var daily: [String: Double] = [:]
+        for back in 1...days {
+            let d = try #require(cal.date(byAdding: .day, value: -back, to: cal.startOfDay(for: date)))
+            let wd = cal.component(.weekday, from: d)
+            daily[fmt.string(from: d)] = wd == 1 || wd == 7 ? 0 : weekday(d)
+        }
+        return (Forecast.month(spent: spent, daily: daily, now: date, calendar: cal), date, cal)
+    }
+
+    @Test func weekendsDoNotInflateTheMonth() throws {
+        // Saturday 6, after a full working week: June has 22 weekdays at 10, so 220 in all.
+        let (f, now, cal) = try forecast(now: (6, 12), spent: 50)
+        #expect(f.byWeekday && f.value == 220)
+        #expect(Store.projection(50, now: now, calendar: cal) > 270)  // what the straight line said
+        #expect(!f.hasRange)  // every past week was the same
+        // Monday 1 at noon: half a day spent, the rest of today still to come.
+        #expect(try forecast(now: (1, 12), spent: 5).0.value == 220)
+    }
+
+    @Test func pastWeeksGiveTheRange() throws {
+        let (f, _, _) = try forecast(now: (6, 12), spent: 50) { d in
+            Calendar(identifier: .gregorian).component(.weekOfYear, from: d) % 2 == 0 ? 5 : 15
+        }
+        #expect(f.hasRange)
+        #expect(f.low >= 50 && f.low < f.value && f.value < f.high)
+    }
+
+    @Test func tooLittleHistoryKeepsTheStraightLine() throws {
+        let (f, now, cal) = try forecast(now: (20, 12), spent: 100, history: 10)
+        #expect(!f.byWeekday && !f.hasRange)
+        #expect(f.value == Store.projection(100, now: now, calendar: cal))
+        // Idle days before the first spend are not history.
+        let (g, _, _) = try forecast(now: (20, 12), spent: 0) { _ in 0 }
+        #expect(!g.byWeekday)
+    }
+
+    @Test func quantilesInterpolate() {
+        #expect(Forecast.quantile([], 0.25) == 1)
+        #expect(Forecast.quantile([2], 0.75) == 2)
+        #expect(Forecast.quantile([1, 2, 3, 4, 5], 0.25) == 2)
+        #expect(Forecast.quantile([0.5, 1.5], 0.25) == 0.75)
     }
 }

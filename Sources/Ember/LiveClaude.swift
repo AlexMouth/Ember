@@ -226,7 +226,28 @@ actor LiveClaude {
             }
             out.append(QuotaWindow(provider: "claude", label: label, usedPercent: used, resetsAt: reset, source: "live"))
         }
+        // Weekly limits of one model. They are optional: a field that cannot be read is left out
+        // without losing the two main windows.
+        var scoped: [(name: String, value: Any?)] = [("Opus", limits["seven_day_opus"]), ("Sonnet", limits["seven_day_sonnet"])]
+        if let list = limits["model_scoped"] as? [[String: Any]] {
+            scoped += list.compactMap { m in (m["display_name"] as? String).map { (name: $0, value: m as Any?) } }
+        }
+        for (name, value) in scoped {
+            guard let w = value as? [String: Any], let used = w["utilization"] as? Double, let model = scopeName(name) else { continue }
+            let label = "7 j " + model
+            guard !out.contains(where: { $0.label == label }) else { continue }
+            let reset = (w["resets_at"] as? String).flatMap(Day.parse)
+            out.append(QuotaWindow(provider: "claude", label: label, usedPercent: used, resetsAt: reset, source: "live"))
+        }
         return .success(out)
+    }
+
+    /// A model name usable in a window label: letters, digits, spaces, dots and dashes only
+    /// (labels are part of the alert and history keys), at most 24 characters.
+    static func scopeName(_ raw: String) -> String? {
+        let kept = raw.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || " .-".unicodeScalars.contains($0) }
+        let name = String(String.UnicodeScalarView(kept)).split(separator: " ").joined(separator: " ")
+        return name.isEmpty ? nil : String(name.prefix(24))
     }
 }
 
