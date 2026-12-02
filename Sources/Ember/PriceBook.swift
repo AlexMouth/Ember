@@ -77,7 +77,7 @@ enum PriceDownload {
 
     static let url = URL(string: "https://models.dev/api.json")!
     static let maxBytes = 40_000_000  // 6.6 MB in December 2026
-    private static let session: URLSession = {
+    static let session: URLSession = {
         let c = URLSessionConfiguration.ephemeral
         c.urlCache = nil  // a cached copy would hide "304 Not Modified"
         return URLSession(configuration: c)

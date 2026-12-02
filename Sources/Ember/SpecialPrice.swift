@@ -16,32 +16,19 @@ struct ExtraTokens: Codable, Hashable, Sendable {
     }
 }
 
-/// Requests billed above the usual price. The vendors' pages give these rules, checked by hand on 2026-12-01:
+/// Requests billed above the usual price. The vendors' pages give these rules, checked by hand:
 /// models.dev does not say whether a threshold applies to a request or to a whole session.
+/// They live in `price-rules.json` (see `PriceRules`), so a signed update can change them.
 enum SpecialPrice {
-    /// Above `threshold` prompt tokens (cache included), the whole request costs more.
-    struct Long {
-        var threshold: Int
-        var input: Double  // multiplies the input and cache prices
-        var output: Double
-        var until: String? = nil  // first day the rule no longer applies
-    }
+    typealias Long = PriceRules.Long
+
+    static let store = RuleStore(PriceRules.bundled())
 
     /// Keys of the price table: a model priced from another entry has no rule.
-    static let long: [String: Long] = [
-        "anthropic/claude-haiku-5-5": Long(threshold: 100_000, input: 5, output: 5),
-        "google/gemini-2.5-pro": Long(threshold: 200_000, input: 2, output: 1.5, until: rerouted),  // see `billedAs`
-        "google/gemini-3.1-pro-preview": Long(threshold: 200_000, input: 2, output: 1.5),
-        "google/gemini-3.1-pro-preview-customtools": Long(threshold: 200_000, input: 2, output: 1.5),
-    ]
+    static var long: [String: Long] { store.current.long }
 
-    private static let rerouted = "2026-12-01"
-
-    /// Google answers with another model, at its price, from that day on. Also checked by hand on 2026-12-01.
-    static let billedAs: [String: (key: String, from: String)] = [
-        "google/gemini-2.5-pro": ("google/gemini-3.8-flash", rerouted),
-        "google/gemini-2.5-flash": ("google/gemini-3.5-flash-lite", rerouted),
-    ]
+    /// Google answers with another model, at its price, from that day on.
+    static var billedAs: [String: PriceRules.Target] { store.current.billedAs }
 
     /// The model's own prices before `day`, then those of the model it is billed as.
     static func join(_ own: [DatedPrice], _ other: [DatedPrice], from day: String) -> [DatedPrice] {
@@ -52,16 +39,11 @@ enum SpecialPrice {
     }
 
     /// Claude's fast mode multiplies every price, whatever the size of the request.
-    static let fast: [String: Double] = [
-        "anthropic/claude-fable-5-2": 2, "anthropic/claude-mythos-5-2": 2,
-        "anthropic/claude-opus-5-5": 2, "anthropic/claude-opus-5": 2,
-    ]
-
-    private static let smallestThreshold = long.values.map(\.threshold).min() ?? .max
+    static var fast: [String: Double] { store.current.fast }
 
     /// Must be called on one request, before any addition: several short requests are not a long one.
     static func extra(_ e: Entry, provider: String, day: String) -> ExtraTokens? {
-        let isFast = e.fast == true, prompt = e.prompt ?? 0
+        let isFast = e.fast == true, prompt = e.prompt ?? 0, smallestThreshold = store.smallestThreshold
         guard !e.estimated, isFast || prompt > smallestThreshold,
               let vendor = ["claude": "anthropic/", "gemini": "google/"][provider] else { return nil }
         // Cheap test first: cleaning up the name uses a regular expression, and there can be many requests.
@@ -69,9 +51,10 @@ enum SpecialPrice {
         func rule<T>(_ rules: [String: T]) -> T? {
             rules.keys.contains { name.hasPrefix($0) } ? rules[vendor + Pricing.normalize(e.model)] : nil
         }
+        let rules = store.current
         var input = 1.0, output = 1.0
-        if isFast, let times = rule(fast) { input = times; output = times }
-        if prompt > smallestThreshold, let r = rule(long), prompt > r.threshold, r.until.map({ day < $0 }) ?? true {
+        if isFast, let times = rule(rules.fast) { input = times; output = times }
+        if prompt > smallestThreshold, let r = rule(rules.long), prompt > r.threshold, r.until.map({ day < $0 }) ?? true {
             input *= r.input; output *= r.output
         }
         guard input != 1 || output != 1 else { return nil }
@@ -84,6 +67,7 @@ enum SpecialPrice {
 
     /// The user's own prices apply as they are, and the price of a similar model says nothing about this one.
     static func applies(to price: PriceResult) -> Bool {
-        price.source == .modelsDev && !price.approximate && (long[price.key] != nil || fast[price.key] != nil)
+        let rules = store.current
+        return price.source == .modelsDev && !price.approximate && (rules.long[price.key] != nil || rules.fast[price.key] != nil)
     }
 }

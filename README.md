@@ -142,7 +142,7 @@ Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, C
 
 - **Fichiers :** les journaux des agents sont ouverts en lecture seule. Le cache, l'historique de quota (35 jours), l'historique d'usage et l'historique des prix restent dans `~/Library/Application Support/Ember`.
 - **Journaux supprimés :** quand un journal de Claude Code, Codex ou Gemini CLI disparaît, l'usage qu'Ember y avait déjà lu est conservé, sans limite de durée et sans être compté deux fois. Seuls les dates, modèles, projets (nom et chemin du dossier), tokens, identifiants et l'utilisation du mode rapide sont enregistrés, jamais le contenu des conversations. Un journal supprimé avant qu'Ember l'ait lu ne peut pas être récupéré. Pour tout effacer, ouvre la *Zone de danger* des réglages.
-- **Réseau :** Ember ne contacte que GitHub, pour ses mises à jour, et models.dev, une fois par jour, pour télécharger la liste publique des prix. Aucune donnée d'usage n'est envoyée. Le téléchargement des prix se désactive dans *Réglages › Données et prix*.
+- **Réseau :** Ember ne contacte que GitHub, pour ses mises à jour et ses règles de prix, et models.dev, une fois par jour, pour télécharger la liste publique des prix. Aucune donnée d'usage n'est envoyée. Le téléchargement des prix se désactive dans *Réglages › Données et prix*.
 - **Claude Code :** pour lire le quota, Ember lance Claude Code. Celui-ci communique avec Anthropic et peut mettre à jour ses propres fichiers et sa connexion. Cette lecture se désactive dans *Réglages › Compte Claude*.
 
 ## Prix des modèles
@@ -173,7 +173,7 @@ Un modèle sans prix connu est compté **0 $** et signalé dans le popover, sous
 | Gemini 2.5 Pro, jusqu'au 30 novembre 2026 | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
 | Claude Fable 5.2, Mythos 5.2, Opus 5.5 et Opus 5 | mode rapide | × 2 | × 2 |
 
-Les tokens envoyés comprennent le cache, et toute la requête passe au prix majoré. Ces règles ont été relevées sur les pages d'Anthropic et de Google le 1er décembre 2026 et sont écrites dans l'app : un nouveau modèle ou un changement de règle demande une mise à jour d'Ember. Elles ne s'appliquent ni à tes prix personnalisés, ni aux prix intégrés ou de même famille (≈). Quelques limites :
+Les tokens envoyés comprennent le cache, et toute la requête passe au prix majoré. Ces règles ont été relevées sur les pages d'Anthropic et de Google le 1er décembre 2026. Elles sont dans `Sources/Ember/Resources/price-rules.json`, avec les modèles facturés au prix d'un autre. Une copie vient avec l'app, et Ember télécharge la version publiée sur GitHub en même temps que les prix de models.dev : un nouveau modèle ou un changement de règle ne demande pas de mise à jour d'Ember. Le fichier téléchargé n'est gardé que s'il est signé avec la clé des mises à jour, valide et plus récent (champ `updated`) que celui utilisé ; sinon Ember garde ses règles. Elles ne s'appliquent ni à tes prix personnalisés, ni aux prix intégrés ou de même famille (≈). Quelques limites :
 
 - Codex garde toujours le prix habituel : ni les requêtes longues ni son mode rapide ne sont pris en compte ;
 - l'usage estimé garde le prix habituel, comme celui des journaux supprimés avant cette version d'Ember ;
@@ -262,6 +262,8 @@ La mise à jour intégrée refuse tout ZIP dont la signature est absente ou inva
 - Pour la créer, une seule fois : `swift scripts/sign_update.swift genkey`.
 - Sauvegarde-la : sans elle, les copies déjà installées ne peuvent plus se mettre à jour.
 
+**Règles de prix :** pour changer `price-rules.json`, avance son champ `updated` au jour du relevé, puis signe-le : `swift scripts/sign_update.swift sign Sources/Ember/Resources/price-rules.json`. Commite le fichier et son `.sig` ensemble. Dès qu'ils sont sur `main`, les copies installées les reçoivent sous un jour. Un test échoue si le fichier a changé sans être signé à nouveau.
+
 **Notarisation** (facultative) : elle évite l'avertissement de macOS au premier lancement. Elle demande un compte Apple Developer payant, un certificat « Developer ID Application » dans le trousseau, ainsi que `notarytool` et `stapler`.
 
 1. Crée une fois un profil (`notarytool` demande le mot de passe d'app et le garde dans le trousseau) :
@@ -331,6 +333,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/SettingsDataPanes.swift` | Réglages › Données et prix, Sources, À propos |
 | `Sources/Ember/Pricing.swift` | résolution des prix (personnalisé, models.dev, intégré, famille) |
 | `Sources/Ember/SpecialPrice.swift` | prix des requêtes longues, du mode rapide et des modèles redirigés |
+| `Sources/Ember/PriceRules.swift` | règles de prix signées : lecture, vérification et téléchargement |
 | `Sources/Ember/PriceBook.swift` | historique des prix et téléchargement depuis models.dev |
 | `Sources/Ember/Updater.swift` | mise à jour intégrée (signature Ed25519, retour arrière) |
 | `Sources/Ember/ReleaseNotes.swift` | notes de version affichées avant une mise à jour |
