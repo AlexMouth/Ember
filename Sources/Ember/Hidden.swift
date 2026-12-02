@@ -5,7 +5,7 @@ struct Scan {
     var records: [UsageRecord] = []
     var hours: [HourBucket] = []
     var providers: [ProviderInfo] = []
-    /// Claude Code conversations, most recent first.
+    /// Conversations of every agent that tells them apart, most recent first.
     var sessions: [SessionInfo] = []
 
     func without(_ hidden: Hidden) -> Scan {
@@ -13,7 +13,7 @@ struct Scan {
         return Scan(records: records.filter { !hidden.hides($0.provider, $0.projectKey) },
                     hours: hours.filter { !hidden.hides($0.provider, $0.projectKey) },
                     providers: providers.filter { !hidden.providers.contains($0.id) },
-                    sessions: sessions.filter { !hidden.hides("claude", $0.projectKey) })
+                    sessions: sessions.filter { !hidden.hides($0.provider, $0.projectKey) })
     }
 }
 

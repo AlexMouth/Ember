@@ -196,6 +196,37 @@ import Testing
         return #"{"id":"\#(id)","type":"gemini","timestamp":"2026-05-01T10:00:01.000Z","model":"gemini-2.5-pro"\#(tokens)}"#
     }
 
+    @Test func otherAgentsHaveTheirOwnSessions() throws {
+        // Codex: the thread is in the key, whether the usage is known event by event or only as a total.
+        #expect(Codex.session("codex|t1|0") == "t1" && Codex.session("codex|t2") == "t2" && Codex.session("codex") == nil)
+        func e(_ key: String, _ ts: Double, _ session: String) -> Entry {
+            Entry(key: key, ts: ts, model: "gpt-5", project: "p", input: 100, output: 50, cacheRead: 0, cacheWrite: 0,
+                  session: session, dir: "/w/p")
+        }
+        let codex = SessionInfo.all(from: [e("codex|t1|0", 10, "t1"), e("codex|t1|1", 70, "t1"), e("codex|t2", 40, "t2")],
+                                    provider: "codex", names: ProjectNames(["/w/p"]))
+        #expect(codex.map(\.id) == ["t1", "t2"] && codex.allSatisfy { $0.provider == "codex" && $0.projectKey == "/w/p" })
+        #expect(codex[0].messages == 2 && codex[0].tokens == 300 && codex[0].active == 60)
+        #expect(SessionInfo.providers == ["claude", "codex", "gemini"])
+
+        // Gemini: the chat id, also in a log resumed from a `.json`, whose first line names the chat.
+        let json = #"{"sessionId":"chat-1","messages":[\#(geminiMessage("a", output: 5))]}"#
+        let old = try #require(GeminiCLI.parse(data: Data(json.utf8), path: "/u/.gemini/tmp/p/chats/session-1.json"))
+        #expect(old.map(\.session) == ["chat-1"])
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let log = dir.appendingPathComponent("session-2.jsonl")
+        try ([#"{"sessionId":"chat-1","projectHash":"h"}"#, geminiMessage("b", output: 6)].joined(separator: "\n") + "\n")
+            .write(to: log, atomically: false, encoding: .utf8)
+        let resumed = try Data(contentsOf: log)
+        #expect(GeminiCLI.parse(log: resumed, path: log.path).map(\.session) == ["chat-1"])
+        // Without a readable first line, the name of the file.
+        let bare = dir.appendingPathComponent("session-3.jsonl")
+        try (geminiMessage("c", output: 1) + "\n").write(to: bare, atomically: false, encoding: .utf8)
+        #expect(GeminiCLI.logSession(bare.path) == "session-3")
+        #expect(GeminiCLI.logSession(dir.appendingPathComponent("absent.jsonl").path) == "absent")
+    }
+
     @Test func geminiLogsKeepEveryTokenUsed() throws {
         let log = [
             #"{"sessionId":"s","projectHash":"h","messages":[\#(geminiMessage("first", output: 1))]}"#,

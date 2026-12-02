@@ -141,6 +141,7 @@ struct Codex: UsageProvider {
 
         let db = cache.readDatabase(expand("~/.codex/state_5.sqlite")) { Codex.totals(expand("~/.codex/state_5.sqlite")) }
         out.entries = Codex.mostDetailed(cache.includingHistory(out.entries + db.entries, provider: id))
+            .map { var e = $0; e.session = Codex.session(e.key); return e }
         out.warning = Codex.warning(unread: unread, database: db.ok, zstd: Codex.zstd != nil)
         return out
     }
@@ -166,6 +167,12 @@ struct Codex: UsageProvider {
         let split = entries.map { $0.key.split(separator: "|") }
         let detailed = Set(split.filter { $0.count > 2 }.map { $0[1] })
         return zip(entries, split).filter { $1.count != 2 || !detailed.contains($1[1]) }.map(\.0)
+    }
+
+    /// The thread a key belongs to: `codex|<id>` or `codex|<id>|<n>`.
+    static func session(_ key: String) -> String? {
+        let p = key.split(separator: "|")
+        return p.count >= 2 ? String(p[1]) : nil
     }
 
     static func warning(unread: [String], database: Bool, zstd: Bool) -> String? {
@@ -358,7 +365,8 @@ struct GeminiCLI: UsageProvider {
         let session = d["sessionId"] as? String ?? (path as NSString).lastPathComponent
         return msgs.enumerated().compactMap { i, m in
             // Stable across rescans even when a message has no id (a random key would double-count).
-            entry(m, id: messageID(m) ?? "\(session)#\(i)@\(m["timestamp"] as? String ?? "")", project: proj, dir: dir)
+            entry(m, id: messageID(m) ?? "\(session)#\(i)@\(m["timestamp"] as? String ?? "")", project: proj, dir: dir,
+                  session: session)
         }
     }
 
@@ -366,15 +374,27 @@ struct GeminiCLI: UsageProvider {
     /// or a change to the chat. Messages that a change removes (`$rewindTo`, `$set`) still used their tokens.
     static func parse(log: Data, path: String, dir: String? = nil) -> [Entry] {
         let proj = project(path, dir)
+        let session = logSession(path)
         var found: [Entry] = []
         forEachLine(in: log) { line in
             guard line.contains("\"tokens\""), let d = json(line), d["$patch"] == nil else { return }
             let lists = [d["messages"], (d["$set"] as? [String: Any])?["messages"]].compactMap { $0 as? [[String: Any]] }
             for m in [d] + lists.flatMap({ $0 }) {
-                if let id = messageID(m), let e = entry(m, id: id, project: proj, dir: dir) { found.append(e) }
+                if let id = messageID(m), let e = entry(m, id: id, project: proj, dir: dir, session: session) { found.append(e) }
             }
         }
         return ClaudeCode.merge([], found)
+    }
+
+    /// The chat a log belongs to, from its first line: the same id as the `.json` it was resumed from.
+    static func logSession(_ path: String) -> String {
+        let name = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard let h = FileHandle(forReadingAtPath: path) else { return name }
+        defer { try? h.close() }
+        let head = (try? h.read(upToCount: 4096)) ?? Data()
+        let first = head.split(separator: UInt8(ascii: "\n"), maxSplits: 1).first.map { Data($0) } ?? Data()
+        let d = (try? JSONSerialization.jsonObject(with: first)) as? [String: Any]
+        return (d?["sessionId"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? name
     }
 
     private static func messageID(_ m: [String: Any]) -> String? {
@@ -388,7 +408,7 @@ struct GeminiCLI: UsageProvider {
 
     /// Google counts the cached tokens in `input`, but not the tool results sent back to the model (`tool`).
     /// It does not say whether those count towards the size of the prompt: they are left out of it.
-    private static func entry(_ m: [String: Any], id: String, project: String, dir: String?) -> Entry? {
+    private static func entry(_ m: [String: Any], id: String, project: String, dir: String?, session: String?) -> Entry? {
         guard m["type"] as? String == "gemini", let t = m["tokens"] as? [String: Any],
             let ts = (m["timestamp"] as? String).flatMap(Day.parse)
         else { return nil }
@@ -397,7 +417,7 @@ struct GeminiCLI: UsageProvider {
             key: "gemini|" + id, ts: ts.timeIntervalSince1970,
             model: m["model"] as? String ?? "gemini", project: project,
             input: max(0, int(t["input"]) - cached) + int(t["tool"]), output: int(t["output"]) + int(t["thoughts"]),
-            cacheRead: cached, cacheWrite: 0, dir: dir, prompt: int(t["input"]))
+            cacheRead: cached, cacheWrite: 0, session: session, dir: dir, prompt: int(t["input"]))
     }
 }
 

@@ -91,7 +91,7 @@ final class FileCache: @unchecked Sendable {
         var format: Int? = nil
     }
     /// Raised when a parser reads something new: files cached before are parsed again in full.
-    static let format = 4
+    static let format = 5
 
     private var store: [String: CachedFile] = [:]
     private var dirty = false

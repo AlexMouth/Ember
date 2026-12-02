@@ -31,7 +31,8 @@ final class Store: ObservableObject {
     @Published var sessionEstimate: SessionEstimate?
     /// Claude Code conversations, most recent first.
     @Published var sessions: [SessionInfo] = []
-    var session: SessionInfo? { sessions.first }
+    /// The Claude Code conversation shown in the menu.
+    var session: SessionInfo? { sessions.first { $0.provider == "claude" } }
 
     /// What the last scan found. `records`, `hours`, `providers` and `sessions` are its visible part.
     private(set) var all = Scan()
@@ -175,8 +176,10 @@ final class Store: ObservableObject {
             let costs: [(ts: Double, cost: Double)] = outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries }
                 .map { e in (e.ts, Pricing.shared.cost(UsageRecord(e, provider: "claude"))) }
                 .sorted { $0.0 < $1.0 }
-            let sessions = SessionInfo.all(from: outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries },
-                                           names: ProjectNames(recs.map(\.projectKey)))
+            let names = ProjectNames(recs.map(\.projectKey))
+            let sessions = outputs.filter { SessionInfo.providers.contains($0.0.id) }
+                .flatMap { SessionInfo.all(from: $0.1.entries, provider: $0.0.id, names: names) }
+                .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
             let infos: [ProviderInfo] = all.enumerated().map { i, p in
                 let n = recs.filter { $0.provider == p.id }.count
                 let status: ProviderStatus

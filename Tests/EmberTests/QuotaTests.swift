@@ -490,9 +490,9 @@ import Testing
             store.post = { _, done in done(.sent) }
             store.monthlyBudget = 0
             let now = Date()
-            func session(_ id: String, _ key: String) -> SessionInfo {
+            func session(_ id: String, _ key: String, _ provider: String = "claude") -> SessionInfo {
                 SessionInfo(id: id, projectKey: key, project: key, model: "m", start: now, last: now,
-                            messages: 1, tokens: 1, cost: 1, active: 0)
+                            messages: 1, tokens: 1, cost: 1, active: 0, provider: provider)
             }
             let scan = Scan(records: [usage("claude", "/w/a"), usage("claude", "/w/b"), usage("codex", "/w/a")],
                             hours: [HourBucket(provider: "claude", hour: 1, tokens: 1, cost: 1, projectKey: "/w/a"),
@@ -500,20 +500,21 @@ import Testing
                             providers: ["claude", "codex"].map {
                                 ProviderInfo(id: $0, name: $0.uppercased(), symbol: "x", status: .active(records: 1), paths: [])
                             },
-                            sessions: [session("1", "/w/a"), session("2", "/w/b")])
+                            sessions: [session("1", "/w/a"), session("2", "/w/b"), session("3", "/w/b", "codex")])
             store.show(scan)
             let total = store.monthCost
             #expect(store.records.count == 3 && total > 0)
 
             store.hide(project: "/w/a", true)
             #expect(store.records.map(\.projectKey) == ["/w/b"])
-            #expect(store.hours.map(\.projectKey) == ["/w/b"] && store.sessions.map(\.id) == ["2"])
+            #expect(store.hours.map(\.projectKey) == ["/w/b"] && store.sessions.map(\.id) == ["2", "3"])
             #expect(abs(store.monthCost - total / 3) < 1e-9)  // no figure kept from before
             #expect(store.all.records.count == 3 && store.allProjects.count == 2)
             #expect(store.projectName("/w/a") == "a")
 
             store.hide(provider: "claude", true)
-            #expect(store.records.isEmpty && store.sessions.isEmpty && store.providers.map(\.id) == ["codex"])
+            #expect(store.records.isEmpty && store.sessions.map(\.id) == ["3"] && store.providers.map(\.id) == ["codex"])
+            #expect(store.session == nil)  // the menu shows Claude Code's conversation only
             #expect(store.providerName("claude") == "CLAUDE" && store.all.providers.count == 2)
             #expect(Hidden.load() == Hidden(providers: ["claude"], projects: ["/w/a"]))
 
