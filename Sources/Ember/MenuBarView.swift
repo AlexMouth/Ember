@@ -1,0 +1,196 @@
+import Charts
+import SwiftUI
+
+// MARK: - Menu bar popover
+
+/// One provider's quota windows: the big number is the window that runs out first.
+struct QuotaHero: View {
+    @EnvironmentObject var store: Store
+    let pid: String
+
+    /// One line of the card. `used` is nil when the level is unknown.
+    struct Row: Identifiable {
+        let id: String
+        let title: String
+        var used: Double?
+        let reset: String
+        var estimated = false
+        var left: Double? { used.map { max(0, 100 - $0) } }
+        var leftText: String { left.map { (estimated ? "≈ " : "") + String(format: "%.0f", $0) } ?? "—" }
+    }
+
+    var rows: [Row] {
+        let real = store.quotas(for: pid).sorted { ($0.windowMinutes, $0.label) < ($1.windowMinutes, $1.label) }
+            .map { Row(id: $0.id, title: $0.title, used: $0.usedPercent, reset: resetText($0.resetsAt)) }
+        guard pid == "claude", let e = store.sessionEstimate else { return real }
+        return [Row(id: e.window.id, title: e.window.title, used: e.used, reset: e.resetLabel, estimated: e.isEstimated)] + real
+    }
+
+    var body: some View {
+        let qs = rows
+        let tight = qs.filter { $0.used != nil }.max { $0.used! < $1.used! }
+        let problem = pid == "claude" && store.liveClaude ? store.liveProblem : nil
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                ProviderIcon(id: pid, symbol: store.providers.first { $0.id == pid }?.symbol ?? "sparkles", size: 16)
+                Text(store.providerName(pid)).font(.callout.weight(.semibold))
+                Spacer()
+                if let problem {
+                    // A failed reading is usually temporary: ask again. The other problems need the user.
+                    Button { if problem == .failed { store.retryLive() } else { problem.fix() } } label: {
+                        Label("Estimation", systemImage: "exclamationmark.triangle.fill")
+                    }
+                    .buttonStyle(.plain).font(.caption.weight(.medium)).foregroundStyle(.orange)
+                    .disabled(store.liveRetrying)
+                    .help(store.liveStatus + "\nCliquer pour : " + (problem == .failed ? "Réessayer" : problem.fixTitle))
+                }
+            }
+            if let t = tight {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(t.leftText)
+                        .font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text("% restant").font(.callout).foregroundStyle(.secondary)
+                    if qs.count > 1 { Text("· \(t.title)").font(.callout).foregroundStyle(.tertiary) }
+                }
+            }
+            ForEach(qs) { q in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(q.title).font(.caption)
+                        Spacer()
+                        Text(q.reset).font(.caption).foregroundStyle(.tertiary)
+                        Text(q.left == nil ? "—" : q.leftText + " %").font(.caption.weight(.semibold)).monospacedDigit()
+                            .frame(minWidth: 34, alignment: .trailing)
+                    }
+                    shareBar((q.left ?? 0) / 100, q.used.map(quotaColor) ?? .clear)
+                }
+                .help(q.estimated ? SessionEstimate.note : "")
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(store.providerName(pid)), \(q.title)")
+                .accessibilityValue((q.left.map { String(format: "%.0f %% restants", $0) } ?? "niveau inconnu")
+                    + (q.estimated && q.left != nil ? " (estimation), " : ", ") + q.reset)
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 14)
+    }
+}
+
+func quotaColor(used: Double) -> Color {
+    [Color.green, .orange, .red][AppDelegate.alertLevel(used: used)]
+}
+
+struct MenuBarView: View {
+    @EnvironmentObject var store: Store
+    var openDashboard: () -> Void = {}
+    var openSettings: (SettingsPage?) -> Void = { _ in }
+
+    var quotaIDs: [String] {
+        let ids = Set(store.quotas.map(\.provider))
+        // The provider shown in the menu bar comes first.
+        return ids.sorted { a, b in a == store.menuProvider ? true : b == store.menuProvider ? false : a < b }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            UpdateBanner { openSettings(.about) }
+            ForEach(quotaIDs, id: \.self) { QuotaHero(pid: $0) }
+            if quotaIDs.isEmpty, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.installed }) {
+                QuotaMissing(provider: "claude")
+            }
+            if let s = store.session, s.isLive { SessionCard(s: s) }
+            spend
+            footer
+        }
+        .padding(12).frame(width: 340)
+        .background(AmbientBackground(strength: 0.6))
+        .environment(\.inPopover, true)
+    }
+
+    var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "flame.fill").foregroundStyle(.orange).font(.title3).accessibilityHidden(true)
+            Text("Ember").font(.headline)
+            Spacer()
+            if store.refreshing { ProgressView().controlSize(.small) }
+            else if let t = store.lastRefresh {
+                Text(t.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.tertiary)
+                    .help("Dernière actualisation")
+            }
+            Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                .buttonStyle(.borderless).help("Actualiser").accessibilityLabel("Actualiser").disabled(store.refreshing)
+                .keyboardShortcut("r")
+            Button { openSettings(nil) } label: { Image(systemName: "gearshape") }
+                .buttonStyle(.borderless).help("Réglages").accessibilityLabel("Réglages")
+                .keyboardShortcut(",")
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 4)
+    }
+
+    /// Spend: today and 30 days, then the busiest sources (top 4).
+    var spend: some View {
+        let month = store.filtered(.month)
+        let agents = store.providers.compactMap { p -> (ProviderInfo, Double)? in
+            let rs = store.filtered(.month, provider: p.id)
+            return rs.isEmpty ? nil : (p, store.totalCost(rs))
+        }.sorted { $0.1 > $1.1 }
+        let maxCost = max(agents.first?.1 ?? 1, 0.0001)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                stat("Aujourd'hui", money(store.todayCost))
+                Spacer()
+                stat("30 jours", money(store.totalCost(month)))
+                Spacer()
+                stat("Tokens 30 j", compact(store.totalTokens(month)))
+            }
+            let gaps = PriceGaps(month)
+            if !gaps.missing.isEmpty {
+                Button { openSettings(.data) } label: {
+                    Label(gaps.shortText, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help(gaps.missing.joined(separator: ", "))
+                .accessibilityHint("Ouvre les réglages des prix")
+            }
+            if !store.records.isEmpty { WeekChart(days: store.week()) }
+            if agents.count > 1 {
+                Divider()
+                ForEach(agents.prefix(4), id: \.0.id) { p, c in
+                    HStack(spacing: 8) {
+                        ProviderIcon(id: p.id, symbol: p.symbol, size: 14)
+                        Text(p.name).font(.caption).lineLimit(1).frame(width: 92, alignment: .leading)
+                        shareBar(c / maxCost, color(for: p.id))
+                        Text(money(c)).font(.caption.monospacedDigit()).frame(width: 52, alignment: .trailing)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(p.name).accessibilityValue(money(c))
+                }
+            }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        .card(radius: 14)
+    }
+
+    func stat(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    var footer: some View {
+        HStack {
+            Button { openDashboard() } label: {
+                Label("Tableau de bord", systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity)
+            }
+            .emberProminent().tint(.orange).controlSize(.large).keyboardShortcut("d")
+            Button { NSApplication.shared.terminate(nil) } label: { Image(systemName: "power") }
+                .emberGlass().controlSize(.large)
+                .help("Quitter Ember").accessibilityLabel("Quitter Ember").keyboardShortcut("q")
+        }
+    }
+}
