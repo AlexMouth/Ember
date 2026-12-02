@@ -51,7 +51,7 @@ Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce po
 
 ### Tableau de bord
 
-- **Vue d'ensemble :** dépense, tokens, rythme et projection du mois. Les modèles sans prix ou à prix approché sont signalés sous les totaux.
+- **Vue d'ensemble :** dépense, tokens, rythme et projection du mois, avec une fourchette probable. Les modèles sans prix ou à prix approché sont signalés sous les totaux.
 - **Courbes de quota :** consommation réelle face au rythme idéal, zones d'avance et de retard, projection au rythme actuel et infobulle au survol.
 - **Classements :** modèles et projets triés par coût, avec barre proportionnelle et part du total. Les projets du même nom sont distingués par leur dossier parent. Clique sur une ligne pour ne voir que ce modèle ou ce projet dans toutes les pages.
 - **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix. Ember retrouve la page et la période à sa réouverture, mais pas les filtres ni un jour choisi dans le calendrier.
@@ -65,7 +65,7 @@ Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages �
 | Style | Ce qu'il montre |
 | --- | --- |
 | **Barres et moyenne** | Barres empilées par source ou par modèle, avec la moyenne. Par jour, semaine ou mois. |
-| **Cumul du mois** | Courbe cumulée, projection de fin de mois et comparaison avec le mois dernier. |
+| **Cumul du mois** | Courbe cumulée, projection de fin de mois avec sa fourchette et comparaison avec le mois dernier. |
 | **Calendrier** | Un carré par jour, coloré selon la dépense, avec le détail au survol. Clique sur un jour pour n'afficher que lui, et à nouveau dessus pour revenir. Au clavier : Tab, flèches et Entrée. Chaque jour a aussi une description pour VoiceOver. |
 | **Période en cours** | Barres fines, période en cours mise en avant, sans les jours vides. |
 
@@ -74,6 +74,8 @@ Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages �
 Ember affiche le **vrai pourcentage** de ton abonnement Claude. Il le demande à **Claude Code**, qu'il lance brièvement en arrière-plan, sans outils ni serveurs MCP et sans envoyer de message à Claude. Claude Code utilise sa propre connexion : **Ember n'accède ni au jeton ni au trousseau.**
 
 Il faut avoir installé [Claude Code](https://code.claude.com/docs/fr/setup) (la version du Terminal) et s'y être connecté avec un abonnement Claude. Les relevés sont espacés d'au moins 4 minutes, et davantage après plusieurs échecs.
+
+Si ton abonnement a aussi des limites hebdomadaires par modèle (Opus, Sonnet…), chacune a sa carte « Hebdomadaire · Opus » et son alerte.
 
 Si la lecture échoue, Ember le signale, réessaie tout seul, estime la session de 5 h à partir de ta consommation et affiche la date des relevés anciens. Si la connexion de Claude Code a pris fin, reconnecte-toi avec `/login`.
 
@@ -308,6 +310,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Hidden.swift` | agents et projets masqués |
 | `Sources/Ember/Export.swift` | export CSV |
 | `Sources/Ember/HotKey.swift` | raccourci clavier global |
+| `Sources/Ember/Forecast.swift` | projection du mois par jour de semaine et fourchette |
 | `Sources/Ember/Quota.swift` | modèle et calculs de quota (rythme, projection) |
 | `Sources/Ember/LiveClaude.swift` | lecture du quota Claude en direct, avec Claude Code |
 | `Sources/Ember/QuotaViews.swift` | courbes, cartes, infobulles |
