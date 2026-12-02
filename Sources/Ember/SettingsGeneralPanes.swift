@@ -9,34 +9,34 @@ struct GeneralPane: View {
     @ObservedObject private var hotKey = HotKey.shared
 
     var body: some View {
-        SettingsGroup("Démarrage") {
-            SettingsRow(symbol: "power", title: "Ouvrir Ember à l'ouverture de session",
-                        detail: "Ember se lance discrètement dans la barre des menus, sans fenêtre.") {
-                Toggle("Ouvrir Ember à l'ouverture de session", isOn: $login.enabled).labelsHidden().toggleStyle(.switch)
+        SettingsGroup(tr("Démarrage", "Startup")) {
+            SettingsRow(symbol: "power", title: tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"),
+                        detail: tr("Ember se lance discrètement dans la barre des menus, sans fenêtre.", "Ember starts quietly in the menu bar, with no window.")) {
+                Toggle(tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"), isOn: $login.enabled).labelsHidden().toggleStyle(.switch)
             }
         }
-        SettingsGroup("Actualisation", footer: "Ember actualise aussi à chaque ouverture du menu (au plus une fois par minute).") {
-            SettingsRow(symbol: "arrow.clockwise", title: "Fréquence",
-                        detail: "Relit les journaux de tes IA et le quota Claude.") {
-                Picker("Fréquence", selection: store.$refreshMinutes) {
-                    ForEach([1, 2, 5, 10, 15, 30], id: \.self) { Text("Toutes les \($0) min").tag($0) }
+        SettingsGroup(tr("Actualisation", "Refresh"), footer: tr("Ember actualise aussi à chaque ouverture du menu (au plus une fois par minute).", "Ember also refreshes each time you open the menu (at most once a minute).")) {
+            SettingsRow(symbol: "arrow.clockwise", title: tr("Fréquence", "Frequency"),
+                        detail: tr("Relit les journaux de tes IA et le quota Claude.", "Reads your AIs’ logs and the Claude quota again.")) {
+                Picker(tr("Fréquence", "Frequency"), selection: store.$refreshMinutes) {
+                    ForEach([1, 2, 5, 10, 15, 30], id: \.self) { Text(tr("Toutes les \($0) min", "Every \($0) min")).tag($0) }
                 }
                 .labelsHidden().fixedSize()
                 .onChange(of: store.refreshMinutes) { _, _ in store.schedule() }
             }
-            SettingsRow(symbol: "clock", title: "Dernière actualisation",
-                        detail: store.lastRefresh.map { $0.formatted(.relative(presentation: .named)).capitalizedFirst } ?? "Jamais") {
+            SettingsRow(symbol: "clock", title: tr("Dernière actualisation", "Last refresh"),
+                        detail: store.lastRefresh.map { $0.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Lang.locale)).capitalizedFirst } ?? tr("Jamais", "Never")) {
                 if store.refreshing {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button("Actualiser maintenant") { store.refresh() }
+                    Button(tr("Actualiser maintenant", "Refresh now")) { store.refresh() }
                 }
             }
         }
-        SettingsGroup("Raccourci clavier", footer: "Ouvre ou ferme le menu d'Ember depuis n'importe quelle app.") {
-            SettingsRow(symbol: "keyboard", title: "Raccourci",
-                        detail: "Choisis-en un que tes autres apps n'utilisent pas.") {
-                Picker("Raccourci", selection: Binding { hotKey.choice } set: { hotKey.choose($0) }) {
+        SettingsGroup(tr("Raccourci clavier", "Keyboard shortcut"), footer: tr("Ouvre ou ferme le menu d'Ember depuis n'importe quelle app.", "Opens or closes Ember’s menu from any app.")) {
+            SettingsRow(symbol: "keyboard", title: tr("Raccourci", "Shortcut"),
+                        detail: tr("Choisis-en un que tes autres apps n'utilisent pas.", "Pick one your other apps don’t use.")) {
+                Picker(tr("Raccourci", "Shortcut"), selection: Binding { hotKey.choice } set: { hotKey.choose($0) }) {
                     ForEach(HotKey.Choice.allCases) { Text($0.title).tag($0) }
                 }
                 .labelsHidden().fixedSize()
@@ -46,7 +46,7 @@ struct GeneralPane: View {
                     .padding(.horizontal, 14).padding(.vertical, 10)
             }
         }
-        SettingsGroup("Tableau de bord", footer: "Le style s'applique au graphique « Dépense » de l'aperçu et des pages par agent.") {
+        SettingsGroup(tr("Tableau de bord", "Dashboard"), footer: tr("Le style s'applique au graphique « Dépense » de l'aperçu et des pages par agent.", "The style applies to the “Spend” chart on the overview and agent pages.")) {
             SpendStylePicker()
         }
     }
@@ -110,36 +110,36 @@ struct MenuBarPane: View {
 
     var body: some View {
         MenuBarPreview()
-        SettingsGroup("Contenu") {
-            SettingsRow(symbol: "textformat", title: "Texte affiché") {
-                Picker("Texte affiché", selection: store.$menuMode) {
-                    Text("Quota restant, sinon dépense").tag("auto")
-                    Text("Quota restant").tag("quota")
-                    Text("Dépense du jour").tag("cost")
-                    Text("Aucun (flamme seule)").tag("icon")
+        SettingsGroup(tr("Contenu", "Content")) {
+            SettingsRow(symbol: "textformat", title: tr("Texte affiché", "Text shown")) {
+                Picker(tr("Texte affiché", "Text shown"), selection: store.$menuMode) {
+                    Text(tr("Quota restant, sinon dépense", "Quota left, else spend")).tag("auto")
+                    Text(tr("Quota restant", "Quota left")).tag("quota")
+                    Text(tr("Dépense du jour", "Today’s spend")).tag("cost")
+                    Text(tr("Aucun (flamme seule)", "None (flame only)")).tag("icon")
                 }
                 .labelsHidden().fixedSize()
             }
             if store.menuMode == "auto" || store.menuMode == "quota" {
-                SettingsRow(symbol: "gauge.with.dots.needle.50percent", title: "Quota suivi",
-                            detail: "La fenêtre la plus proche de sa limite (5 h, 7 j…). Elle règle aussi la couleur et la jauge. Un « ? » signale un relevé ancien.") {
-                    Picker("Quota suivi", selection: store.$menuProvider) {
+                SettingsRow(symbol: "gauge.with.dots.needle.50percent", title: tr("Quota suivi", "Tracked quota"),
+                            detail: tr("La fenêtre la plus proche de sa limite (5 h, 7 j…). Elle règle aussi la couleur et la jauge. Un « ? » signale un relevé ancien.", "The window closest to its limit (5h, 7d…). It also sets the color and the gauge. A “?” marks an old reading.")) {
+                    Picker(tr("Quota suivi", "Tracked quota"), selection: store.$menuProvider) {
                         ForEach(quotaProviders) { p in
-                            Text(p.name + (store.hidden.providers.contains(p.id) ? " (masquée)" : "")).tag(p.id)
+                            Text(p.name + (store.hidden.providers.contains(p.id) ? tr(" (masquée)", " (hidden)") : "")).tag(p.id)
                         }
                     }
                     .labelsHidden().fixedSize()
                 }
             }
         }
-        SettingsGroup("Apparence") {
-            SettingsRow(symbol: "flame.fill", tint: .green, title: "Flamme colorée selon le quota",
-                        detail: "Verte tant que tout va bien, orange dès 80 % utilisés, rouge dès 95 %.") {
-                Toggle("Flamme colorée selon le quota", isOn: store.$menuTint).labelsHidden().toggleStyle(.switch)
+        SettingsGroup(tr("Apparence", "Appearance")) {
+            SettingsRow(symbol: "flame.fill", tint: .green, title: tr("Flamme colorée selon le quota", "Flame colored by quota"),
+                        detail: tr("Verte tant que tout va bien, orange dès 80 % utilisés, rouge dès 95 %.", "Green while all is well, orange from 80% used, red from 95%.")) {
+                Toggle(tr("Flamme colorée selon le quota", "Flame colored by quota"), isOn: store.$menuTint).labelsHidden().toggleStyle(.switch)
             }
-            SettingsRow(symbol: "chart.bar.fill", title: "Mini-jauge du quota restant",
-                        detail: "Petite barre verticale à droite de la flamme.") {
-                Toggle("Mini-jauge du quota restant", isOn: store.$menuGauge).labelsHidden().toggleStyle(.switch)
+            SettingsRow(symbol: "chart.bar.fill", title: tr("Mini-jauge du quota restant", "Mini gauge of quota left"),
+                        detail: tr("Petite barre verticale à droite de la flamme.", "Small vertical bar to the right of the flame.")) {
+                Toggle(tr("Mini-jauge du quota restant", "Mini gauge of quota left"), isOn: store.$menuGauge).labelsHidden().toggleStyle(.switch)
             }
         }
     }
@@ -166,7 +166,7 @@ struct MenuBarPreview: View {
                 .background(Color.primary.opacity(0.14), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
                 Image(systemName: "wifi")
                 Image(systemName: "battery.75percent")
-                Text(Date().formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+                Text(Date().formatted(Date.FormatStyle(locale: Lang.locale).weekday(.abbreviated).hour().minute()))
             }
             .font(.system(size: 13))
             .padding(.horizontal, 14)
@@ -183,9 +183,9 @@ struct MenuBarPreview: View {
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
         .overlay(alignment: .bottomLeading) {
-            Text("Aperçu en direct").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85)).padding(10)
+            Text(tr("Aperçu en direct", "Live preview")).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85)).padding(10)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Aperçu de la barre des menus : \(t.isEmpty ? "flamme seule" : t)")
+        .accessibilityLabel(tr("Aperçu de la barre des menus : \(t.isEmpty ? "flamme seule" : t)", "Menu bar preview: \(t.isEmpty ? "flame only" : t)"))
     }
 }

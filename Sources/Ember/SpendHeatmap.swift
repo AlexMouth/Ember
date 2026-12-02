@@ -26,23 +26,23 @@ struct SpendHeatmap: View {
     }
 
     static func dayName(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.wide).day().month(.wide).year()).capitalizedFirst
+        date.formatted(Date.FormatStyle(locale: Lang.locale).weekday(.wide).day().month(.wide).year()).capitalizedFirst
     }
 
     /// What VoiceOver reads for a day: the same content as the details shown beside its square.
     static func spoken(_ date: Date, rows: [(name: String, cost: Double)], alone: Bool) -> String {
-        var parts = [dayName(date)] + tipLines(rows).map { "\($0.0) : \(money($0.1))" }
-        if alone { parts.append("Seul jour affiché") }
+        var parts = [dayName(date)] + tipLines(rows).map { tr("\($0.0) : \(money($0.1))", "\($0.0): \(money($0.1))") }
+        if alone { parts.append(tr("Seul jour affiché", "Only day shown")) }
         return parts.joined(separator: ". ")
     }
 
     /// The total, then the most expensive lines. The others are added up.
     static func tipLines(_ rows: [(name: String, cost: Double)], limit: Int = 4) -> [(String, Double)] {
         let sorted = rows.sorted { ($0.cost, $1.name) > ($1.cost, $0.name) }
-        guard sorted.count > 1 else { return sorted.isEmpty ? [("Dépense", 0)] : sorted.map { ($0.name, $0.cost) } }
+        guard sorted.count > 1 else { return sorted.isEmpty ? [(tr("Dépense", "Spend"), 0)] : sorted.map { ($0.name, $0.cost) } }
         let shown = sorted.count <= limit + 1 ? sorted.count : limit
         var lines = [("Total", sorted.reduce(0) { $0 + $1.cost })] + sorted.prefix(shown).map { ($0.name, $0.cost) }
-        if shown < sorted.count { lines.append(("Autres", sorted.dropFirst(shown).reduce(0) { $0 + $1.cost })) }
+        if shown < sorted.count { lines.append((tr("Autres", "Others"), sorted.dropFirst(shown).reduce(0) { $0 + $1.cost })) }
         return lines
     }
 
@@ -85,19 +85,19 @@ struct SpendHeatmap: View {
         let mx = costs.max() ?? 0
         let total = costs.reduce(0, +), active = costs.filter { $0 > 0 }.count
         let rec = zip(days, costs).max { $0.1 < $1.1 }
-        let fmt = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        let fmt = Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated)
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .bottom, spacing: 24) {
-                ChartStat(label: "\(cols) dernières semaines", value: money(total), big: true)
-                ChartStat(label: "Jours actifs", value: "\(active)")
-                if let rec, rec.1 > 0 { ChartStat(label: "Jour record", value: money(rec.1) + " · " + rec.0.date.formatted(fmt)) }
+                ChartStat(label: tr("\(cols) dernières semaines", "Last \(cols) weeks"), value: money(total), big: true)
+                ChartStat(label: tr("Jours actifs", "Active days"), value: "\(active)")
+                if let rec, rec.1 > 0 { ChartStat(label: tr("Jour record", "Best day"), value: money(rec.1) + " · " + rec.0.date.formatted(fmt)) }
                 Spacer()
             }
             HStack(alignment: .top, spacing: 4) {
                 VStack(alignment: .leading, spacing: gap) {
                     Text(" ").font(.system(size: 11)).frame(height: Self.monthHeight)
                     ForEach(0..<7, id: \.self) { r in
-                        Text(r == 0 ? "L" : r == 2 ? "M" : r == 4 ? "V" : "").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 16, height: cell)
+                        Text(r == 0 ? tr("L", "M") : r == 2 ? tr("M", "W") : r == 4 ? tr("V", "F") : "").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 16, height: cell)
                     }
                 }
                 .accessibilityHidden(true)
@@ -109,7 +109,7 @@ struct SpendHeatmap: View {
                         let newMonth = c == 0 ? cal.component(.day, from: first) <= 14
                             : cal.component(.month, from: first) != cal.component(.month, from: prevFirst)
                         VStack(spacing: gap) {
-                            Text(newMonth && c < cols - 2 ? first.formatted(.dateTime.month(.abbreviated)) : "")
+                            Text(newMonth && c < cols - 2 ? first.formatted(Date.FormatStyle(locale: Lang.locale).month(.abbreviated)) : "")
                                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize().frame(width: cell, height: Self.monthHeight, alignment: .leading)
                             ForEach(0..<7, id: \.self) { r in
                                 let i = c * 7 + r
@@ -129,13 +129,13 @@ struct SpendHeatmap: View {
             }
             .zIndex(1)                                                        // the details go over the legend
             HStack(spacing: 4) {
-                Text("moins").font(.caption).foregroundStyle(.secondary)
+                Text(tr("moins", "less")).font(.caption).foregroundStyle(.secondary)
                 ForEach(0..<5, id: \.self) { l in RoundedRectangle(cornerRadius: 2).fill(Self.fill(l)).frame(width: 10, height: 10) }
-                Text("plus").font(.caption).foregroundStyle(.secondary)
+                Text(tr("plus", "more")).font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 12)
-                let help = selected == nil ? "Clique sur un jour pour n'afficher que lui." : "Clique à nouveau dessus pour ne plus l'afficher seul."
+                let help = selected == nil ? tr("Clique sur un jour pour n'afficher que lui.", "Click a day to show only that day.") : tr("Clique à nouveau dessus pour ne plus l'afficher seul.", "Click it again to stop showing it alone.")
                 ViewThatFits(in: .horizontal) {
-                    Text(help + " Au clavier : Tab, flèches et Entrée.")
+                    Text(help + tr(" Au clavier : Tab, flèches et Entrée.", " With the keyboard: Tab, arrows and Return."))
                     Text(help)
                 }
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -207,7 +207,7 @@ struct HeatmapHover: View {
         } else if press.phase == .down {
             let i = current
             sel.day = days[i].key  // stays there when the page goes back to the previous period
-            AccessibilityNotification.Announcement(days[i].key == selected ? "Retour à la période précédente" : "Seul jour affiché").post()
+            AccessibilityNotification.Announcement(days[i].key == selected ? tr("Retour à la période précédente", "Back to the previous period") : tr("Seul jour affiché", "Only day shown")).post()
             pick(days[i].date)
         }
         return .handled  // at either end too, or the page would scroll
@@ -257,9 +257,9 @@ struct HeatmapHover: View {
         func body(content: Content) -> some View {
             content
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Calendrier des dépenses")
+            .accessibilityLabel(tr("Calendrier des dépenses", "Spend calendar"))
             .accessibilityValue(grid.spoken(grid.current))
-            .accessibilityHint("Change de jour avec les flèches ou les actions. Active pour n'afficher que ce jour, ou pour revenir.")
+            .accessibilityHint(tr("Change de jour avec les flèches ou les actions. Active pour n'afficher que ce jour, ou pour revenir.", "Change day with the arrows or the actions. Activate to show only this day, or to go back."))
             .accessibilityAdjustableAction { direction in
                 switch direction {
                 case .increment: grid.move(by: 1)
@@ -269,10 +269,10 @@ struct HeatmapHover: View {
             }
             .accessibilityAction { grid.pick(grid.days[grid.current].date) }
             // macOS shows a button, whose value may not be adjustable with VoiceOver: each move is an action too.
-            .accessibilityAction(named: "Jour précédent") { grid.move(by: -1) }
-            .accessibilityAction(named: "Jour suivant") { grid.move(by: 1) }
-            .accessibilityAction(named: "Semaine précédente") { grid.move(by: -7) }
-            .accessibilityAction(named: "Semaine suivante") { grid.move(by: 7) }
+            .accessibilityAction(named: tr("Jour précédent", "Previous day")) { grid.move(by: -1) }
+            .accessibilityAction(named: tr("Jour suivant", "Next day")) { grid.move(by: 1) }
+            .accessibilityAction(named: tr("Semaine précédente", "Previous week")) { grid.move(by: -7) }
+            .accessibilityAction(named: tr("Semaine suivante", "Next week")) { grid.move(by: 7) }
         }
     }
 

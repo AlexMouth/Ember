@@ -31,6 +31,8 @@ cp "$BIN/Ember" "$APP/Contents/MacOS/Ember"
 strip -x "$APP/Contents/MacOS/Ember"
 cp assets/Ember.icns "$APP/Contents/Resources/Ember.icns"
 cp -R "$BIN/Ember_Ember.bundle" "$APP/Contents/Resources/"
+# Empty language folders: macOS then offers both languages for Ember and uses them in its own dialogs.
+for l in en fr; do mkdir -p "$APP/Contents/Resources/$l.lproj"; touch "$APP/Contents/Resources/$l.lproj/Localizable.strings"; done
 PLIST=$APP/Contents/Info.plist
 cat > "$PLIST" <<'XML'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -41,7 +43,8 @@ cat > "$PLIST" <<'XML'
 <key>CFBundleExecutable</key><string>Ember</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>Ember</string>
-<key>CFBundleDevelopmentRegion</key><string>fr</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>fr</string></array>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>LSUIElement</key><true/>
 <key>NSHighResolutionCapable</key><true/>

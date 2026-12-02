@@ -25,15 +25,16 @@ extension Store {
         let total = totalCost(used)
         guard total > 0 else { return nil }
 
-        let style = Date.FormatStyle(locale: Locale(identifier: "fr_FR")).day(.twoDigits).month(.twoDigits)
-        var line = "Du \(week.from.formatted(style)) au \(week.to.formatted(style)) : \(money(total))"
+        let style = Date.FormatStyle(locale: Lang.locale).day(.twoDigits).month(.twoDigits)
+        let from = week.from.formatted(style), to = week.to.formatted(style)
+        var line = tr("Du \(from) au \(to) : \(money(total))", "\(from) to \(to): \(money(total))")
         if let change = changes(week, now: now)?.cost.long, !change.isEmpty { line += ", " + change }
         var body = line + "."
         let projects = breakdown(used, by: \.projectKey, name: \.project)
         if let top = projects.first(where: { !$0.key.isEmpty && !$0.name.isEmpty && $0.cost > 0 }) {
-            body += "\nProjet principal : \(top.name), \(money(top.cost)) (\(shareText(top.cost / total)))."
+            body += tr("\nProjet principal : \(top.name), \(money(top.cost)) (\(shareText(top.cost / total))).", "\nTop project: \(top.name), \(money(top.cost)) (\(shareText(top.cost / total))).")
         }
-        return (Notice(title: "Ember — bilan de la semaine", body: body, id: "week " + monday), monday)
+        return (Notice(title: tr("Ember — bilan de la semaine", "Ember — weekly summary"), body: body, id: "week " + monday), monday)
     }
 
     /// Told once a week, after a reading: the Mac may have been off on Monday.

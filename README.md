@@ -1,247 +1,249 @@
 <div align="center">
 
-<img src="assets/icon-1024.png" width="112" alt="Logo Ember">
+<img src="assets/icon-1024.png" width="112" alt="Ember logo">
 
 # Ember
 
-**Le coût réel de tes IA de développement, dans la barre des menus de ton Mac.**
+**The real cost of your AI coding tools, in your Mac's menu bar.**
 
-Quotas en direct · dépense en équivalent API · projections · 100 % local
+Live quotas · API-equivalent spend · projections · 100% local
 
-[![Dernière version](https://img.shields.io/github/v/release/AlexMouth/Ember?label=version&color=F97316)](https://github.com/AlexMouth/Ember/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/AlexMouth/Ember?label=version&color=F97316)](https://github.com/AlexMouth/Ember/releases/latest)
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-111111?logo=apple)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-M1%2B-555555)
 ![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
-![100 % local](https://img.shields.io/badge/donn%C3%A9es-100%20%25%20locales-22C55E)
+![100% local](https://img.shields.io/badge/data-100%25%20local-22C55E)
 
-### [⬇︎ Télécharger Ember](https://github.com/AlexMouth/Ember/releases/latest)
+**English** · [Français](README.fr.md)
 
-[Pourquoi Ember](#pourquoi-ember) · [Fonctionnalités](#fonctionnalités) · [Agents pris en charge](#agents-pris-en-charge) · [Installation](#installation) · [Confidentialité](#confidentialité) · [Prix des modèles](#prix-des-modèles) · [Développement](#développement)
+### [⬇︎ Download Ember](https://github.com/AlexMouth/Ember/releases/latest)
+
+[Why Ember](#why-ember) · [Features](#features) · [Supported agents](#supported-agents) · [Installation](#installation) · [Privacy](#privacy) · [Model prices](#model-prices) · [Development](#development)
 
 </div>
 
 ---
 
-## Pourquoi Ember
+## Why Ember
 
-Tes agents de code laissent déjà des journaux détaillés sur ton disque. Ember les lit et répond à trois questions, sans compte, sans serveur et sans configuration :
+Your coding agents already leave detailed logs on your disk. Ember reads them and answers three questions, with no account, no server and no setup:
 
-| | Question | Réponse d'Ember |
+| | Question | Ember's answer |
 | :---: | --- | --- |
-| 🔋 | **Combien il me reste ?** | Le quota de ton abonnement (fenêtre de 5 h et hebdomadaire), avec l'heure du prochain reset. |
-| 💸 | **Combien ça m'aurait coûté ?** | La dépense en équivalent API, par jour, par modèle et par projet. |
-| 📈 | **Est-ce que je tiens le rythme ?** | Ta consommation comparée au rythme idéal, et une projection jusqu'au reset. |
+| 🔋 | **How much do I have left?** | Your subscription quota (5-hour and weekly windows), with the time of the next reset. |
+| 💸 | **What would it have cost me?** | Spend in API equivalent, per day, per model and per project. |
+| 📈 | **Am I keeping pace?** | Your usage compared with the ideal pace, and a projection up to the reset. |
 
-## Fonctionnalités
+## Features
 
-### Barre des menus
+### Menu bar
 
-Une flamme discrète, **verte** tant que tout va bien, **orange** à partir de 80 % du quota, **rouge** à partir de 95 %. À côté, le chiffre qui t'intéresse : quota restant ou dépense du jour, avec une mini-jauge en option. Le quota affiché est celui de la fenêtre la plus proche de sa limite (« 5 h · 12 % »), qui règle aussi la couleur et la jauge. Si le relevé est ancien, un « ? » suit le pourcentage, et la flamme colorée ou la jauge est estompée.
+A discreet flame, **green** while all is well, **orange** from 80% of the quota, **red** from 95%. Next to it, the number you care about: quota left or today's spend, with an optional mini gauge. The quota shown is the window closest to its limit (“5 h · 12%”), which also sets the color and the gauge. If the reading is old, a “?” follows the percentage, and the colored flame or the gauge is faded.
 
-Un clic ouvre le popover :
+A click opens the popover:
 
-- une carte par quota, avec le pourcentage restant et les barres 5 h et hebdomadaire ;
-- la session Claude Code en cours : projet, temps actif (sans les pauses de 10 min ou plus), coût et modèle ;
-- la dépense du jour et des 30 derniers jours, et les sources les plus actives ;
-- un mini-graphique des 7 derniers jours, aujourd'hui compris. Survole un jour pour voir sa dépense.
+- one card per quota, with the percentage left and the 5-hour and weekly bars;
+- the current Claude Code session: project, active time (without breaks of 10 min or more), cost and model;
+- today's spend and the last 30 days', and the most active sources;
+- a mini chart of the last 7 days, today included. Hover over a day to see its spend.
 
-<kbd>⌘R</kbd> actualiser · <kbd>⌘D</kbd> tableau de bord · <kbd>⌘,</kbd> réglages · <kbd>⌘Q</kbd> quitter
+<kbd>⌘R</kbd> refresh · <kbd>⌘D</kbd> dashboard · <kbd>⌘,</kbd> settings · <kbd>⌘Q</kbd> quit
 
-Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce popover depuis n'importe quelle app. Choisis-le dans *Réglages › Général*.
+A **global keyboard shortcut**, off at first, can also open this popover from any app. Pick it in *Settings › General*.
 
-### Tableau de bord
+### Dashboard
 
-- **Vue d'ensemble :** dépense, tokens, rythme et projection du mois, avec une fourchette probable. Les modèles sans prix ou à prix approché sont signalés sous les totaux.
-- **Courbes de quota :** consommation réelle face au rythme idéal, zones d'avance et de retard, projection au rythme actuel et infobulle au survol.
-- **Classements :** modèles et projets triés par coût, avec barre proportionnelle et part du total. Les projets du même nom sont distingués par leur dossier parent. Clique sur une ligne pour ne voir que ce modèle ou ce projet dans toutes les pages.
-- **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix. Ember retrouve la page, la période, les filtres et l'ordre des sessions à sa réouverture, mais pas un jour choisi dans le calendrier ni une recherche.
-- **Comparaison :** la dépense et les tokens sont comparés avec la même durée juste avant, avec les mêmes filtres (sauf pour « Tout »). Si la période comprend aujourd'hui, la comparaison s'arrête à la même heure le dernier jour. Cette dernière heure est estimée. Si l'historique d'un agent est trop court, Ember ne compare pas et nomme cet agent au survol.
-- **Répartition des tokens :** entrée, sortie, lecture et écriture du cache, sur une échelle logarithmique pour que les petites catégories restent lisibles.
-- **Une page par agent,** avec ses propres modèles, projets et tokens.
-- **Sessions :** sur les pages de Claude, Codex et Gemini, l'historique des sessions de cet agent avec le projet, la date, le temps actif, les tokens, le coût et le dernier modèle utilisé. Trie-les par date, coût, temps actif ou tokens, et cherche par projet ou par modèle. Les filtres par période et par projet s'y appliquent. Le coût et les tokens portent toujours sur toute la session. Le bouton d'export enregistre en CSV toutes les sessions trouvées, dans l'ordre affiché : identifiant, début, dernier message (heure locale), projet, modèle, messages, tokens, minutes actives et coût. Le chemin des projets n'y figure pas. Pour Codex, « messages » compte les requêtes, et une session lue seulement dans sa base locale n'a qu'un total estimé, sans temps actif. Kiro et Cursor n'ont pas de liste de sessions : ils ne gardent qu'un total estimé par conversation.
+- **Overview:** spend, tokens, pace and month projection, with a likely range. Models without a price or with an approximate price are flagged under the totals.
+- **Quota curves:** actual usage against the ideal pace, ahead and behind zones, projection at the current pace and a tooltip on hover.
+- **Rankings:** models and projects sorted by cost, with a proportional bar and share of the total. Projects with the same name are told apart by their parent folder. Click a row to see only that model or project on every page.
+- **Periods:** today, 7 or 30 days, everything, or two dates of your choice. Ember brings back the page, the period, the filters and the order of the sessions when it reopens, but not a day picked in the calendar nor a search.
+- **Comparison:** spend and tokens are compared with the same length of time just before, with the same filters (except for “All”). If the period includes today, the comparison stops at the same time on the last day. That last hour is estimated. If an agent's history is too short, Ember doesn't compare and names that agent on hover.
+- **Token breakdown:** input, output, cache read and cache write, on a log scale so the small categories stay readable.
+- **One page per agent,** with its own models, projects and tokens.
+- **Sessions:** on the Claude, Codex and Gemini pages, the history of that agent's sessions with the project, date, active time, tokens, cost and last model used. Sort them by date, cost, active time or tokens, and search by project or model. The period and project filters apply. Cost and tokens always cover the whole session. The export button saves every session found to CSV, in the order shown: id, start, last message (local time), project, model, messages, tokens, active minutes and cost. Project paths aren't included. For Codex, “messages” counts requests, and a session read only from its local database has only an estimated total, without active time. Kiro and Cursor have no session list: they only keep an estimated total per conversation.
 
-Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages › Général › Tableau de bord* :
+The spend chart comes in **four styles**, to pick in *Settings › General › Dashboard*:
 
-| Style | Ce qu'il montre |
+| Style | What it shows |
 | --- | --- |
-| **Barres et moyenne** | Barres empilées par source ou par modèle, avec la moyenne. Par jour, semaine ou mois. |
-| **Cumul du mois** | Courbe cumulée, projection de fin de mois avec sa fourchette et comparaison avec le mois dernier. |
-| **Calendrier** | Un carré par jour, coloré selon la dépense, avec le détail au survol. Clique sur un jour pour n'afficher que lui, et à nouveau dessus pour revenir. Au clavier : Tab, flèches et Entrée. Chaque jour a aussi une description pour VoiceOver. |
-| **Période en cours** | Barres fines, période en cours mise en avant, sans les jours vides. |
+| **Bars and average** | Bars stacked by source or by model, with the average. Per day, week or month. |
+| **Month to date** | Cumulative curve, end-of-month projection with its range and comparison with last month. |
+| **Calendar** | One square per day, colored by spend, with details on hover. Click a day to show it alone, and again to go back. With the keyboard: Tab, arrows and Return. Each day also has a description for VoiceOver. |
+| **Current period** | Thin bars, current period highlighted, without empty days. |
 
-### Quota Claude en direct
+### Live Claude quota
 
-Ember affiche le **vrai pourcentage** de ton abonnement Claude. Il le demande à **Claude Code**, qu'il lance brièvement en arrière-plan, sans outils ni serveurs MCP et sans envoyer de message à Claude. Claude Code utilise sa propre connexion : **Ember n'accède ni au jeton ni au trousseau.**
+Ember shows the **real percentage** of your Claude subscription. It asks **Claude Code**, which it starts briefly in the background, without tools or MCP servers and without sending any message to Claude. Claude Code uses its own sign-in: **Ember never touches the token or the keychain.**
 
-Il faut avoir installé [Claude Code](https://code.claude.com/docs/fr/setup) (la version du Terminal) et s'y être connecté avec un abonnement Claude. Les relevés sont espacés d'au moins 4 minutes, et davantage après plusieurs échecs.
+You need [Claude Code](https://code.claude.com/docs/en/setup) installed (the Terminal version) and signed in with a Claude subscription. Readings are at least 4 minutes apart, and further apart after several failures.
 
-Si ton abonnement a aussi des limites hebdomadaires par modèle (Opus, Sonnet…), chacune a sa carte « Hebdomadaire · Opus » et son alerte.
+If your subscription also has weekly limits per model (Opus, Sonnet…), each one gets its own “Weekly · Opus” card and alert.
 
-Si la lecture échoue, Ember le signale, réessaie tout seul, estime la session de 5 h à partir de ta consommation et affiche la date des relevés anciens. Si la connexion de Claude Code a pris fin, reconnecte-toi avec `/login`.
+If the reading fails, Ember says so, retries on its own, estimates the 5-hour session from your usage and shows the date of old readings. If Claude Code's sign-in has ended, sign in again with `/login`.
 
-Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage`) : une mise à jour de Claude Code peut l'interrompre.
+This reading uses an **experimental** Claude Code feature (`get_usage`): a Claude Code update may break it.
 
-### Alertes
+### Alerts
 
-- **Budget mensuel :** notification à 80 % puis à 100 %. À partir du 5 du mois, une autre te prévient si la projection dépasse le budget.
-- **Budget par projet :** un montant mensuel pour chaque projet de ton choix, avec les mêmes alertes à 80 % et à 100 %. La dépense de chacun s'affiche dans la vue d'ensemble.
-- **Quota :** notification au seuil de ton choix (un seul : 30, 20, 10 ou 5 % restants), quand la limite est atteinte, puis quand le quota est de nouveau disponible. Une autre, désactivée au départ, te prévient s'il risque de s'épuiser avant sa réinitialisation. Chacune se désactive séparément.
-- **Bilan de la semaine :** à partir du lundi à 8 h, ta dépense de la semaine passée, son évolution et le projet principal. Si ton Mac était éteint, il arrive plus tard dans la semaine. Il n'y en a pas après une semaine sans dépense, et tu peux le désactiver.
-- **Un clic** sur une notification ouvre la page concernée.
+- **Monthly budget:** notification at 80% then at 100%. From the 5th of the month, another one warns you if the projection goes over the budget.
+- **Per-project budget:** a monthly amount for each project you choose, with the same alerts at 80% and 100%. Each one's spend shows in the overview.
+- **Quota:** notification at the threshold of your choice (just one: 30, 20, 10 or 5% left), when the limit is reached, then when the quota is available again. Another one, off at first, warns you if it may run out before it resets. Each can be turned off separately.
+- **Weekly summary:** from Monday at 8 am, last week's spend, how it changed and the top project. If your Mac was off, it arrives later in the week. There is none after a week without spend, and you can turn it off.
+- **A click** on a notification opens the matching page.
 
-### Réglages
+### Settings
 
-- Une fenêtre dans l'esprit de Réglages Système, avec un aperçu en direct de l'icône de la barre des menus.
-- **Données et prix :** pour chaque modèle utilisé, le prix appliqué, le coût total et l'origine du prix.
-- **Export CSV :** choisis la période, l'agent, le modèle, le projet et l'emplacement du fichier. Depuis le tableau de bord, l'export reprend les filtres affichés. Le fichier contient le nom des projets, jamais leur chemin. Pour Codex, la colonne `messages` compte les relevés d'usage.
-- **Masquage :** dans *Sources*, masque les agents et les projets qui ne t'intéressent pas. Ils disparaissent de l'affichage, des totaux, des alertes et de l'export. Leurs données sont toujours lues et conservées : tu peux les réafficher à tout moment.
-- **Dossier de données** accessible en un clic.
-- **Zone de danger :** effacement des données d'Ember, protégé par une confirmation par saisie.
+- A window in the spirit of System Settings, with a live preview of the menu bar icon.
+- **Data and prices:** for each model used, the price applied, the total cost and where the price comes from.
+- **CSV export:** pick the period, agent, model, project and where to save the file. From the dashboard, the export uses the filters shown. The file holds project names, never their paths. For Codex, the `messages` column counts usage records.
+- **Hiding:** in *Sources*, hide the agents and projects you don't care about. They disappear from the display, the totals, the alerts and the export. Their data is still read and kept: you can show them again at any time.
+- **Data folder** one click away.
+- **Danger zone:** erases Ember's data, protected by a typed confirmation.
 
-### Mises à jour intégrées
+### Built-in updates
 
-Ember se met à jour depuis les Releases GitHub. Chaque archive porte une **signature Ed25519**, vérifiée avant l'installation.
+Ember updates itself from GitHub Releases. Each archive carries an **Ed25519 signature**, checked before installing.
 
-Avant d'installer, tu peux lire les notes de la version proposée dans *Réglages › À propos*. Dans la barre des menus, « Voir les nouveautés » ouvre cette page. Ember affiche ces notes sans charger d'image ni ouvrir leurs liens. Très longues, elles sont coupées. Si tu as sauté des versions, leurs notes sont sur GitHub, avec « Toutes les versions ». La signature protège l'archive, pas les notes.
+Before installing, you can read the notes of the offered version in *Settings › About*. In the menu bar, “See what's new” opens that page. Ember shows these notes without loading images or opening their links. Very long notes are cut. If you skipped versions, their notes are on GitHub, under “All versions”. The signature protects the archive, not the notes.
 
-Ember garde l'ancienne version jusqu'à ce que la nouvelle ait tourné 10 secondes et terminé sa première lecture (en une minute au plus), ou que tu la quittes normalement. Si la nouvelle version ne s'ouvre pas ou s'arrête brutalement avant, l'ancienne est remise et rouverte, avec un avertissement, visible aussi hors ligne. Une version encore ouverte n'est jamais arrêtée de force. Ce retour automatique revient seulement à l'ancienne app, pas aux anciennes données. Il dépend de la version **depuis laquelle** tu mets à jour : il n'existe pas dans la 0.9.1 ni avant.
+Ember keeps the old version until the new one has run for 10 seconds and finished its first reading (within one minute at most), or until you quit it normally. If the new version doesn't open or stops abruptly before that, the old one is put back and reopened, with a warning, visible offline too. A version still open is never force-quit. This automatic rollback only brings back the old app, not the old data. It depends on the version you update **from**: it doesn't exist in 0.9.1 or earlier.
 
-## Agents pris en charge
+## Supported agents
 
-| Agent | Dépense et tokens | Quota | Source lue |
+| Agent | Spend and tokens | Quota | Source read |
 | --- | :---: | :---: | --- |
-| **Claude Code** | ✓ | ✓ en direct | `~/.claude/projects/**/*.jsonl` |
-| **Codex** | ✓ | ✓ | `~/.codex/sessions/**/*.jsonl` et `.jsonl.zst` |
-| **Gemini CLI** | ✓ | — | `~/.gemini/tmp/*/chats/**/*.jsonl` et, pour les anciennes versions, `~/.gemini/tmp/*/chats/*.json` |
-| **Kiro CLI** | ✓ | — | base SQLite locale de Kiro |
-| **Cursor** | ✓ si disponible | — | `state.vscdb` |
+| **Claude Code** | ✓ | ✓ live | `~/.claude/projects/**/*.jsonl` |
+| **Codex** | ✓ | ✓ | `~/.codex/sessions/**/*.jsonl` and `.jsonl.zst` |
+| **Gemini CLI** | ✓ | — | `~/.gemini/tmp/*/chats/**/*.jsonl` and, for older versions, `~/.gemini/tmp/*/chats/*.json` |
+| **Kiro CLI** | ✓ | — | Kiro's local SQLite database |
+| **Cursor** | ✓ when available | — | `state.vscdb` |
 
-Codex compresse ses anciennes sessions : pour les lire, Ember a besoin de `zstd` (`brew install zstd`). Sans lui, il estime leur usage à partir du total enregistré par Codex, quand il existe, et le signale dans les Sources.
+Codex compresses its older sessions: to read them, Ember needs `zstd` (`brew install zstd`). Without it, it estimates their usage from the total Codex saved, when there is one, and says so in Sources.
 
-Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, ChatGPT, Kimi…) et les liste dans les Sources, même lorsqu'elles ne laissent aucun compteur lisible.
+Ember also spots the other AI tools installed or running on the Mac (Copilot, ChatGPT, Kimi…) and lists them in Sources, even when they leave no readable counter.
 
 ## Installation
 
-1. Télécharge **`Ember-x.y.z.dmg`** depuis la [dernière release](https://github.com/AlexMouth/Ember/releases/latest).
-2. Ouvre le `.dmg` et glisse **Ember** dans **Applications**.
-3. Lance Ember : la flamme apparaît dans la barre des menus.
+1. Download **`Ember-x.y.z.dmg`** from the [latest release](https://github.com/AlexMouth/Ember/releases/latest).
+2. Open the `.dmg` and drag **Ember** into **Applications**.
+3. Launch Ember: the flame appears in the menu bar.
 
 > [!NOTE]
-> Ember est signé en ad-hoc mais n'est pas notarisé par Apple. Au premier lancement, fais un clic droit sur Ember, puis **Ouvrir**, et confirme avec **Ouvrir**. Si macOS bloque toujours l'app :
+> Ember is ad-hoc signed but not notarized by Apple. On first launch, right-click Ember, then **Open**, and confirm with **Open**. If macOS still blocks the app:
 >
 > ```bash
 > xattr -dr com.apple.quarantine /Applications/Ember.app
 > ```
 
-**Configuration requise :** macOS 14 Sonoma ou plus récent, sur un Mac Apple Silicon (M1 ou plus récent). Les Mac Intel ne sont plus pris en charge depuis la 0.16.0. Sur macOS 26, l'interface adopte Liquid Glass.
+**Requirements:** macOS 14 Sonoma or later, on an Apple Silicon Mac (M1 or later). Intel Macs are no longer supported since 0.16.0. On macOS 26, the interface uses Liquid Glass. Ember speaks English or French, following your Mac's language. To change it for Ember alone: *System Settings › General › Language & Region › Applications*.
 
-## Confidentialité
+## Privacy
 
 > [!IMPORTANT]
-> **Tout est calculé sur ton Mac.** Ember n'a ni compte ni serveur, ne collecte rien et n'envoie aucune statistique d'usage.
+> **Everything is computed on your Mac.** Ember has no account and no server, collects nothing and sends no usage statistics.
 
-- **Fichiers :** les journaux des agents sont ouverts en lecture seule. Le cache, l'historique de quota (35 jours), l'historique d'usage et l'historique des prix restent dans `~/Library/Application Support/Ember`.
-- **Journaux supprimés :** quand un journal de Claude Code, Codex ou Gemini CLI disparaît, l'usage qu'Ember y avait déjà lu est conservé, sans limite de durée et sans être compté deux fois. Seuls les dates, modèles, projets (nom et chemin du dossier), tokens, identifiants et l'utilisation du mode rapide sont enregistrés, jamais le contenu des conversations. Un journal supprimé avant qu'Ember l'ait lu ne peut pas être récupéré. Pour tout effacer, ouvre la *Zone de danger* des réglages.
-- **Réseau :** Ember ne contacte que GitHub, pour ses mises à jour et ses règles de prix, et models.dev, une fois par jour, pour télécharger la liste publique des prix. Aucune donnée d'usage n'est envoyée. Le téléchargement des prix se désactive dans *Réglages › Données et prix*.
-- **Claude Code :** pour lire le quota, Ember lance Claude Code. Celui-ci communique avec Anthropic et peut mettre à jour ses propres fichiers et sa connexion. Cette lecture se désactive dans *Réglages › Compte Claude*.
+- **Files:** agent logs are opened read-only. The cache, the quota history (35 days), the usage history and the price history stay in `~/Library/Application Support/Ember`.
+- **Deleted logs:** when a Claude Code, Codex or Gemini CLI log disappears, the usage Ember had already read from it is kept, with no time limit and without being counted twice. Only dates, models, projects (folder name and path), tokens, ids and fast-mode use are saved, never the content of conversations. A log deleted before Ember read it can't be recovered. To erase everything, open the *Danger zone* in the settings.
+- **Network:** Ember only contacts GitHub, for its updates and its price rules, and models.dev, once a day, to download the public price list. No usage data is sent. The price download can be turned off in *Settings › Data and prices*.
+- **Claude Code:** to read the quota, Ember starts Claude Code. It talks to Anthropic and may update its own files and sign-in. This reading can be turned off in *Settings › Claude account*.
 
-## Prix des modèles
+## Model prices
 
-Les coûts sont exprimés en **équivalent API** : ce que tu aurais payé à l'usage pour les mêmes tokens. Pour chaque modèle, Ember retient le premier prix trouvé dans cet ordre :
+Costs are shown in **API equivalent**: what you would have paid as you go for the same tokens. For each model, Ember uses the first price found in this order:
 
-| # | Source | Emplacement |
+| # | Source | Location |
 | :---: | --- | --- |
-| 1 | **Tes prix personnalisés** | `~/Library/Application Support/Ember/pricing-overrides.json` |
-| 2 | **[models.dev](https://models.dev)**, copie intégrée à l'app puis actualisée chaque jour | `Sources/Ember/Resources/pricing.json`, puis `~/Library/Application Support/Ember/price-history.json` |
-| 3 | **Prix intégrés** pour les modèles absents de models.dev | `Sources/Ember/Resources/pricing-fallbacks.json` |
-| 4 | **Même famille (≈)** : un nouveau modèle hérite du prix de sa famille (`opus`, `sonnet`, `gpt-5`…) | `Sources/Ember/Resources/pricing-fallbacks.json` |
+| 1 | **Your custom prices** | `~/Library/Application Support/Ember/pricing-overrides.json` |
+| 2 | **[models.dev](https://models.dev)**, a copy built into the app then refreshed daily | `Sources/Ember/Resources/pricing.json`, then `~/Library/Application Support/Ember/price-history.json` |
+| 3 | **Built-in prices** for models missing from models.dev | `Sources/Ember/Resources/pricing-fallbacks.json` |
+| 4 | **Same family (≈)**: a new model inherits its family's price (`opus`, `sonnet`, `gpt-5`…) | `Sources/Ember/Resources/pricing-fallbacks.json` |
 
-Un modèle sans prix connu est compté **0 $** et signalé dans le popover, sous les totaux du tableau de bord et en rouge dans *Réglages › Données et prix*.
+A model with no known price is counted as **$0** and flagged in the popover, under the dashboard totals and in red in *Settings › Data and prices*.
 
-**Changements de prix :** Ember garde les anciens prix de models.dev, et chaque usage est compté au prix connu de son jour. Un modèle retiré de models.dev garde son dernier prix. Tes prix personnalisés, eux, s'appliquent à tous les jours. Quelques limites :
+**Price changes:** Ember keeps the old models.dev prices, and each usage is counted at the price known on its day. A model removed from models.dev keeps its last price. Your custom prices, on the other hand, apply to every day. A few limits:
 
-- un nouveau prix s'applique à partir du jour où Ember l'a vu, qui peut être postérieur à sa date officielle ;
-- les prix d'avant le premier relevé ne sont pas connus : le plus ancien prix connu les remplace ;
-- une correction faite par models.dev est traitée comme un changement de prix, et un prix payant qui passe à zéro est ignoré.
+- a new price applies from the day Ember saw it, which may be after its official date;
+- prices from before the first reading aren't known: the oldest known price replaces them;
+- a correction made by models.dev is treated as a price change, and a paid price that drops to zero is ignored.
 
-**Requêtes longues, mode rapide et suppléments :** certaines requêtes coûtent plus cher que le prix habituel. Ember applique ces règles à chaque requête, avant de faire les totaux : plusieurs petites requêtes ne comptent jamais comme une longue.
+**Long requests, fast mode and surcharges:** some requests cost more than the usual price. Ember applies these rules to each request, before adding up totals: several small requests never count as a long one.
 
-| Modèle | Quand | Entrée et cache | Sortie |
+| Model | When | Input and cache | Output |
 | --- | --- | :---: | :---: |
-| Claude Haiku 5.5 | plus de 100 000 tokens envoyés | × 5 | × 5 |
-| Gemini 3.1 Pro Preview (et sa version `customtools`) | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
-| Gemini 2.5 Pro, jusqu'au 30 novembre 2026 | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
-| GPT-5.4 et GPT-5.4 Pro (Codex) | plus de 272 000 tokens envoyés | × 2 | × 1,5 |
-| Claude Fable 5.2, Mythos 5.2, Opus 5.5 et Opus 5 | mode rapide | × 2 | × 2 |
-| Codex, tous les modèles | mode rapide (`priority`) | × 2 | × 2 |
-| Claude, tous les modèles | traitement aux États-Unis seulement | × 1,1 | × 1,1 |
+| Claude Haiku 5.5 | more than 100,000 tokens sent | × 5 | × 5 |
+| Gemini 3.1 Pro Preview (and its `customtools` version) | more than 200,000 tokens sent | × 2 | × 1.5 |
+| Gemini 2.5 Pro, until November 30, 2026 | more than 200,000 tokens sent | × 2 | × 1.5 |
+| GPT-5.4 and GPT-5.4 Pro (Codex) | more than 272,000 tokens sent | × 2 | × 1.5 |
+| Claude Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5 | fast mode | × 2 | × 2 |
+| Codex, all models | fast mode (`priority`) | × 2 | × 2 |
+| Claude, all models | US-only processing | × 1.1 | × 1.1 |
 
-Claude compte aussi chaque recherche web 0,01 $, en plus des tokens. Les majorations se cumulent : une requête Opus 5.5 rapide traitée aux États-Unis coûte 2 × 1,1 = 2,2 fois le prix habituel.
+Claude also charges $0.01 per web search, on top of tokens. Surcharges add up: a fast Opus 5.5 request processed in the US costs 2 × 1.1 = 2.2 times the usual price.
 
-Les tokens envoyés comprennent le cache, et toute la requête passe au prix majoré. Quand Claude répond en plusieurs étapes internes (`iterations`), chaque étape est jugée seule : seules celles qui dépassent le seuil sont majorées. Ces règles ont été relevées sur les pages d'Anthropic, d'OpenAI et de Google le 2 décembre 2026. Elles sont dans `Sources/Ember/Resources/price-rules.json`, avec les modèles facturés au prix d'un autre. Une copie vient avec l'app, et Ember télécharge la version publiée sur GitHub en même temps que les prix de models.dev : un nouveau modèle ou un changement de règle ne demande pas de mise à jour d'Ember. Le fichier téléchargé n'est gardé que s'il est signé avec la clé des mises à jour, valide et plus récent (champ `updated`) que celui utilisé ; sinon Ember garde ses règles. Elles ne s'appliquent ni à tes prix personnalisés, ni aux prix intégrés ou de même famille (≈). Quelques limites :
+Tokens sent include the cache, and the whole request moves to the higher price. When Claude answers in several internal steps (`iterations`), each step is judged on its own: only those over the threshold are surcharged. These rules were taken from the Anthropic, OpenAI and Google pages on December 2, 2026. They live in `Sources/Ember/Resources/price-rules.json`, along with the models billed at another one's price. A copy ships with the app, and Ember downloads the version published on GitHub along with the models.dev prices: a new model or a rule change doesn't need an Ember update. The downloaded file is only kept if it is signed with the update key, valid and newer (`updated` field) than the one in use; otherwise Ember keeps its rules. They don't apply to your custom prices, nor to built-in or same-family (≈) prices. A few limits:
 
-- Codex : la taille d'une requête n'est connue que si une seule requête a eu lieu depuis le total précédent dans le journal. Sinon, la majoration des requêtes longues n'est pas appliquée ;
-- l'usage estimé garde le prix habituel, comme celui des journaux supprimés avant cette version d'Ember ;
-- Claude : la réduction Batch (− 50 %) n'est pas appliquée, car Claude Code n'utilise jamais ce mode ;
-- Gemini : les tokens d'outils ne comptent pas dans le seuil, car la documentation de Google ne précise pas ce point. Gemini CLI utilise le cache implicite, dont le stockage est gratuit ; seul le cache explicite, absent de Gemini CLI, se paie à l'heure.
+- Codex: a request's size is only known if a single request happened since the previous total in the log. Otherwise, the long-request surcharge isn't applied;
+- estimated usage keeps the usual price, as does usage from logs deleted before this version of Ember;
+- Claude: the Batch discount (−50%) isn't applied, since Claude Code never uses that mode;
+- Gemini: tool tokens don't count toward the threshold, since Google's documentation doesn't say. Gemini CLI uses the implicit cache, whose storage is free; only the explicit cache, which Gemini CLI doesn't use, is billed per hour.
 
-**Modèles Gemini redirigés :** depuis le 1er décembre 2026, l'API Gemini redirige Gemini 2.5 Pro vers Gemini 3.8 Flash, et Gemini 2.5 Flash vers Gemini 3.5 Flash-Lite, et les facture au prix de ces modèles. Ember fait de même à partir de ce jour, selon le calendrier du Mac, et suit leurs changements de prix. L'usage d'avant garde son prix. Le nom affiché reste celui du journal, et le prix que tu as fixé pour un modèle redirigé reste prioritaire. Google ne précise ni l'heure du changement ni s'il vaut aussi pour Vertex AI ou toutes les connexions de Gemini CLI : Ember l'applique partout.
+**Redirected Gemini models:** since December 1, 2026, the Gemini API redirects Gemini 2.5 Pro to Gemini 3.8 Flash, and Gemini 2.5 Flash to Gemini 3.5 Flash-Lite, and bills them at those models' prices. Ember does the same from that day, by the Mac's calendar, and follows their price changes. Earlier usage keeps its price. The name shown stays the one in the log, and a price you set for a redirected model still wins. Google doesn't say at what time the change happens nor whether it also applies to Vertex AI or every Gemini CLI connection: Ember applies it everywhere.
 
-Pour corriger un prix, clique sur **Ouvrir…** dans cette page, modifie le fichier, puis clique sur **Recharger** : pas besoin de relancer Ember. Les valeurs sont en USD par million de tokens, et le nom du modèle est insensible à la casse :
+To fix a price, click **Open…** on that page, edit the file, then click **Reload**: no need to restart Ember. Values are in USD per million tokens, and the model name is case-insensitive:
 
 ```json
 {
-  "mon-modele": [3.0, 15.0, 0.30, 3.75]
+  "my-model": [3.0, 15.0, 0.30, 3.75]
 }
 ```
 
-Dans l'ordre : entrée, sortie, lecture du cache, écriture du cache.
+In order: input, output, cache read, cache write.
 
-Le prix d'écriture est celui du **cache de 5 minutes**. Quand Claude Code garde le cache **une heure**, Ember multiplie ce prix par 1,6, soit 2 × le prix d'entrée aux tarifs d'Anthropic. N'indique donc pas toi-même le prix d'une heure.
+The write price is the one for the **5-minute cache**. When Claude Code keeps the cache for **one hour**, Ember multiplies that price by 1.6, which is 2 × the input price at Anthropic's rates. So don't enter the one-hour price yourself.
 
-## Développement
+## Development
 
-**Prérequis :** macOS 14 ou plus récent, avec Xcode ou les Command Line Tools (Swift 6).
+**Requirements:** macOS 14 or later, with Xcode or the Command Line Tools (Swift 6).
 
-Compiler l'app :
+Build the app:
 
 ```bash
 ./scripts/build_app.sh
 ```
 
-La lancer :
+Run it:
 
 ```bash
 open build/Ember.app
 ```
 
-Lancer les tests :
+Run the tests:
 
 ```bash
 ./scripts/test.sh
 ```
 
-`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix (dont les requêtes longues, le mode rapide et les suppléments), projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour. GitHub Actions est configuré pour la lancer à chaque push sur `main` et pour chaque pull request, puis pour construire l'app universelle et vérifier qu'elle contient les deux architectures et calcule le bon coût d'un journal fictif (`.github/workflows/tests.yml`).
+`build_app.sh` builds in release (`-Osize`, stripped binary) and ad-hoc signs the app. `test.sh` runs the swift-testing suite: prices (including long requests, fast mode and surcharges), quota projections, reading each agent's logs, cache, CSV export and update checks. The tests check the French texts; `EMBER_LANG=en` shows the app in English. GitHub Actions runs it on every push to `main` and every pull request, then builds the Apple Silicon app and checks it computes the right cost for a made-up log (`.github/workflows/tests.yml`).
 
 <details>
-<summary><b>Variables de compilation</b></summary>
+<summary><b>Build variables</b></summary>
 
 <br>
 
-Ces variables s'appliquent à `build_app.sh`, et donc aussi à `release.sh`.
+These variables apply to `build_app.sh`, and so to `release.sh` too.
 
-| Variable | Défaut | Rôle |
+| Variable | Default | Role |
 | --- | --- | --- |
-| `VERSION` | dernier tag git (sans `v`) | `CFBundleShortVersionString` |
-| `BUILD_NUMBER` | nombre de commits | `CFBundleVersion` |
-| `BUNDLE_ID` | `local.ember.app` | identifiant du bundle |
-| `SIGN_IDENTITY` | `-` (ad-hoc) | identité de signature, ex. `Developer ID Application: …` (active le runtime durci) |
-| `ARCHS` | architecture de la machine | ex. `"arm64"` |
+| `VERSION` | latest git tag (without `v`) | `CFBundleShortVersionString` |
+| `BUILD_NUMBER` | number of commits | `CFBundleVersion` |
+| `BUNDLE_ID` | `local.ember.app` | bundle identifier |
+| `SIGN_IDENTITY` | `-` (ad-hoc) | signing identity, e.g. `Developer ID Application: …` (turns on the hardened runtime) |
+| `ARCHS` | the machine's architecture | e.g. `"arm64"` |
 
 </details>
 
 <details>
-<summary><b>Publier une version</b></summary>
+<summary><b>Publishing a release</b></summary>
 
 <br>
 
@@ -249,106 +251,108 @@ Ces variables s'appliquent à `build_app.sh`, et donc aussi à `release.sh`.
 VERSION=x.y.z ./scripts/release.sh
 ```
 
-Le script refuse de construire si des changements ne sont pas commités, ou si la CI (`Tests`) n'est pas verte pour le commit en cours : pousse d'abord, attends que la CI passe. `SKIP_CI_CHECK=1` saute cette vérification, par exemple sans réseau.
+The script refuses to build if there are uncommitted changes, or if CI (`Tests`) isn't green for the current commit: push first, wait for CI to pass. `SKIP_CI_CHECK=1` skips this check, for example offline.
 
-Le script produit quatre fichiers dans `dist/`. **Les quatre doivent être joints à la Release GitHub :**
+The script makes four files in `dist/`. **All four must be attached to the GitHub Release:**
 
-| Fichier | Rôle |
+| File | Role |
 | --- | --- |
-| `Ember-<version>.dmg` | installation manuelle |
-| `Ember-<version>.zip` | archive de la mise à jour intégrée |
-| `Ember-<version>.zip.sig` | signature Ed25519 du ZIP, obligatoire |
-| `Ember-<version>.zip.sha256` | empreinte, utilisée seulement par les versions 0.4.2 et antérieures |
+| `Ember-<version>.dmg` | manual install |
+| `Ember-<version>.zip` | archive for the built-in update |
+| `Ember-<version>.zip.sig` | Ed25519 signature of the ZIP, required |
+| `Ember-<version>.zip.sha256` | checksum, only used by versions 0.4.2 and earlier |
 
-La mise à jour intégrée refuse tout ZIP dont la signature est absente ou invalide.
+The built-in update refuses any ZIP whose signature is missing or invalid.
 
-**Clé de signature :** elle ne quitte jamais la machine. Elle se trouve dans `~/.config/ember/update-signing.key`, ou à l'emplacement donné par `$EMBER_SIGNING_KEY`. La clé publique correspondante est intégrée dans `Updater.swift`.
+**Signing key:** it never leaves the machine. It lives in `~/.config/ember/update-signing.key`, or wherever `$EMBER_SIGNING_KEY` points. The matching public key is built into `Updater.swift`.
 
-- Pour la créer, une seule fois : `swift scripts/sign_update.swift genkey`.
-- Sauvegarde-la : sans elle, les copies déjà installées ne peuvent plus se mettre à jour.
+- To create it, once: `swift scripts/sign_update.swift genkey`.
+- Back it up: without it, copies already installed can no longer update.
 
-**Règles de prix :** pour changer `price-rules.json`, avance son champ `updated` au jour du relevé, puis signe-le : `swift scripts/sign_update.swift sign Sources/Ember/Resources/price-rules.json`. Commite le fichier et son `.sig` ensemble. Dès qu'ils sont sur `main`, les copies installées les reçoivent sous un jour. Un test échoue si le fichier a changé sans être signé à nouveau.
+**Price rules:** to change `price-rules.json`, move its `updated` field to the day of the reading, then sign it: `swift scripts/sign_update.swift sign Sources/Ember/Resources/price-rules.json`. Commit the file and its `.sig` together. As soon as they are on `main`, installed copies get them within a day. A test fails if the file changed without being signed again.
 
-**Notarisation** (facultative) : elle évite l'avertissement de macOS au premier lancement. Elle demande un compte Apple Developer payant, un certificat « Developer ID Application » dans le trousseau, ainsi que `notarytool` et `stapler`.
+**Notarization** (optional): it avoids the macOS warning on first launch. It needs a paid Apple Developer account, a “Developer ID Application” certificate in the keychain, plus `notarytool` and `stapler`.
 
-1. Crée une fois un profil (`notarytool` demande le mot de passe d'app et le garde dans le trousseau) :
+1. Create a profile once (`notarytool` asks for the app-specific password and keeps it in the keychain):
    ```bash
-   xcrun notarytool store-credentials <profil> --apple-id <id> --team-id <équipe>
+   xcrun notarytool store-credentials <profile> --apple-id <id> --team-id <team>
    ```
-2. Puis, à chaque version :
+2. Then, for each release:
    ```bash
-   SIGN_IDENTITY="Developer ID Application: Nom (TEAMID)" NOTARY_PROFILE=<profil> VERSION=x.y.z ./scripts/release.sh
+   SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" NOTARY_PROFILE=<profile> VERSION=x.y.z ./scripts/release.sh
    ```
 
-Le script vérifie l'identité avant de compiler. Il signe et fait notariser l'app, puis le DMG, et s'arrête si Apple en refuse un.
+The script checks the identity before building. It signs and notarizes the app, then the DMG, and stops if Apple rejects either.
 
 </details>
 
 <details>
-<summary><b>Options de débogage</b></summary>
+<summary><b>Debug options</b></summary>
 
 <br>
 
-| Commande | Effet |
+| Command | Effect |
 | --- | --- |
-| `Ember --dump` | affiche les totaux lus pour chaque agent |
-| `Ember --live` | lit une fois le quota Claude avec Claude Code |
-| `Ember --snapshot <dossier>` | rend en PNG les écrans principaux, les 4 styles de graphique, les réglages, les filtres, l'export et les sessions |
-| `Ember --open-settings --settings-pane data` | ouvre directement une page des Réglages |
+| `Ember --dump` | prints the totals read for each agent |
+| `Ember --live` | reads the Claude quota once with Claude Code |
+| `Ember --snapshot <folder>` | renders the main screens, the 4 chart styles, the settings, the filters, the export and the sessions as PNG |
+| `Ember --open-settings --settings-pane data` | opens a Settings page directly |
+| `EMBER_LANG=en` or `fr` | forces the app's language |
 
-Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icns.sh`.
+The logo is regenerated with `swift scripts/make_icon.swift && ./scripts/make_icns.sh`.
 
 </details>
 
 <details>
-<summary><b>Structure du projet</b></summary>
+<summary><b>Project layout</b></summary>
 
 <br>
 
-| Chemin | Rôle |
+| Path | Role |
 | --- | --- |
-| `Sources/Ember/Providers/` | lecteurs par agent et découverte automatique |
-| `Sources/Ember/Store.swift` | état, rafraîchissement, alertes |
-| `Sources/Ember/Notifier.swift` | envoi des notifications et petits types utilisés par le Store |
-| `Sources/Ember/MenuBarState.swift` | contenu de la barre des menus |
-| `Sources/Ember/Filters.swift` | période et filtres des pages et de l'export, tri et recherche des sessions |
-| `Sources/Ember/SavedView.swift` | page et période gardées à la fermeture |
-| `Sources/Ember/Compare.swift` | comparaison avec la période précédente |
-| `Sources/Ember/Projects.swift` | noms des projets, distingués par leur dossier |
-| `Sources/Ember/ProjectBudgets.swift` | budgets mensuels par projet |
-| `Sources/Ember/WeekReport.swift` | bilan de la semaine |
-| `Sources/Ember/Hidden.swift` | agents et projets masqués |
-| `Sources/Ember/Export.swift` | export CSV |
-| `Sources/Ember/HotKey.swift` | raccourci clavier global |
-| `Sources/Ember/Forecast.swift` | projection du mois par jour de semaine et fourchette |
-| `Sources/Ember/Quota.swift` | modèle et calculs de quota (rythme, projection) |
-| `Sources/Ember/LiveClaude.swift` | lecture du quota Claude en direct, avec Claude Code |
-| `Sources/Ember/QuotaViews.swift` | courbes, cartes, infobulles |
-| `Sources/Ember/SpendChart.swift` | graphique de dépense (4 styles) |
-| `Sources/Ember/SpendHeatmap.swift` | calendrier de la dépense et détail de chaque jour |
-| `Sources/Ember/Rankings.swift` | classements des modèles et des projets, répartition des tokens |
-| `Sources/Ember/WeekChart.swift` | mini-graphique des 7 derniers jours |
-| `Sources/Ember/Components.swift` | tuiles, sections, sessions et autres éléments communs |
-| `Sources/Ember/MenuBarView.swift` | fenêtre de la barre des menus |
-| `Sources/Ember/DashboardView.swift` | tableau de bord et navigation |
-| `Sources/Ember/Screens.swift` | vue d'ensemble et pages par agent |
-| `Sources/Ember/SettingsView.swift` | fenêtre des Réglages et ses éléments communs |
-| `Sources/Ember/SettingsGeneralPanes.swift` | Réglages › Général et Barre des menus |
-| `Sources/Ember/SettingsAlertsPanes.swift` | Réglages › Alertes et Compte Claude |
-| `Sources/Ember/SettingsDataPanes.swift` | Réglages › Données et prix, Sources, À propos |
-| `Sources/Ember/Pricing.swift` | résolution des prix (personnalisé, models.dev, intégré, famille) |
-| `Sources/Ember/SpecialPrice.swift` | prix des requêtes longues, du mode rapide, des suppléments et des modèles redirigés |
-| `Sources/Ember/PriceRules.swift` | règles de prix signées : lecture, vérification et téléchargement |
-| `Sources/Ember/PriceBook.swift` | historique des prix et téléchargement depuis models.dev |
-| `Sources/Ember/Updater.swift` | mise à jour intégrée (signature Ed25519, retour arrière) |
-| `Sources/Ember/ReleaseNotes.swift` | notes de version affichées avant une mise à jour |
-| `Sources/Ember/Debug.swift` | `--dump`, `--live` et `--snapshot` |
-| `Tests/EmberTests/` | tests swift-testing, un fichier par domaine (prix, quota, lecture, stockage, mises à jour…) |
+| `Sources/Ember/Providers/` | per-agent readers and automatic discovery |
+| `Sources/Ember/Store.swift` | state, refresh, alerts |
+| `Sources/Ember/Notifier.swift` | sending notifications and small types used by the Store |
+| `Sources/Ember/MenuBarState.swift` | menu bar content |
+| `Sources/Ember/Filters.swift` | period and filters of the pages and the export, sorting and searching sessions |
+| `Sources/Ember/SavedView.swift` | page and period kept on close |
+| `Sources/Ember/Compare.swift` | comparison with the previous period |
+| `Sources/Ember/Projects.swift` | project names, told apart by their folder |
+| `Sources/Ember/ProjectBudgets.swift` | monthly budgets per project |
+| `Sources/Ember/WeekReport.swift` | weekly summary |
+| `Sources/Ember/Hidden.swift` | hidden agents and projects |
+| `Sources/Ember/Export.swift` | CSV export |
+| `Sources/Ember/HotKey.swift` | global keyboard shortcut |
+| `Sources/Ember/Forecast.swift` | month projection by weekday and range |
+| `Sources/Ember/Quota.swift` | quota model and math (pace, projection) |
+| `Sources/Ember/LiveClaude.swift` | live Claude quota reading, with Claude Code |
+| `Sources/Ember/QuotaViews.swift` | curves, cards, tooltips |
+| `Sources/Ember/SpendChart.swift` | spend chart (4 styles) |
+| `Sources/Ember/SpendHeatmap.swift` | spend calendar and each day's details |
+| `Sources/Ember/Rankings.swift` | model and project rankings, token breakdown |
+| `Sources/Ember/WeekChart.swift` | mini chart of the last 7 days |
+| `Sources/Ember/Components.swift` | tiles, sections, sessions and other shared pieces |
+| `Sources/Ember/MenuBarView.swift` | menu bar window |
+| `Sources/Ember/DashboardView.swift` | dashboard and navigation |
+| `Sources/Ember/Screens.swift` | overview and per-agent pages |
+| `Sources/Ember/SettingsView.swift` | Settings window and its shared pieces |
+| `Sources/Ember/SettingsGeneralPanes.swift` | Settings › General and Menu bar |
+| `Sources/Ember/SettingsAlertsPanes.swift` | Settings › Alerts and Claude account |
+| `Sources/Ember/SettingsDataPanes.swift` | Settings › Data and prices, Sources, About |
+| `Sources/Ember/Pricing.swift` | price resolution (custom, models.dev, built-in, family) |
+| `Sources/Ember/SpecialPrice.swift` | prices of long requests, fast mode, surcharges and redirected models |
+| `Sources/Ember/PriceRules.swift` | signed price rules: reading, checking and downloading |
+| `Sources/Ember/PriceBook.swift` | price history and download from models.dev |
+| `Sources/Ember/Updater.swift` | built-in update (Ed25519 signature, rollback) |
+| `Sources/Ember/ReleaseNotes.swift` | release notes shown before an update |
+| `Sources/Ember/Lang.swift` | the app's language (English or French) |
+| `Sources/Ember/Debug.swift` | `--dump`, `--live` and `--snapshot` |
+| `Tests/EmberTests/` | swift-testing tests, one file per area (prices, quota, reading, storage, updates…) |
 
 </details>
 
-## Crédits
+## Credits
 
-Prix des modèles fournis par [models.dev](https://models.dev).
+Model prices provided by [models.dev](https://models.dev).
 
-Ember est un projet indépendant, sans lien avec Anthropic, OpenAI, Google, Amazon ou Anysphere. Les noms des agents appartiennent à leurs propriétaires respectifs.
+Ember is an independent project, not affiliated with Anthropic, OpenAI, Google, Amazon or Anysphere. Agent names belong to their respective owners.

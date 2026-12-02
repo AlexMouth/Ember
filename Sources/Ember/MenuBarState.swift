@@ -26,7 +26,7 @@ struct MenuBarState: Equatable {
     static func make(mode: String, tint: Bool, gauge: Bool, provider: String, infos: [QuotaInfo], cost: String) -> MenuBarState {
         var s = MenuBarState()
         let info = tightest(infos)
-        let left = info.map { String(format: "%.0f %%", $0.remaining) }
+        let left = info.map { pct($0.remaining) }
         switch mode {
         case "icon": break
         case "cost": s.text = cost

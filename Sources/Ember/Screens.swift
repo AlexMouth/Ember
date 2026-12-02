@@ -19,7 +19,8 @@ struct PriceGaps: Equatable {
     }
 
     var shortText: String {
-        missing.count == 1 ? "Total incomplet : 1 modèle sans prix" : "Total incomplet : \(missing.count) modèles sans prix"
+        missing.count == 1 ? tr("Total incomplet : 1 modèle sans prix", "Incomplete total: 1 model has no price")
+                           : tr("Total incomplet : \(missing.count) modèles sans prix", "Incomplete total: \(missing.count) models have no price")
     }
 }
 
@@ -33,17 +34,17 @@ struct PriceNotice: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     if !gaps.missing.isEmpty {
-                        Label(gaps.shortText + ", compté\(gaps.missing.count > 1 ? "s" : "") 0 $ (" + gaps.missing.joined(separator: ", ") + ").",
+                        Label(gaps.shortText + tr(", compté\(gaps.missing.count > 1 ? "s" : "") 0 $ (", ", counted as $0 (") + gaps.missing.joined(separator: ", ") + ").",
                               systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                     if !gaps.approximate.isEmpty {
-                        Label("Prix approchés, d'après un modèle de la même famille : " + gaps.approximate.joined(separator: ", ") + ".",
+                        Label(tr("Prix approchés, d'après un modèle de la même famille : ", "Approximate prices, based on a model from the same family: ") + gaps.approximate.joined(separator: ", ") + ".",
                               systemImage: "equal.circle").foregroundStyle(.secondary)
                     }
                 }
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button("Voir les prix") { AppDelegate.current?.showSettings(.data) }.emberGlass()
+                Button(tr("Voir les prix", "See prices")) { AppDelegate.current?.showSettings(.data) }.emberGlass()
             }
             .padding(14).card(radius: 14)
         }
@@ -59,8 +60,8 @@ struct OverviewPage: View {
     var forecastSub: String {
         let f = store.monthForecast
         let budget = store.monthlyBudget > 0 ? "budget \(money(store.monthlyBudget))" : ""
-        guard f.hasRange else { return budget.isEmpty ? "fin de mois" : budget }
-        return "\(money(f.low)) à \(money(f.high))" + (budget.isEmpty ? "" : " · " + budget)
+        guard f.hasRange else { return budget.isEmpty ? tr("fin de mois", "end of month") : budget }
+        return tr("\(money(f.low)) à \(money(f.high))", "\(money(f.low)) to \(money(f.high))") + (budget.isEmpty ? "" : " · " + budget)
     }
 
     var body: some View {
@@ -68,10 +69,10 @@ struct OverviewPage: View {
         VStack(alignment: .leading, spacing: gridSpacing) {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
             HStack(spacing: gridSpacing) {
-                Tile(title: "Dépense (équiv. API)", value: money(store.totalCost(data)), change: changes?.cost)
+                Tile(title: tr("Dépense (équiv. API)", "Spend (API equiv.)"), value: money(store.totalCost(data)), change: changes?.cost)
                 Tile(title: "Tokens", value: compact(store.totalTokens(data)), tint: .blue, change: changes?.tokens)
-                Tile(title: "Rythme", value: money(store.burnRate) + "/h", sub: "3 dernières heures", tint: .red)
-                Tile(title: "Projection du mois", value: money(store.monthProjection), sub: forecastSub, tint: .purple)
+                Tile(title: tr("Rythme", "Pace"), value: money(store.burnRate) + "/h", sub: tr("3 dernières heures", "last 3 hours"), tint: .red)
+                Tile(title: tr("Projection du mois", "Month projection"), value: money(store.monthProjection), sub: forecastSub, tint: .purple)
             }
             PriceNotice(data: data)
             let provs = Array(Set(store.quotas.map(\.provider))).sorted()
@@ -88,7 +89,7 @@ struct OverviewPage: View {
             let budgets = store.budgetsFollowed
             if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
             SpendChart(data: data, ui: ui, stacked: true)
-            Rankings(ui: ui, provider: nil, models: "Par modèle", projects: "Par projet", tint: .orange)
+            Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)
         }
     }
 }
@@ -112,29 +113,29 @@ struct ProviderPage: View {
                 if id == "claude" || id == "codex" { QuotaMissing(provider: id) }
                 if let estimate { SessionEstimatePanel(e: estimate) }
             } else {
-                Section_(title: "Compte " + store.providerName(id)) {
+                Section_(title: tr("Compte ", "Account ") + store.providerName(id)) {
                     AnyView(VStack(alignment: .leading, spacing: 10) {
                         let run = infos.first { $0.willRunOut }
                         let problem = id == "claude" ? store.liveProblem : nil
                         if run == nil, infos.contains(where: \.isStale) {
                             // No verdict from an old reading: say why, and offer the way back to real ones.
                             HStack(alignment: .firstTextBaseline) {
-                                Label("Relevé ancien : impossible de dire si les limites tiendront jusqu'au reset."
+                                Label(tr("Relevé ancien : impossible de dire si les limites tiendront jusqu'au reset.", "Old reading: can't tell if the limits will last until the reset.")
                                       + (problem == nil ? "" : " " + store.liveStatus),
                                       systemImage: "clock.badge.exclamationmark")
                                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                                 Spacer()
                                 if let problem {
                                     if problem == .failed {
-                                        Button("Réessayer") { store.retryLive() }.emberGlass().disabled(store.liveRetrying)
+                                        Button(tr("Réessayer", "Retry")) { store.retryLive() }.emberGlass().disabled(store.liveRetrying)
                                     } else {
                                         Button(problem.fixTitle) { problem.fix() }.emberGlass()
                                     }
                                 }
                             }
                         } else {
-                            Label(run == nil ? "Dans les clous. Au rythme actuel, les limites tiennent jusqu'au reset."
-                                             : "Attention : au rythme actuel, « \(run!.q.title) » sera épuisée avant le reset.",
+                            Label(run == nil ? tr("Dans les clous. Au rythme actuel, les limites tiennent jusqu'au reset.", "On track. At the current pace, the limits will last until the reset.")
+                                             : tr("Attention : au rythme actuel, « \(run!.q.title) » sera épuisée avant le reset.", "Warning: at the current pace, “\(run!.q.title)” will run out before the reset."),
                                   systemImage: run == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                                 .font(.callout).foregroundStyle(run == nil ? Color.green : Color.red)
                         }
@@ -146,14 +147,14 @@ struct ProviderPage: View {
                 }
             }
             HStack(spacing: gridSpacing) {
-                Tile(title: "Dépense totale", value: money(cost), sub: "valeur équivalent API", tint: color(for: id), change: changes?.cost)
-                Tile(title: "Tokens", value: compact(tok), sub: "entrée, sortie et cache", tint: .blue, change: changes?.tokens)
+                Tile(title: tr("Dépense totale", "Total spend"), value: money(cost), sub: tr("valeur équivalent API", "API-equivalent value"), tint: color(for: id), change: changes?.cost)
+                Tile(title: "Tokens", value: compact(tok), sub: tr("entrée, sortie et cache", "input, output and cache"), tint: .blue, change: changes?.tokens)
                 Tile(title: "Tokens / $", value: cost > 0 ? compact(Int(Double(tok) / cost)) : "—", tint: .green)
-                Tile(title: "Modèles", value: "\(models.count)", tint: .purple)
+                Tile(title: tr("Modèles", "Models"), value: "\(models.count)", tint: .purple)
             }
             PriceNotice(data: data)
             SpendChart(data: data, ui: ui, stacked: false, provider: id)
-            Rankings(ui: ui, provider: id, models: "Modèles", projects: "Projets", tint: color(for: id))
+            Rankings(ui: ui, provider: id, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: color(for: id))
             TokenBreakdown(data: data)
             if SessionInfo.providers.contains(id) { SessionHistory(ui: ui, list: ui.sessions, provider: id) }
         }

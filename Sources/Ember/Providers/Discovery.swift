@@ -58,7 +58,7 @@ enum Discovery {
         var known = Set(list.map { $0.id })
         var probed = Set<String>()  // lower-cased paths already covered
         for (id, name, sym, probes) in catalog {
-            list.append(Detected(id: id, name: name, symbol: sym, probes: probes, reason: "Détecté automatiquement (aucun journal d'usage exploitable pour l'instant)."))
+            list.append(Detected(id: id, name: name, symbol: sym, probes: probes, reason: tr("Détecté automatiquement (aucun journal d'usage exploitable pour l'instant).", "Found automatically (no usable usage log yet).")))
             known.insert(id)
             probes.forEach { probed.insert(expand($0).lowercased()) }
         }
@@ -87,7 +87,7 @@ enum Discovery {
             if bases.contains(where: { low == $0 || low.hasPrefix($0 + " ") || low.hasPrefix($0 + "-") || low.hasPrefix($0 + "_") }) { continue }
             known.insert(id)
             list.append(Detected(id: id, name: name.prefix(1).uppercased() + name.dropFirst(), symbol: "sparkle.magnifyingglass",
-                                 probes: [path], reason: "Nouvel agent détecté automatiquement."))
+                                 probes: [path], reason: tr("Nouvel agent détecté automatiquement.", "New agent found automatically.")))
         }
         return list
     }

@@ -25,19 +25,19 @@ struct WeekChart: View {
         let day = hover.index.flatMap { days.indices.contains($0) ? days[$0] : nil }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Text(day.map { Self.name($0.date) } ?? "7 derniers jours").foregroundStyle(.secondary).lineLimit(1)
+                Text(day.map { Self.name($0.date) } ?? tr("7 derniers jours", "Last 7 days")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 Text(money(day?.cost ?? total)).monospacedDigit()
             }
             .font(.caption)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("7 derniers jours").accessibilityValue(money(total))
+            .accessibilityLabel(tr("7 derniers jours", "Last 7 days")).accessibilityValue(money(total))
             HStack(spacing: 0) {
                 ForEach(days.indices, id: \.self) { i in column(i, top: top) }
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Dépense par jour")
+        .accessibilityLabel(tr("Dépense par jour", "Spend per day"))
         .onDisappear { hover.index = nil }  // closing the popover may not end the hover
     }
 
@@ -55,7 +55,7 @@ struct WeekChart: View {
                 }
             }
             .frame(height: Self.height, alignment: .bottom)
-            Text(today ? "auj." : d.date.formatted(.dateTime.weekday(.abbreviated)))
+            Text(today ? tr("auj.", "today") : d.date.formatted(Date.FormatStyle(locale: Lang.locale).weekday(.abbreviated)))
                 .font(.caption2.weight(today ? .semibold : .regular))
                 .foregroundStyle(today || hover.index == i ? .primary : .secondary)
                 .lineLimit(1)
@@ -66,7 +66,7 @@ struct WeekChart: View {
             if inside { hover.index = i } else if hover.index == i { hover.index = nil }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(today ? "Aujourd'hui" : Self.name(d.date))
+        .accessibilityLabel(today ? tr("Aujourd'hui", "Today") : Self.name(d.date))
         .accessibilityValue(money(d.cost))
     }
 
@@ -76,7 +76,7 @@ struct WeekChart: View {
     }
 
     private static func name(_ d: Date) -> String {
-        d.formatted(.dateTime.weekday(.wide).day().month(.wide)).capitalizedFirst
+        d.formatted(Date.FormatStyle(locale: Lang.locale).weekday(.wide).day().month(.wide)).capitalizedFirst
     }
 }
 

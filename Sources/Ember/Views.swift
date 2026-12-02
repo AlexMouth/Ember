@@ -6,10 +6,10 @@ func money(_ v: Double) -> String {
     v >= 100 ? String(format: "$%.0f", v) : String(format: "$%.2f", v)
 }
 
-/// One decimal, the French way: "1,8", "−37,0", and "+3,2" when signed.
+/// One decimal: "1,8" in French, "1.8" in English, "−37,0", and "+3,2" when signed.
 func decimal(_ v: Double, signed: Bool = false) -> String {
     let r = (v * 10).rounded() / 10
-    return (r < 0 ? "−" : signed ? "+" : "") + String(format: "%.1f", abs(r)).replacingOccurrences(of: ".", with: ",")
+    return (r < 0 ? "−" : signed ? "+" : "") + String(format: "%.1f", abs(r)).replacingOccurrences(of: ".", with: Lang.french ? "," : ".")
 }
 
 func compact(_ n: Int) -> String {
@@ -23,9 +23,10 @@ func compact(_ n: Int) -> String {
 func resetText(_ d: Date?) -> String {
     guard let d else { return "" }
     let s = d.timeIntervalSinceNow
-    if s <= 0 { return "réinitialisé" }
+    if s <= 0 { return tr("réinitialisé", "reset") }
     let h = Int(s / 3600), m = Int(s.truncatingRemainder(dividingBy: 3600) / 60)
-    return h >= 24 ? "reset dans \(h / 24) j \(h % 24) h" : "reset dans \(h) h \(m) min"
+    return h >= 24 ? tr("reset dans \(h / 24) j \(h % 24) h", "resets in \(h / 24)d \(h % 24)h")
+        : tr("reset dans \(h) h \(m) min", "resets in \(h)h \(m)m")
 }
 
 // MARK: - Shared
@@ -34,7 +35,7 @@ struct SourcesView: View {
     @EnvironmentObject var store: Store
     var body: some View {
         let list = VStack(alignment: .leading, spacing: 10) {
-                Text("IA détectées sur ce Mac").font(.title3.weight(.semibold))
+                Text(tr("IA détectées sur ce Mac", "AI tools found on this Mac")).font(.title3.weight(.semibold))
                 ForEach(store.all.providers.filter { $0.status != .notInstalled }) { p in
                     HStack(alignment: .top, spacing: 12) {
                         ProviderIcon(id: p.id, symbol: p.symbol, size: 24)
@@ -42,16 +43,17 @@ struct SourcesView: View {
                             Text(p.name).font(.callout.weight(.semibold))
                             switch p.status {
                             case .active(let n):
-                                HStack(spacing: 5) { Circle().fill(p.installed ? Color.green : .secondary).frame(width: 6, height: 6); Text("\(p.installed ? "Suivi actif" : "Historique conservé") · \(n) série\(n > 1 ? "s" : "")") }
+                                HStack(spacing: 5) { Circle().fill(p.installed ? Color.green : .secondary).frame(width: 6, height: 6); Text(p.installed ? tr("Suivi actif · \(n) série\(n > 1 ? "s" : "")", "Tracking · \(n) series")
+                                                                                                                                                         : tr("Historique conservé · \(n) série\(n > 1 ? "s" : "")", "History kept · \(n) series")) }
                                     .font(.caption).foregroundStyle(p.installed ? Color.green : .secondary)
                             case .detectedNoData(let r): Text(r).font(.caption).foregroundStyle(.secondary)
                             case .notInstalled: EmptyView()
                             }
                             if store.hidden.providers.contains(p.id) {
-                                Text("Masquée dans les réglages").font(.caption).foregroundStyle(.secondary)
+                                Text(tr("Masquée dans les réglages", "Hidden in Settings")).font(.caption).foregroundStyle(.secondary)
                             }
                             if let w = p.warning { WarningText(w) }
-                            Text("Lit : " + p.paths.joined(separator: " · ")).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
+                            Text(tr("Lit : ", "Reads: ") + p.paths.joined(separator: " · ")).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
                         }
                         Spacer()
                     }

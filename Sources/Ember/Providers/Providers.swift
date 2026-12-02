@@ -3,11 +3,12 @@ import Foundation
 /// Says what could not be read, nil when everything was.
 func unreadWarning(_ logs: Int, database: Bool = true) -> String? {
     var what: [String] = []
-    if logs > 0 { what.append(logs > 1 ? "\(logs) journaux" : "Un journal") }
-    if !database { what.append(what.isEmpty ? "La base locale" : "la base locale") }
+    if logs > 0 { what.append(logs > 1 ? tr("\(logs) journaux", "\(logs) logs") : tr("Un journal", "One log")) }
+    if !database { what.append(what.isEmpty ? tr("La base locale", "The local database") : tr("la base locale", "the local database")) }
     guard !what.isEmpty else { return nil }
-    return what.joined(separator: " et ") + " : lecture impossible pour le moment. "
-        + "Ember garde les données déjà lues et réessaie à chaque actualisation."
+    return what.joined(separator: tr(" et ", " and ")) + tr(" : lecture impossible pour le moment. ", ": can't be read for now. ")
+        + tr("Ember garde les données déjà lues et réessaie à chaque actualisation.",
+             "Ember keeps what it already read and tries again on every refresh.")
 }
 
 // MARK: - Claude Code
@@ -179,8 +180,10 @@ struct Codex: UsageProvider {
         let compressed = zstd ? 0 : unread.filter { $0.hasSuffix(".zst") }.count
         var parts: [String] = []
         if compressed > 0 {
-            parts.append("\(compressed) session\(compressed > 1 ? "s" : "") compressée\(compressed > 1 ? "s" : "") à lire : "
-                + "installe zstd (brew install zstd). En attendant, Ember estime leur usage si Codex a enregistré leur total.")
+            parts.append(tr("\(compressed) session\(compressed > 1 ? "s" : "") compressée\(compressed > 1 ? "s" : "") à lire : "
+                + "installe zstd (brew install zstd). En attendant, Ember estime leur usage si Codex a enregistré leur total.",
+                "\(compressed) compressed session\(compressed > 1 ? "s" : "") to read: "
+                + "install zstd (brew install zstd). Until then, Ember estimates their usage if Codex saved their total."))
         }
         if let w = unreadWarning(unread.count - compressed, database: database) { parts.append(w) }
         return parts.isEmpty ? nil : parts.joined(separator: " ")

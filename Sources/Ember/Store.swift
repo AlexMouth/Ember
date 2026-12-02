@@ -5,6 +5,13 @@ import UserNotifications
 enum Range: String, CaseIterable, Identifiable {
     case today = "Aujourd'hui", week = "7 jours", month = "30 jours", all = "Tout", custom = "Dates…"
     var id: String { rawValue }
+    /// Name shown on screen, in the app's language.
+    var title: String {
+        switch self {
+        case .today: tr("Aujourd'hui", "Today"); case .week: tr("7 jours", "7 days"); case .month: tr("30 jours", "30 days")
+        case .all: tr("Tout", "All"); case .custom: tr("Dates…", "Dates…")
+        }
+    }
     /// Name used in the preferences.
     var key: String {
         switch self { case .today: "today"; case .week: "week"; case .month: "month"; case .all: "all"; case .custom: "custom" }
@@ -105,7 +112,7 @@ final class Store: ObservableObject {
         let found = Discovery.providers().map {
             let installed = $0.installed()
             return ProviderInfo(id: $0.id, name: $0.name, symbol: $0.symbol,
-                                status: installed ? .detectedNoData(reason: "Analyse…") : .notInstalled,
+                                status: installed ? .detectedNoData(reason: tr("Analyse…", "Scanning…")) : .notInstalled,
                                 paths: $0.paths, installed: installed)
         }
         show(Scan(providers: found))
@@ -186,7 +193,7 @@ final class Store: ObservableObject {
                 if n > 0 { status = .active(records: n) }  // past usage still counts once the AI is uninstalled
                 else if !installed[i] { status = .notInstalled }
                 else if let d = p as? Detected { status = .detectedNoData(reason: d.reason) }
-                else { status = .detectedNoData(reason: "Aucune donnée d'usage trouvée.") }
+                else { status = .detectedNoData(reason: tr("Aucune donnée d'usage trouvée.", "No usage data found.")) }
                 return ProviderInfo(id: p.id, name: p.name, symbol: p.symbol, status: status, paths: p.paths,
                                     installed: installed[i], warning: scanned[i]?.warning)
             }
@@ -567,12 +574,12 @@ final class Store: ObservableObject {
         let month = String(Day.string(Date()).prefix(7)), key = month + level
         if budgetForecast, budgetForecastSent != month,
            Store.willExceed(budget, spent: spent, projection: monthProjection, day: Calendar.current.component(.day, from: Date())) {
-            alert(Notice(title: "Ember — budget menacé",
-                         body: String(format: "Au rythme actuel, le mois finira à $%.0f pour un budget de $%.0f.", monthProjection, budget),
+            alert(Notice(title: tr("Ember — budget menacé", "Ember — budget at risk"),
+                         body: String(format: tr("Au rythme actuel, le mois finira à $%.0f pour un budget de $%.0f.", "At the current pace, the month will end at $%.0f for a budget of $%.0f."), monthProjection, budget),
                          id: month + "~")) { self.budgetForecastSent = month }
         }
         guard !level.isEmpty, key != lastAlertLevel else { return }
-        alert(Notice(title: "Ember — budget \(level) %", body: String(format: "Dépense du mois : $%.2f sur $%.0f.", spent, budget),
+        alert(Notice(title: tr("Ember — budget \(level) %", "Ember — budget \(level)%"), body: String(format: tr("Dépense du mois : $%.2f sur $%.0f.", "Spend this month: $%.2f of $%.0f."), spent, budget),
                      id: key)) { self.lastAlertLevel = key }
     }
 
@@ -614,7 +621,7 @@ final class Store: ObservableObject {
                                  wanted: wanted, now: Date())
         alerted = due.sent.filter { known.contains($0) || isBack($0) }
         for a in due.alerts {
-            alert(Notice(title: "Ember — \(providerName(a.q.provider)) : \(a.q.title)", body: Store.text(a),
+            alert(Notice(title: tr("Ember — \(providerName(a.q.provider)) : \(a.q.title)", "Ember — \(providerName(a.q.provider)): \(a.q.title)"), body: Store.text(a),
                          id: a.id, page: a.q.provider)) {
                 if a.kind == .back { self.alerted.removeAll { $0 == a.id } } else { self.alerted.append(a.id) }
             }
@@ -623,18 +630,19 @@ final class Store: ObservableObject {
 
     nonisolated static func text(_ a: QuotaAlert) -> String {
         switch a.kind {
-        case .low: String(format: "Il reste %.0f %% de quota. ", 100 - a.q.usedPercent) + resetText(a.q.resetsAt)
-        case .full: "Limite atteinte. " + resetText(a.q.resetsAt)
-        case .back: "Le quota est de nouveau disponible."
-        case .runOut: "Au rythme actuel, le quota sera épuisé \(a.runsOutAt.map(moment) ?? "avant la fin"). " + resetText(a.q.resetsAt)
+        case .low: String(format: tr("Il reste %.0f %% de quota. ", "%.0f%% of quota left. "), 100 - a.q.usedPercent) + resetText(a.q.resetsAt)
+        case .full: tr("Limite atteinte. ", "Limit reached. ") + resetText(a.q.resetsAt)
+        case .back: tr("Le quota est de nouveau disponible.", "The quota is available again.")
+        case .runOut: tr("Au rythme actuel, le quota sera épuisé \(a.runsOutAt.map(moment) ?? "avant la fin"). ", "At the current pace, the quota will run out \(a.runsOutAt.map(moment) ?? "before the end"). ") + resetText(a.q.resetsAt)
         }
     }
 
     /// "vers 14:05", with the weekday unless it is today.
     nonisolated static func moment(_ d: Date) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "fr_FR")
-        f.dateFormat = Calendar.current.isDateInToday(d) ? "'vers' HH:mm" : "EEEE 'vers' HH:mm"
+        f.locale = Lang.locale
+        f.dateFormat = Lang.french ? (Calendar.current.isDateInToday(d) ? "'vers' HH:mm" : "EEEE 'vers' HH:mm")
+            : (Calendar.current.isDateInToday(d) ? "'around' h:mm a" : "EEEE 'around' h:mm a")
         return f.string(from: d)
     }
 

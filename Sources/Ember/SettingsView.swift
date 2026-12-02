@@ -27,24 +27,24 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .general: "Général"
-        case .menuBar: "Barre des menus"
+        case .general: tr("Général", "General")
+        case .menuBar: tr("Barre des menus", "Menu bar")
         case .alerts: "Notifications"
-        case .claude: "Compte Claude"
-        case .data: "Données et prix"
+        case .claude: tr("Compte Claude", "Claude account")
+        case .data: tr("Données et prix", "Data and prices")
         case .sources: "Sources"
-        case .about: "À propos"
+        case .about: tr("À propos", "About")
         }
     }
     var subtitle: String {
         switch self {
-        case .general: "Démarrage et fréquence d'actualisation."
-        case .menuBar: "Ce qu'Ember affiche à côté de la flamme."
-        case .alerts: "Budgets mensuels et seuils de quota."
-        case .claude: "Lecture du quota réel de ton abonnement Claude."
-        case .data: "Prix appliqués à chaque modèle, export et historique."
-        case .sources: "Les IA détectées, les fichiers lus et ce qu'Ember affiche."
-        case .about: "Version, mises à jour et confidentialité."
+        case .general: tr("Démarrage et fréquence d'actualisation.", "Startup and refresh rate.")
+        case .menuBar: tr("Ce qu'Ember affiche à côté de la flamme.", "What Ember shows next to the flame.")
+        case .alerts: tr("Budgets mensuels et seuils de quota.", "Monthly budgets and quota thresholds.")
+        case .claude: tr("Lecture du quota réel de ton abonnement Claude.", "Reading the real quota of your Claude subscription.")
+        case .data: tr("Prix appliqués à chaque modèle, export et historique.", "Prices applied to each model, export and history.")
+        case .sources: tr("Les IA détectées, les fichiers lus et ce qu'Ember affiche.", "The AIs found, the files read and what Ember shows.")
+        case .about: tr("Version, mises à jour et confidentialité.", "Version, updates and privacy.")
         }
     }
     var symbol: String {

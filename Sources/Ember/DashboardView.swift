@@ -19,7 +19,7 @@ final class DashState: ObservableObject {
             save()
         }
     }
-    @Published var mode = "Mois"
+    @Published var mode = tr("Mois", "Month")
     @Published var export: ExportOptions?
     /// Not published: typing a search only redraws the list.
     let sessions = SessionListState()
@@ -105,8 +105,8 @@ struct DashboardView: View {
 
     var title: String {
         switch sel {
-        case "overview": return "Aperçu"
-        case "sources": return "Sources détectées"
+        case "overview": return tr("Aperçu", "Overview")
+        case "sources": return tr("Sources détectées", "Sources found")
         default: return store.providerName(sel)
         }
     }
@@ -114,12 +114,12 @@ struct DashboardView: View {
     var body: some View {
         NavigationSplitView {
             List {
-                row("overview", "Aperçu", "flame.fill", money(store.totalCost(store.filtered(ui.period.filter()))), .orange)
+                row("overview", tr("Aperçu", "Overview"), "flame.fill", money(store.totalCost(store.filtered(ui.period.filter()))), .orange)
                 if !withQuota.isEmpty {
-                    SwiftUI.Section("Abonnements") {
+                    SwiftUI.Section(tr("Abonnements", "Subscriptions")) {
                         ForEach(withQuota) { p in
                             let q = primaryQuota(store.quotas(for: p.id))
-                            row(p.id, p.name, p.symbol, q.map { String(format: "%.0f %%", 100 - $0.usedPercent) } ?? "", color(for: p.id))
+                            row(p.id, p.name, p.symbol, q.map { pct(100 - $0.usedPercent) } ?? "", color(for: p.id))
                         }
                     }
                 }
@@ -127,11 +127,11 @@ struct DashboardView: View {
                     ForEach(agents) { p in row(p.id, p.name, p.symbol, money(store.totalCost(store.filtered(ui.period.filter(provider: p.id)))), color(for: p.id)) }
                 }
                 if !detectedOnly.isEmpty {
-                    SwiftUI.Section("Autres IA détectées") {
-                        ForEach(detectedOnly) { p in row(p.id, p.name, p.symbol, isRunning(p) ? "ouvert" : "", .gray) }
+                    SwiftUI.Section(tr("Autres IA détectées", "Other AIs found")) {
+                        ForEach(detectedOnly) { p in row(p.id, p.name, p.symbol, isRunning(p) ? tr("ouvert", "open") : "", .gray) }
                     }
                 }
-                SwiftUI.Section("Réglages") { row("sources", "Sources détectées", "externaldrive.connected.to.line.below", "", .gray) }
+                SwiftUI.Section(tr("Réglages", "Settings")) { row("sources", tr("Sources détectées", "Sources found"), "externaldrive.connected.to.line.below", "", .gray) }
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
@@ -153,14 +153,14 @@ struct DashboardView: View {
             .navigationTitle(title)
             .toolbar {
                 ToolbarItemGroup {
-                    Picker("Période", selection: $ui.period.range) { ForEach(Range.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu)
-                    Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help("Actualiser").accessibilityLabel("Actualiser").disabled(store.refreshing)
+                    Picker(tr("Période", "Period"), selection: $ui.period.range) { ForEach(Range.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu)
+                    Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
                     Button {
                         ui.export = ExportOptions(period: ui.period, provider: provider, model: ui.model, project: ui.project)
                     } label: {
                         Image(systemName: "square.and.arrow.up")
-                    }.help("Exporter en CSV").accessibilityLabel("Exporter en CSV")
-                    Button { AppDelegate.current?.showSettings() } label: { Image(systemName: "gearshape") }.help("Réglages").accessibilityLabel("Réglages")
+                    }.help(tr("Exporter en CSV", "Export to CSV")).accessibilityLabel(tr("Exporter en CSV", "Export to CSV"))
+                    Button { AppDelegate.current?.showSettings() } label: { Image(systemName: "gearshape") }.help(tr("Réglages", "Settings")).accessibilityLabel(tr("Réglages", "Settings"))
                 }
             }
         }

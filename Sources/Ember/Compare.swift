@@ -10,18 +10,19 @@ struct PreviousPeriod: Equatable {
     var isToday = false
 
     var name: String {
-        if isToday { return "hier à la même heure" }
-        return days == 1 ? "la veille" : "les \(days) jours précédents"
+        if isToday { return tr("hier à la même heure", "yesterday at the same time") }
+        return days == 1 ? tr("la veille", "the day before") : tr("les \(days) jours précédents", "the previous \(days) days")
     }
 
     /// What the base covers, for the tooltip.
     var details: String {
-        let style = Date.FormatStyle().day().month(.abbreviated).year()
-        let span = days == 1 ? "Comparé au \(first.formatted(style))"
-            : "Comparé à la période du \(first.formatted(style)) au \(last.formatted(style))"
+        let style = Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated).year()
+        let span = days == 1 ? tr("Comparé au \(first.formatted(style))", "Compared with \(first.formatted(style))")
+            : tr("Comparé à la période du \(first.formatted(style)) au \(last.formatted(style))", "Compared with \(first.formatted(style)) to \(last.formatted(style))")
         guard let cutoff else { return span + "." }
-        return span + ", arrêtée à \(cutoff.formatted(date: .omitted, time: .shortened)) le dernier jour, "
-            + "car aujourd'hui n'est pas terminé. L'usage de cette dernière heure est estimé."
+        let at = cutoff.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Lang.locale))
+        return span + tr(", arrêtée à \(at) le dernier jour, car aujourd'hui n'est pas terminé. L'usage de cette dernière heure est estimé.",
+                         ", stopping at \(at) on the last day, because today isn't over. Usage in that last hour is estimated.")
     }
 }
 
@@ -49,21 +50,23 @@ struct ChangeText: Equatable {
     init(_ value: Double, before: Double, _ p: PreviousPeriod) {
         help = p.details
         guard before > 0 else {
-            long = value > 0 ? "rien " + p.name : ""
-            short = value > 0 ? "rien avant" : ""
+            long = value > 0 ? tr("rien ", "nothing ") + p.name : ""
+            short = value > 0 ? tr("rien avant", "nothing before") : ""
             return
         }
         let change = ChangeText.amount(value, before)
-        let than = p.isToday ? "à hier à la même heure" : p.days == 1 ? "à la veille" : "aux \(p.days) jours précédents"
-        long = change + " par rapport " + than
-        short = change + " vs " + (p.isToday ? "hier" : p.days == 1 ? "la veille" : "\(p.days) j avant")
+        let than = p.isToday ? tr("à hier à la même heure", "yesterday at the same time") : p.days == 1 ? tr("à la veille", "the day before")
+            : tr("aux \(p.days) jours précédents", "the previous \(p.days) days")
+        long = change + tr(" par rapport ", " vs ") + than
+        short = change + " vs " + (p.isToday ? tr("hier", "yesterday") : p.days == 1 ? tr("la veille", "day before") : tr("\(p.days) j avant", "\(p.days) d before"))
     }
 
     init(tooShort p: PreviousPeriod, agents: [String]) {
-        long = "historique trop court pour comparer"
-        short = "historique trop court"
-        help = "Usage connu seulement après le \(p.first.formatted(Date.FormatStyle().day().month(.abbreviated).year())) : "
-            + agents.joined(separator: ", ") + ". Une comparaison pourrait montrer une fausse hausse."
+        long = tr("historique trop court pour comparer", "history too short to compare")
+        short = tr("historique trop court", "history too short")
+        let day = p.first.formatted(Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated).year())
+        help = tr("Usage connu seulement après le \(day) : ", "Usage known only after \(day): ")
+            + agents.joined(separator: ", ") + tr(". Une comparaison pourrait montrer une fausse hausse.", ". A comparison could show a false rise.")
     }
 
     /// "+12 %", or "×14" once a percentage stops meaning much.
@@ -71,7 +74,7 @@ struct ChangeText: Equatable {
         let ratio = value / before
         if ratio >= 10 { return String(format: "×%.0f", ratio) }
         let percent = ((ratio - 1) * 100).rounded()
-        return percent == 0 ? "0 %" : String(format: "%@%.0f %%", percent > 0 ? "+" : "−", abs(percent))
+        return percent == 0 ? ("0" + Lang.percent) : (String(format: "%@%.0f", percent > 0 ? "+" : "−", abs(percent)) + Lang.percent)
     }
 }
 
