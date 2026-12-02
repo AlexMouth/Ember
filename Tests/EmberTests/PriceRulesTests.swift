@@ -67,11 +67,15 @@ import Testing
         #expect(refused(newer, other))                                                 // not our key
         #expect(refused(Data(rules(updated: "2026-09-01", factor: 3).utf8), signed(rules(updated: "2026-09-01")).1))  // changed after signing
         for broken in [rules(updated: "2026-09-01", factor: 0), rules(updated: "2026-09-01", factor: 50),
-                       rules(updated: "2026-13-01"), rules(updated: "2026-09-01", day: "demain"), "{}", "pas du json"] {
+                       rules(updated: "2026-13-01"), rules(updated: "2026-09-01", day: "demain"), "{}", "pas du json",
+                       #"{"updated": "2026-09-01", "region": {"anthropic/us": 0.5}}"#,
+                       #"{"updated": "2026-09-01", "perSearch": {"anthropic/": 5}}"#] {
             let (d, s) = signed(broken)
             #expect(refused(d, s), "\(broken)")
         }
         #expect(!FileManager.default.fileExists(atPath: path))                         // nothing saved
+        // A file written before a list existed stays valid.
+        #expect(PriceRules.decode(Data(#"{"updated": "2026-09-01"}"#.utf8)) == PriceRules(updated: "2026-09-01"))
     }
 
     @Test func savedRulesAreCheckedAgain() throws {

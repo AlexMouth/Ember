@@ -23,8 +23,30 @@ struct PriceRules: Codable, Equatable, Sendable {
     var long: [String: Long] = [:]
     var fast: [String: Double] = [:]
     var billedAs: [String: Target] = [:]
+    /// Multiplies every price of the vendor's requests run there, as "anthropic/us".
+    var region: [String: Double] = [:]
+    /// Dollars per web search, by vendor ("anthropic/").
+    var perSearch: [String: Double] = [:]
 
     static let empty = PriceRules(updated: "")
+
+    init(updated: String, long: [String: Long] = [:], fast: [String: Double] = [:], billedAs: [String: Target] = [:],
+         region: [String: Double] = [:], perSearch: [String: Double] = [:]) {
+        self.updated = updated
+        self.long = long; self.fast = fast; self.billedAs = billedAs
+        self.region = region; self.perSearch = perSearch
+    }
+
+    /// A missing list is empty: a file written before a list existed stays valid.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        updated = try c.decode(String.self, forKey: .updated)
+        long = try c.decodeIfPresent([String: Long].self, forKey: .long) ?? [:]
+        fast = try c.decodeIfPresent([String: Double].self, forKey: .fast) ?? [:]
+        billedAs = try c.decodeIfPresent([String: Target].self, forKey: .billedAs) ?? [:]
+        region = try c.decodeIfPresent([String: Double].self, forKey: .region) ?? [:]
+        perSearch = try c.decodeIfPresent([String: Double].self, forKey: .perSearch) ?? [:]
+    }
 
     /// Nil unless every value makes sense: a broken file is ignored rather than half applied.
     static func decode(_ data: Data) -> PriceRules? {
@@ -36,7 +58,9 @@ struct PriceRules: Codable, Equatable, Sendable {
               r.long.allSatisfy({ isKey($0.key) && $0.value.threshold > 0 && isFactor($0.value.input)
                                   && isFactor($0.value.output) && ($0.value.until.map(isDay) ?? true) }),
               r.fast.allSatisfy({ isKey($0.key) && isFactor($0.value) }),
-              r.billedAs.allSatisfy({ isKey($0.key) && isKey($0.value.key) && $0.key != $0.value.key && isDay($0.value.from) })
+              r.billedAs.allSatisfy({ isKey($0.key) && isKey($0.value.key) && $0.key != $0.value.key && isDay($0.value.from) }),
+              r.region.allSatisfy({ isKey($0.key) && isFactor($0.value) }),
+              r.perSearch.allSatisfy({ isKey($0.key) && $0.value >= 0 && $0.value <= 1 })
         else { return nil }
         return r
     }

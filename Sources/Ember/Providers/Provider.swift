@@ -19,6 +19,17 @@ struct Entry: Codable, Hashable, Sendable {
     var prompt: Int? = nil
     /// True when Claude's fast mode was used. Nil otherwise, or when the source does not say.
     var fast: Bool? = nil
+    /// Web searches billed apart from the tokens (Claude). Nil when none.
+    var searches: Int? = nil
+    /// Where the request ran, when it costs more than elsewhere ("us" for Claude). Nil otherwise.
+    var region: String? = nil
+    /// The requests behind one entry, when the source lists them: each one can be long on its own.
+    var steps: [Step]? = nil
+
+    struct Step: Codable, Hashable, Sendable {
+        var input = 0, output = 0, cacheRead = 0, cacheWrite = 0, cacheWrite1h = 0
+        var prompt: Int { input + cacheRead + cacheWrite }
+    }
 
     /// Which of two copies of the same usage to keep: exact over estimated, then the most complete, then `self`.
     func supersedes(_ other: Entry) -> Bool {

@@ -164,21 +164,26 @@ Un modèle sans prix connu est compté **0 $** et signalé dans le popover, sous
 - les prix d'avant le premier relevé ne sont pas connus : le plus ancien prix connu les remplace ;
 - une correction faite par models.dev est traitée comme un changement de prix, et un prix payant qui passe à zéro est ignoré.
 
-**Requêtes longues et mode rapide :** certaines requêtes coûtent plus cher que le prix habituel. Ember applique ces règles à chaque requête, avant de faire les totaux : plusieurs petites requêtes ne comptent jamais comme une longue.
+**Requêtes longues, mode rapide et suppléments :** certaines requêtes coûtent plus cher que le prix habituel. Ember applique ces règles à chaque requête, avant de faire les totaux : plusieurs petites requêtes ne comptent jamais comme une longue.
 
 | Modèle | Quand | Entrée et cache | Sortie |
 | --- | --- | :---: | :---: |
 | Claude Haiku 5.5 | plus de 100 000 tokens envoyés | × 5 | × 5 |
 | Gemini 3.1 Pro Preview (et sa version `customtools`) | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
 | Gemini 2.5 Pro, jusqu'au 30 novembre 2026 | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
+| GPT-5.4 et GPT-5.4 Pro (Codex) | plus de 272 000 tokens envoyés | × 2 | × 1,5 |
 | Claude Fable 5.2, Mythos 5.2, Opus 5.5 et Opus 5 | mode rapide | × 2 | × 2 |
+| Codex, tous les modèles | mode rapide (`priority`) | × 2 | × 2 |
+| Claude, tous les modèles | traitement aux États-Unis seulement | × 1,1 | × 1,1 |
 
-Les tokens envoyés comprennent le cache, et toute la requête passe au prix majoré. Ces règles ont été relevées sur les pages d'Anthropic et de Google le 1er décembre 2026. Elles sont dans `Sources/Ember/Resources/price-rules.json`, avec les modèles facturés au prix d'un autre. Une copie vient avec l'app, et Ember télécharge la version publiée sur GitHub en même temps que les prix de models.dev : un nouveau modèle ou un changement de règle ne demande pas de mise à jour d'Ember. Le fichier téléchargé n'est gardé que s'il est signé avec la clé des mises à jour, valide et plus récent (champ `updated`) que celui utilisé ; sinon Ember garde ses règles. Elles ne s'appliquent ni à tes prix personnalisés, ni aux prix intégrés ou de même famille (≈). Quelques limites :
+Claude compte aussi chaque recherche web 0,01 $, en plus des tokens. Les majorations se cumulent : une requête Opus 5.5 rapide traitée aux États-Unis coûte 2 × 1,1 = 2,2 fois le prix habituel.
 
-- Codex garde toujours le prix habituel : ni les requêtes longues ni son mode rapide ne sont pris en compte ;
+Les tokens envoyés comprennent le cache, et toute la requête passe au prix majoré. Quand Claude répond en plusieurs étapes internes (`iterations`), chaque étape est jugée seule : seules celles qui dépassent le seuil sont majorées. Ces règles ont été relevées sur les pages d'Anthropic, d'OpenAI et de Google le 2 décembre 2026. Elles sont dans `Sources/Ember/Resources/price-rules.json`, avec les modèles facturés au prix d'un autre. Une copie vient avec l'app, et Ember télécharge la version publiée sur GitHub en même temps que les prix de models.dev : un nouveau modèle ou un changement de règle ne demande pas de mise à jour d'Ember. Le fichier téléchargé n'est gardé que s'il est signé avec la clé des mises à jour, valide et plus récent (champ `updated`) que celui utilisé ; sinon Ember garde ses règles. Elles ne s'appliquent ni à tes prix personnalisés, ni aux prix intégrés ou de même famille (≈). Quelques limites :
+
+- Codex : la taille d'une requête n'est connue que si une seule requête a eu lieu depuis le total précédent dans le journal. Sinon, la majoration des requêtes longues n'est pas appliquée ;
 - l'usage estimé garde le prix habituel, comme celui des journaux supprimés avant cette version d'Ember ;
-- Claude : une réponse en plusieurs étapes internes (`iterations`) peut recevoir la majoration du mode rapide, mais pas celle des requêtes longues. Les suppléments pour la recherche web et le traitement aux États-Unis, ainsi que la réduction Batch, ne sont pas pris en compte ;
-- Gemini : les tokens d'outils ne comptent pas dans le seuil, car la documentation de Google ne précise pas ce point. Le stockage du cache n'est pas compté.
+- Claude : la réduction Batch (− 50 %) n'est pas appliquée, car Claude Code n'utilise jamais ce mode ;
+- Gemini : les tokens d'outils ne comptent pas dans le seuil, car la documentation de Google ne précise pas ce point. Gemini CLI utilise le cache implicite, dont le stockage est gratuit ; seul le cache explicite, absent de Gemini CLI, se paie à l'heure.
 
 **Modèles Gemini redirigés :** depuis le 1er décembre 2026, l'API Gemini redirige Gemini 2.5 Pro vers Gemini 3.8 Flash, et Gemini 2.5 Flash vers Gemini 3.5 Flash-Lite, et les facture au prix de ces modèles. Ember fait de même à partir de ce jour, selon le calendrier du Mac, et suit leurs changements de prix. L'usage d'avant garde son prix. Le nom affiché reste celui du journal, et le prix que tu as fixé pour un modèle redirigé reste prioritaire. Google ne précise ni l'heure du changement ni s'il vaut aussi pour Vertex AI ou toutes les connexions de Gemini CLI : Ember l'applique partout.
 
@@ -216,7 +221,7 @@ Lancer les tests :
 ./scripts/test.sh
 ```
 
-`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix (dont les requêtes longues et le mode rapide), projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour. GitHub Actions est configuré pour la lancer à chaque push sur `main` et pour chaque pull request, puis pour construire l'app universelle et vérifier qu'elle contient les deux architectures et calcule le bon coût d'un journal fictif (`.github/workflows/tests.yml`).
+`build_app.sh` compile en release (`-Osize`, binaire nettoyé) et signe l'app en ad-hoc. `test.sh` lance la suite swift-testing : prix (dont les requêtes longues, le mode rapide et les suppléments), projections de quota, lecture des journaux de chaque agent, cache, export CSV et vérification des mises à jour. GitHub Actions est configuré pour la lancer à chaque push sur `main` et pour chaque pull request, puis pour construire l'app universelle et vérifier qu'elle contient les deux architectures et calcule le bon coût d'un journal fictif (`.github/workflows/tests.yml`).
 
 <details>
 <summary><b>Variables de compilation</b></summary>
@@ -332,7 +337,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/SettingsAlertsPanes.swift` | Réglages › Alertes et Compte Claude |
 | `Sources/Ember/SettingsDataPanes.swift` | Réglages › Données et prix, Sources, À propos |
 | `Sources/Ember/Pricing.swift` | résolution des prix (personnalisé, models.dev, intégré, famille) |
-| `Sources/Ember/SpecialPrice.swift` | prix des requêtes longues, du mode rapide et des modèles redirigés |
+| `Sources/Ember/SpecialPrice.swift` | prix des requêtes longues, du mode rapide, des suppléments et des modèles redirigés |
 | `Sources/Ember/PriceRules.swift` | règles de prix signées : lecture, vérification et téléchargement |
 | `Sources/Ember/PriceBook.swift` | historique des prix et téléchargement depuis models.dev |
 | `Sources/Ember/Updater.swift` | mise à jour intégrée (signature Ed25519, retour arrière) |

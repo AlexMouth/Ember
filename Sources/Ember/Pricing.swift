@@ -291,6 +291,7 @@ final class Pricing: @unchecked Sendable {
             + (Double(r.cacheRead) + x.cacheRead) * p.cacheRead
             + (Double(r.cacheWrite - r.cacheWrite1h) + x.cacheWrite) * p.cacheWrite
             + (Double(r.cacheWrite1h) + x.cacheWrite1h) * p.cacheWrite1h) / 1_000_000
+            + SpecialPrice.searchCost(x, key: res.key)
     }
 
     func isApproximate(_ model: String) -> Bool { lookup(model)?.approximate ?? false }

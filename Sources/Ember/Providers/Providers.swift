@@ -56,6 +56,8 @@ struct ClaudeCode: UsageProvider {
         guard let old else { return e }
         var kept = old.output > e.output ? old : e
         kept.fast = old.fast ?? e.fast
+        kept.searches = [old.searches, e.searches].compactMap { $0 }.max()
+        kept.region = old.region ?? e.region
         return kept
     }
 
@@ -75,14 +77,23 @@ struct ClaudeCode: UsageProvider {
             let oneHour = (u["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"]
             let cwd = d["cwd"] as? String ?? ""
             let input = int(u["input_tokens"]), cacheRead = int(u["cache_read_input_tokens"])
-            // With several iterations, these counts add up several prompts.
-            let single = (u["iterations"] as? [Any])?.count ?? 0 <= 1
+            // With several iterations, these counts add up several prompts: each one is kept.
+            let iterations = (u["iterations"] as? [[String: Any]]) ?? []
+            let single = iterations.count <= 1
+            let steps = single ? nil : iterations.map { s in
+                let write = int(s["cache_creation_input_tokens"])
+                return Entry.Step(input: int(s["input_tokens"]), output: int(s["output_tokens"]),
+                                  cacheRead: int(s["cache_read_input_tokens"]), cacheWrite: write,
+                                  cacheWrite1h: min(write, int((s["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"])))
+            }
+            let searches = int((u["server_tool_use"] as? [String: Any])?["web_search_requests"])
             let e = Entry(
                 key: key, ts: ts.timeIntervalSince1970, model: model, project: shortProject(cwd),
                 input: input, output: int(u["output_tokens"]), cacheRead: cacheRead, cacheWrite: cacheWrite,
                 session: d["sessionId"] as? String, cacheWrite1h: oneHour.map { min(int($0), cacheWrite) },
                 dir: cwd.isEmpty ? nil : cwd, prompt: single ? input + cacheRead + cacheWrite : nil,
-                fast: u["speed"] as? String == "fast" ? true : nil)
+                fast: u["speed"] as? String == "fast" ? true : nil, searches: searches > 0 ? searches : nil,
+                region: u["inference_geo"] as? String == "us" ? "us" : nil, steps: steps)
             best[key] = latest(e, after: best[key])
         }
         return Array(best.values)
@@ -201,7 +212,8 @@ struct Codex: UsageProvider {
         var lines: [Substring] = []
         // Only lines that can matter are kept, so memory stays small even for long sessions.
         guard eachRolloutLine(path, { line in
-            if line.contains("\"token_count\"") || line.contains("\"session_meta\"") || line.contains("\"turn_context\"") {
+            if line.contains("\"token_count\"") || line.contains("\"session_meta\"") || line.contains("\"turn_context\"")
+                || line.contains("\"thread_settings_applied\"") {
                 lines.append(line)
             }
         }) else { return nil }
@@ -234,12 +246,14 @@ struct Codex: UsageProvider {
     static func parse<S: Sequence>(lines: S, path: String) -> [Entry] where S.Element == Substring {
         let id = Codex.sessionID(path)
         var cwd: String?, model: String?, ts = 0.0
+        var fast = false  // the service tier stays until changed
         var total: Total?
         var quota: Entry?
         var es: [Entry] = []
         for line in lines {
             let isTok = line.contains("\"token_count\"")
             let isMeta = line.contains("\"session_meta\"") || line.contains("\"turn_context\"")
+                || line.contains("\"thread_settings_applied\"")
             guard isTok || isMeta, let d = json(line) else { continue }
             if let t = d["timestamp"] as? String, let dt = Day.parse(t) { ts = dt.timeIntervalSince1970 }
             guard let p = d["payload"] as? [String: Any] else { continue }
@@ -249,16 +263,23 @@ struct Codex: UsageProvider {
                 if model == nil { for i in es.indices { es[i].model = m } }
                 model = m
             }
+            if p["type"] as? String == "thread_settings_applied", let s = p["thread_settings"] as? [String: Any] {
+                // Codex sends its fast mode as the "priority" tier; a missing tier means the usual one.
+                fast = ["priority", "fast"].contains(s["service_tier"] as? String ?? "")
+            }
             guard p["type"] as? String == "token_count" else { continue }
             if let info = p["info"] as? [String: Any], let new = (info["total_token_usage"] as? [String: Any]).map(Total.init),
                new != total {
                 // After a reset, only the last request is known to be new.
-                let used = total.map { new.since($0) ?? (info["last_token_usage"] as? [String: Any]).map(Total.init) ?? new } ?? new
+                let last = (info["last_token_usage"] as? [String: Any]).map(Total.init)
+                let used = total.map { new.since($0) ?? last ?? new } ?? new
                 total = new
+                // Its input counts the whole prompt, cache included. Known only when one request was made since.
                 es.append(Entry(
                     key: "codex|\(id)|\(es.count)", ts: ts, model: model ?? "gpt-5", project: "",
                     input: max(0, used.input - used.cached), output: used.output,
-                    cacheRead: used.cached, cacheWrite: used.cacheWrite))
+                    cacheRead: used.cached, cacheWrite: used.cacheWrite,
+                    prompt: used == last ? used.input : nil, fast: fast ? true : nil))
             }
             if let rl = p["rate_limits"] as? [String: Any] {
                 var w: [(String, Double, Double?)] = []
