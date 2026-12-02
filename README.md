@@ -58,7 +58,7 @@ Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce po
 - **Comparaison :** la dépense et les tokens sont comparés avec la même durée juste avant, avec les mêmes filtres (sauf pour « Tout »). Si la période comprend aujourd'hui, la comparaison s'arrête à la même heure le dernier jour. Cette dernière heure est estimée. Si l'historique d'un agent est trop court, Ember ne compare pas et nomme cet agent au survol.
 - **Répartition des tokens :** entrée, sortie, lecture et écriture du cache, sur une échelle logarithmique pour que les petites catégories restent lisibles.
 - **Une page par agent,** avec ses propres modèles, projets et tokens.
-- **Sessions Claude Code :** sur la page de Claude, l'historique des sessions avec le projet, la date, le temps actif, les tokens, le coût et le dernier modèle utilisé. Trie-les par date, coût, temps actif ou tokens, et cherche par projet ou par modèle. Les filtres par période et par projet s'y appliquent. Le coût et les tokens portent toujours sur toute la session.
+- **Sessions Claude Code :** sur la page de Claude, l'historique des sessions avec le projet, la date, le temps actif, les tokens, le coût et le dernier modèle utilisé. Trie-les par date, coût, temps actif ou tokens, et cherche par projet ou par modèle. Les filtres par période et par projet s'y appliquent. Le coût et les tokens portent toujours sur toute la session. Le bouton d'export enregistre en CSV toutes les sessions trouvées, dans l'ordre affiché : identifiant, début, dernier message (heure locale), projet, modèle, messages, tokens, minutes actives et coût. Le chemin des projets n'y figure pas.
 
 Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages › Général › Tableau de bord* :
 

@@ -201,7 +201,7 @@ struct SessionHistory: View {
         if !period.isEmpty {
             Section_(title: "Sessions", trailing: list.isSearching ? "\(all.count) sur \(period.count)" : "\(period.count)") {
                 AnyView(VStack(alignment: .leading, spacing: 10) {
-                    if period.count > 1 || list.isSearching { controls }
+                    controls(search: period.count > 1 || list.isSearching, export: all)
                     if all.isEmpty {
                         Text("Aucune session ne correspond à « \(list.query.trimmingCharacters(in: .whitespaces)) ».")
                             .font(.callout).foregroundStyle(.secondary)
@@ -230,20 +230,29 @@ struct SessionHistory: View {
         }
     }
 
-    private var controls: some View {
+    /// The export takes every session found, in the order shown, not only the rows on screen.
+    private func controls(search: Bool, export: [SessionInfo]) -> some View {
         HStack(spacing: 8) {
-            TextField("Rechercher dans les sessions", text: $list.query, prompt: Text("Projet ou modèle"))
-                .textFieldStyle(.roundedBorder).labelsHidden().frame(maxWidth: 260)
-            if list.isSearching {
-                Button("Effacer") { list.query = "" }.buttonStyle(.borderless).fixedSize()
-                    .accessibilityLabel("Effacer la recherche")
+            if search {
+                TextField("Rechercher dans les sessions", text: $list.query, prompt: Text("Projet ou modèle"))
+                    .textFieldStyle(.roundedBorder).labelsHidden().frame(maxWidth: 260)
+                if list.isSearching {
+                    Button("Effacer") { list.query = "" }.buttonStyle(.borderless).fixedSize()
+                        .accessibilityLabel("Effacer la recherche")
+                }
             }
             Spacer(minLength: 8)
-            Picker("Trier les sessions", selection: $list.sort) {
-                ForEach(SessionSort.allCases) { Text($0.rawValue).tag($0) }
+            if search {
+                Picker("Trier les sessions", selection: $list.sort) {
+                    ForEach(SessionSort.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
+                .help("« Plus longues » compte le temps actif, sans les pauses de 10 min ou plus.")
             }
-            .pickerStyle(.menu).labelsHidden().fixedSize()
-            .help("« Plus longues » compte le temps actif, sans les pauses de 10 min ou plus.")
+            Button { store.exportSessions(export) } label: { Image(systemName: "square.and.arrow.up") }
+                .buttonStyle(.borderless).disabled(export.isEmpty)
+                .help("Exporter ces \(export.count) session\(export.count > 1 ? "s" : "") en CSV")
+                .accessibilityLabel("Exporter les sessions en CSV")
         }
     }
 

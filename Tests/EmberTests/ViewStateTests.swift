@@ -31,6 +31,26 @@ import Testing
     @Test func rowUsesCRLF() {
         #expect(Store.csvRow(["a", "b,c", "1"]) == "a,\"b,c\",1\r\n")
     }
+
+    @Test func sessionsKeepTheirOrderAndLocalTime() throws {
+        let start = Date(timeIntervalSince1970: 1_795_000_000)  // 2026-11-18 11:06:40 UTC
+        func s(_ id: String, _ project: String, cost: Double) -> SessionInfo {
+            SessionInfo(id: id, projectKey: "/secret/" + project, project: project, model: "claude-opus-5-5", start: start,
+                        last: start.addingTimeInterval(5_400), messages: 12, tokens: 3_456, cost: cost, active: 1_530)
+        }
+        let paris = try #require(TimeZone(identifier: "Europe/Paris"))
+        let lines = Store.sessionsCSV([s("b", "site, web", cost: 2), s("a", "=calc", cost: 0.123456)], timeZone: paris)
+            .components(separatedBy: "\r\n")
+        #expect(lines == [
+            "session,start,last_message,project,model,messages,tokens,active_minutes,cost_usd",
+            "b,2026-11-18 12:06:40,2026-11-18 13:36:40,\"site, web\",claude-opus-5-5,12,3456,25.5,2.0000",
+            "a,2026-11-18 12:06:40,2026-11-18 13:36:40,'=calc,claude-opus-5-5,12,3456,25.5,0.1235",
+            "",
+        ])
+        // The folder of a project is never written.
+        #expect(!lines.joined().contains("secret"))
+        #expect(Store.sessionsCSV([]) == "session,start,last_message,project,model,messages,tokens,active_minutes,cost_usd\r\n")
+    }
 }
 
 // MARK: - Filters

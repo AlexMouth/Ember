@@ -88,22 +88,48 @@ extension Store {
         return s
     }
 
+    /// One line per session, in the order given. Times are local, as in the window; the folder is never written.
+    nonisolated static func sessionsCSV(_ list: [SessionInfo], timeZone: TimeZone = .current) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = timeZone
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        var s = csvRow(["session", "start", "last_message", "project", "model", "messages", "tokens",
+                        "active_minutes", "cost_usd"])
+        for x in list {
+            s += csvRow([x.id, f.string(from: x.start), f.string(from: x.last), x.project, x.model, String(x.messages),
+                         String(x.tokens), String(format: "%.1f", x.active / 60), String(format: "%.4f", x.cost)])
+        }
+        return s
+    }
+
     func writeCSV(_ rows: [UsageRecord], to url: URL) throws {
         try csv(rows).write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// Asks where to save the file, then shows it in the Finder or says why it could not be written.
-    /// False when nothing was saved.
     @discardableResult
     func export(_ rows: [UsageRecord]) -> Bool {
+        save("ember-\(Day.string(Date())).csv") { try writeCSV(rows, to: $0) }
+    }
+
+    @discardableResult
+    func exportSessions(_ list: [SessionInfo]) -> Bool {
+        let text = Store.sessionsCSV(list)
+        return save("ember-sessions-\(Day.string(Date())).csv") { try text.write(to: $0, atomically: true, encoding: .utf8) }
+    }
+
+    /// Asks where to save the file, then shows it in the Finder or says why it could not be written.
+    /// False when nothing was saved.
+    private func save(_ name: String, _ write: (URL) throws -> Void) -> Bool {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "ember-\(Day.string(Date())).csv"
+        panel.nameFieldStringValue = name
         panel.canCreateDirectories = true
         NSApp.activate(ignoringOtherApps: true)
         guard panel.runModal() == .OK, let url = panel.url else { return false }
         do {
-            try writeCSV(rows, to: url)
+            try write(url)
             NSWorkspace.shared.activateFileViewerSelecting([url])
             return true
         } catch {
