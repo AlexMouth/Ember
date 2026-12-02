@@ -31,6 +31,24 @@ if [[ -n "$NOTARY_PROFILE" ]]; then
     exit 1
   fi
 fi
+# Refuses to package code the CI has not passed: a clean tree, pushed, and a green "Tests" run
+# for this exact commit. SKIP_CI_CHECK=1 skips it (e.g. without network or without gh).
+if [[ "${SKIP_CI_CHECK:-}" != 1 ]]; then
+  if [[ -n "$(git status --porcelain)" ]]; then
+    echo "Uncommitted changes: commit them and wait for the CI first." >&2
+    exit 1
+  fi
+  HEAD_SHA=$(git rev-parse HEAD)
+  CI=$(gh run list --commit "$HEAD_SHA" --workflow Tests --json status,conclusion \
+       --jq 'map(select(.status == "completed")) | .[0].conclusion // "none"') || {
+    echo "Could not ask GitHub for the CI result (gh missing or offline). SKIP_CI_CHECK=1 to go on anyway." >&2
+    exit 1
+  }
+  if [[ "$CI" != success ]]; then
+    echo "The CI is not green for $HEAD_SHA (result: $CI). Push, wait for the Tests run, then try again." >&2
+    exit 1
+  fi
+fi
 # Sends a file to Apple and fails unless it is accepted.
 notarize() {
   xcrun notarytool submit "$1" --keychain-profile "$NOTARY_PROFILE" --wait | tee "$WORK/notary.log"
