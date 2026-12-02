@@ -299,7 +299,7 @@ import Testing
         let f = dir.appendingPathComponent("overrides.json")
         try Data(overrides.utf8).write(to: f)
         let price = Price(input: 1, output: 10, cacheRead: 0.1, cacheWrite: 1.25)
-        let keys = Set(SpecialPrice.long.keys).union(SpecialPrice.fast.keys).union(["anthropic/claude-sonnet-4-5"])
+        let keys = Set(SpecialPrice.long.keys).union(SpecialPrice.fast.keys).union(["anthropic/claude-sonnet-4-5", "anthropic/claude-opus-5-5", "openai/gpt-5.6-terra"])
         // Newer than the bundled table, which then changes none of these prices.
         var book = PriceBook(day: "2099-01-01")
         for k in keys { book.prices[k] = [DatedPrice(from: "", price: price)] }
@@ -464,7 +464,8 @@ import Testing
 
     @Test func otherSourcesKeepTheUsualPrice() {
         var e = entry(haiku, input: 500_000, fast: true)
-        for provider in ["codex", "cursor", "kiro", "gemini"] {
+        // Codex has a fast mode of its own: see codexFastModeAndLongRequests.
+        for provider in ["cursor", "kiro", "gemini"] {
             #expect(SpecialPrice.extra(e, provider: provider, day: day) == nil, "\(provider)")
         }
         #expect(SpecialPrice.extra(e, provider: "claude", day: day) != nil)
@@ -492,7 +493,9 @@ import Testing
         #expect(SpecialPrice.applies(to: result(.modelsDev)))
         #expect(!SpecialPrice.applies(to: result(.modelsDev, approximate: true)))
         #expect(!SpecialPrice.applies(to: result(.builtin)) && !SpecialPrice.applies(to: result(.custom)))
-        #expect(!SpecialPrice.applies(to: result(.modelsDev, key: "anthropic/claude-sonnet-4-5")))
+        // Every Claude model can search the web or run in the US; this Gemini has no rule.
+        #expect(SpecialPrice.applies(to: result(.modelsDev, key: "anthropic/claude-sonnet-4-5")))
+        #expect(!SpecialPrice.applies(to: result(.modelsDev, key: "google/gemini-2.0-flash")))
     }
 
     @Test func theExtraUsesThePriceOfItsDay() throws {
@@ -569,5 +572,85 @@ import Testing
         #expect(recs.contains { $0.extra != nil } && total > 0)
         #expect(near(hours.reduce(0) { $0 + $1.cost }, total))
         #expect(near(SessionInfo.all(from: es).first?.cost ?? 0, total))
+    }
+
+    @Test func claudeLogsGiveSearchesRegionAndSteps() throws {
+        let steps = #","iterations":[{"type":"message","input_tokens":5,"cache_read_input_tokens":150000,"output_tokens":7},{"type":"message","input_tokens":1,"cache_creation_input_tokens":40,"cache_creation":{"ephemeral_1h_input_tokens":90},"output_tokens":2}]"#
+        let es = ClaudeCode.parse(lines: [
+            line("s", #","server_tool_use":{"web_search_requests":3,"web_fetch_requests":2},"inference_geo":"us""#),
+            line("g", #","server_tool_use":{"web_search_requests":0},"inference_geo":"global""#),
+            line("i", steps),
+        ])
+        let byKey = Dictionary(uniqueKeysWithValues: es.map { ($0.key, $0) })
+        #expect(byKey["s|r"]?.searches == 3 && byKey["s|r"]?.region == "us")
+        #expect(byKey["g|r"]?.searches == nil && byKey["g|r"]?.region == nil && byKey["g|r"]?.steps == nil)
+        let i = try #require(byKey["i|r"]?.steps)
+        #expect(byKey["i|r"]?.prompt == nil && i.map(\.prompt) == [150_005, 41] && i[1].cacheWrite1h == 40)
+    }
+
+    @Test func eachStepOfAnAnswerIsJudgedOnItsOwn() throws {
+        let (p, dir) = try pricing()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var e = entry(haiku, input: 6, output: 9, read: 150_000)
+        e.prompt = nil
+        e.steps = [Entry.Step(input: 5, output: 7, cacheRead: 150_000), Entry.Step(input: 1, output: 2, cacheRead: 0)]
+        let r = UsageRecord(e, provider: "claude")
+        // Only the first step is long: its tokens cost five times as much, the second one's do not.
+        #expect(near(p.cost(r), (6 + 4 * 5 + 10 * (9 + 4 * 7) + 0.1 * (150_000 + 4 * 150_000)) / 1e6))
+        e.steps = [Entry.Step(input: 3, output: 4, cacheRead: 75_000), Entry.Step(input: 3, output: 5, cacheRead: 75_000)]
+        #expect(UsageRecord(e, provider: "claude").extra == nil)
+    }
+
+    @Test func usOnlyRequestsAndSearchesCostMore() throws {
+        let (p, dir) = try pricing()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        var e = entry("claude-opus-5-5", input: 1_000, output: 100, read: 2_000, write: 300, oneHour: 100)
+        e.region = "us"
+        #expect(near(times(p, e), 1.1))
+        e.fast = true
+        #expect(near(times(p, e), 2.2))
+        e.region = nil; e.fast = nil; e.searches = 4
+        let r = UsageRecord(e, provider: "claude")
+        var plain = r
+        plain.extra = nil
+        #expect(r.extra?.searches == 4 && near(p.cost(r) - p.cost(plain), 0.04))
+        // Searches add up with the rest of the day.
+        let (recs, _) = Store.aggregate([(ClaudeCode(), ScanOutput(entries: [e, e]))])
+        #expect(recs.first?.extra?.searches == 8)
+        // Not for another vendor, nor with the user's own price.
+        #expect(UsageRecord(e, provider: "gemini").extra == nil)
+        let (own, ownDir) = try pricing(overrides: #"{"claude-opus-5-5": [1, 10, 0.1, 1.25]}"#)
+        defer { try? FileManager.default.removeItem(at: ownDir) }
+        #expect(near(own.cost(r), own.cost(plain)))
+    }
+
+    @Test func codexFastModeAndLongRequests() throws {
+        let (p, dir) = try pricing()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func settings(_ tier: String?) -> Substring {
+            let t = tier.map { #","service_tier":"\#($0)""# } ?? ""
+            return Substring(#"{"type":"event_msg","payload":{"type":"thread_settings_applied","thread_settings":{"model":"gpt-5.6-terra"\#(t)}}}"#)
+        }
+        var n = 0  // one output token per request
+        func tokens(_ input: Int, last: Int) -> Substring {
+            n += 1
+            return Substring(#"{"timestamp":"2026-11-20T12:00:00Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":\#(input),"output_tokens":\#(n)},"last_token_usage":{"input_tokens":\#(last),"output_tokens":1}}}}"#)
+        }
+        let es = Codex.parse(lines: [Substring(#"{"type":"turn_context","payload":{"model":"gpt-5.6-terra"}}"#),
+                                     tokens(10, last: 10), settings("priority"), tokens(30, last: 20),
+                                     settings("default"), tokens(60, last: 5), settings("fast"), tokens(70, last: 10),
+                                     settings(nil), tokens(80, last: 10)],
+                             path: "/x/rollout-2026-11-20T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b.jsonl")
+        #expect(es.map(\.fast) == [nil, true, nil, true, nil])
+        // The size is known only when one request was made since the last total.
+        #expect(es.map(\.prompt) == [10, 20, nil, 10, 10])
+        #expect(near(times(p, es[1], "codex"), 2) && near(times(p, es[0], "codex"), 1))
+        // GPT-5.4: above 272k prompt tokens, twice the input and one and a half the output.
+        var long = entry("gpt-5.4", input: 200_000, output: 100, read: 72_001)
+        long.prompt = 272_001
+        let r = UsageRecord(long, provider: "codex")
+        #expect(near(p.cost(r), (2 * 200_000 + 1.5 * 10 * 100 + 2 * 0.1 * 72_001) / 1e6))
+        long.prompt = 272_000
+        #expect(UsageRecord(long, provider: "codex").extra == nil)
     }
 }
