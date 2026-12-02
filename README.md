@@ -54,7 +54,7 @@ Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce po
 - **Vue d'ensemble :** dépense, tokens, rythme et projection du mois, avec une fourchette probable. Les modèles sans prix ou à prix approché sont signalés sous les totaux.
 - **Courbes de quota :** consommation réelle face au rythme idéal, zones d'avance et de retard, projection au rythme actuel et infobulle au survol.
 - **Classements :** modèles et projets triés par coût, avec barre proportionnelle et part du total. Les projets du même nom sont distingués par leur dossier parent. Clique sur une ligne pour ne voir que ce modèle ou ce projet dans toutes les pages.
-- **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix. Ember retrouve la page et la période à sa réouverture, mais pas les filtres ni un jour choisi dans le calendrier.
+- **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix. Ember retrouve la page, la période, les filtres et l'ordre des sessions à sa réouverture, mais pas un jour choisi dans le calendrier ni une recherche.
 - **Comparaison :** la dépense et les tokens sont comparés avec la même durée juste avant, avec les mêmes filtres (sauf pour « Tout »). Si la période comprend aujourd'hui, la comparaison s'arrête à la même heure le dernier jour. Cette dernière heure est estimée. Si l'historique d'un agent est trop court, Ember ne compare pas et nomme cet agent au survol.
 - **Répartition des tokens :** entrée, sortie, lecture et écriture du cache, sur une échelle logarithmique pour que les petites catégories restent lisibles.
 - **Une page par agent,** avec ses propres modèles, projets et tokens.

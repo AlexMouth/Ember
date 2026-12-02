@@ -53,6 +53,10 @@ extension SessionInfo {
 enum SessionSort: String, CaseIterable, Identifiable {
     case recent = "Plus récentes", cost = "Plus chères", active = "Plus longues", tokens = "Plus de tokens"
     var id: String { rawValue }
+    /// Kept in the preferences instead of the text shown on screen, which can change.
+    var key: String {
+        switch self { case .recent: "recent"; case .cost: "cost"; case .active: "active"; case .tokens: "tokens" }
+    }
 
     private func value(_ s: SessionInfo) -> Double {
         switch self { case .recent: 0; case .cost: s.cost; case .active: s.active; case .tokens: Double(s.tokens) }
