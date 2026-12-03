@@ -117,13 +117,10 @@ final class FileCache: @unchecked Sendable {
         }
     }
 
-    static func signature(_ path: String) -> String {
-        signature(try? FileManager.default.attributesOfItem(atPath: path))
-    }
+    static func signature(_ path: String) -> String { signature(FileStat(path)) }
 
-    private static func signature(_ attrs: [FileAttributeKey: Any]?) -> String {
-        "\((attrs?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)|\(attrs?[.size] ?? 0)"
-    }
+    /// Same text as the one built from `attributesOfItem` before, so existing caches stay valid.
+    private static func signature(_ s: FileStat?) -> String { "\(s?.modified ?? 0)|\(s?.size ?? 0)" }
 
     /// FNV-1a over the (up to) 256 bytes that end at `offset`: detects a file rewritten under the same name.
     static func tailHash(_ data: Data, upTo offset: Int) -> UInt64 {
@@ -156,7 +153,7 @@ final class FileCache: @unchecked Sendable {
     func readDatabase(_ path: String, parse: () -> [Entry]?) -> (entries: [Entry], ok: Bool) {
         guard FileManager.default.fileExists(atPath: path) else { return ([], true) }
         let wal = path + "-wal"
-        let size = (try? FileManager.default.attributesOfItem(atPath: wal))?[.size] as? Int ?? 0
+        let size = FileStat(wal)?.size ?? 0
         // Reading a database can create an empty log: it must not count as a change.
         return read(path, signature: Self.signature(path) + (size > 0 ? "|" + Self.signature(wal) : ""), parse: parse)
     }
@@ -165,9 +162,9 @@ final class FileCache: @unchecked Sendable {
     /// cached entries. The trailing line without a newline is parsed but not consumed, so it is read again next
     /// time; `merge` must therefore tolerate duplicates. A replaced, truncated or rewritten file is parsed in full.
     func appendedEntries(for path: String, parse: (Data) -> [Entry], merge: ([Entry], [Entry]) -> [Entry]) -> [Entry] {
-        let attrs = try? FileManager.default.attributesOfItem(atPath: path)
+        let attrs = FileStat(path)
         let sig = Self.signature(attrs)
-        let inode = (attrs?[.systemFileNumber] as? NSNumber)?.uint64Value
+        let inode = attrs?.inode
         lock.lock()
         let cached = store[path]
         lock.unlock()
@@ -299,6 +296,24 @@ final class FileCache: @unchecked Sendable {
 }
 
 // MARK: - helpers
+
+/// Date, size and number of a file, without following a link. `attributesOfItem` gives the same values but
+/// also reads the extended attributes, about 30 times slower: it was most of a scan with nothing new.
+struct FileStat {
+    let modified: TimeInterval
+    let size: Int
+    let inode: UInt64
+
+    init?(_ path: String) {
+        var s = stat()
+        guard lstat(path, &s) == 0 else { return nil }
+        // Through the reference date, as Foundation does: the same rounding, to the last digit.
+        modified = Date(timeIntervalSinceReferenceDate: (TimeInterval(s.st_mtimespec.tv_sec) - Date.timeIntervalBetween1970AndReferenceDate)
+                        + TimeInterval(s.st_mtimespec.tv_nsec) / 1_000_000_000).timeIntervalSince1970
+        size = Int(s.st_size)
+        inode = UInt64(s.st_ino)
+    }
+}
 
 func files(under dir: String, ext: String) -> [String] {
     let root = expand(dir)

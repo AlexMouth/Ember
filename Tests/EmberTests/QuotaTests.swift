@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import Foundation
 import SQLite3
@@ -479,6 +480,27 @@ import Testing
     private func usage(_ provider: String, _ key: String, millions: Int = 1) -> UsageRecord {
         UsageRecord(provider: provider, model: "claude-opus-4-1", project: (key as NSString).lastPathComponent,
                     day: Day.string(Date()), input: millions * 1_000_000, messages: 1, projectKey: key)
+    }
+
+    /// A refresh that found nothing new publishes nothing, so nothing is redrawn.
+    @Test func sameScanPublishesNothing() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            let scan = Scan(records: [usage("claude", "/w/a"), usage("codex", "/w/b")],
+                            hours: [HourBucket(provider: "claude", hour: 1, tokens: 1, cost: 1, projectKey: "/w/a")],
+                            providers: [ProviderInfo(id: "claude", name: "C", symbol: "x", status: .active(records: 1), paths: [])])
+            store.show(scan)
+            var changes = 0
+            let watch = store.objectWillChange.sink { _ in changes += 1 }
+            store.show(scan)
+            #expect(changes == 0)
+            store.show(Scan(records: [usage("claude", "/w/a", millions: 2)], hours: scan.hours, providers: scan.providers))
+            #expect(changes == 1 && store.records.first?.input == 2_000_000)
+            watch.cancel()
+        }
     }
 
     @Test func hiddenAgentsAndProjectsAreKeptButNotCounted() throws {
