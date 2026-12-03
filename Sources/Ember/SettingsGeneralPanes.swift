@@ -31,10 +31,10 @@ struct GeneralPane: View {
                 Toggle(tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"), isOn: $login.enabled).labelsHidden().toggleStyle(.switch)
             }
         }
-        SettingsGroup(tr("Actualisation", "Refresh"), footer: tr("Ember actualise aussi à chaque ouverture du menu (au plus une fois par minute).", "Ember also refreshes each time you open the menu (at most once a minute).")) {
-            SettingsRow(symbol: "arrow.clockwise", title: tr("Fréquence", "Frequency"),
-                        detail: tr("Relit les journaux de tes IA et le quota Claude.", "Reads your AIs’ logs and the Claude quota again.")) {
-                Picker(tr("Fréquence", "Frequency"), selection: store.$refreshMinutes) {
+        SettingsGroup(tr("Actualisation", "Refresh"), footer: tr("Ember s'actualise dès qu'une de tes IA écrit (au plus toutes les 30 s) et à chaque ouverture du menu (au plus une fois par minute).", "Ember refreshes as soon as one of your AIs writes (at most every 30 s) and each time you open the menu (at most once a minute).")) {
+            SettingsRow(symbol: "arrow.clockwise", title: tr("Vérification régulière", "Regular check"),
+                        detail: tr("Relit le quota Claude, et tes journaux au cas où un changement aurait échappé.", "Reads the Claude quota again, and your logs in case a change was missed.")) {
+                Picker(tr("Vérification régulière", "Regular check"), selection: store.$refreshMinutes) {
                     ForEach([1, 2, 5, 10, 15, 30], id: \.self) { Text(tr("Toutes les \($0) min", "Every \($0) min")).tag($0) }
                 }
                 .labelsHidden().fixedSize()
