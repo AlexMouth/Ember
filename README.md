@@ -135,7 +135,7 @@ Ember also spots the other AI tools installed or running on the Mac (Copilot, Ch
 > xattr -dr com.apple.quarantine /Applications/Ember.app
 > ```
 
-**Requirements:** macOS 14 Sonoma or later, on an Apple Silicon Mac (M1 or later). Intel Macs are no longer supported since 0.16.0. On macOS 26, the interface uses Liquid Glass. Ember speaks English or French, following your Mac's language. To change it for Ember alone: *System Settings › General › Language & Region › Applications*.
+**Requirements:** macOS 14 Sonoma or later, on an Apple Silicon Mac (M1 or later). Intel Macs are no longer supported since 0.16.0. On macOS 26, the interface uses Liquid Glass. Ember speaks English or French, following your Mac's language. To change it for Ember alone: *Settings › General › Language* in Ember.
 
 ## Privacy
 

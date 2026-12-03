@@ -135,7 +135,7 @@ Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, C
 > xattr -dr com.apple.quarantine /Applications/Ember.app
 > ```
 
-**Configuration requise :** macOS 14 Sonoma ou plus récent, sur un Mac Apple Silicon (M1 ou plus récent). Les Mac Intel ne sont plus pris en charge depuis la 0.16.0. Sur macOS 26, l'interface adopte Liquid Glass. Ember s'affiche en français ou en anglais, selon la langue de ton Mac. Pour la changer pour Ember seul : *Réglages Système › Général › Langue et région › Applications*.
+**Configuration requise :** macOS 14 Sonoma ou plus récent, sur un Mac Apple Silicon (M1 ou plus récent). Les Mac Intel ne sont plus pris en charge depuis la 0.16.0. Sur macOS 26, l'interface adopte Liquid Glass. Ember s'affiche en français ou en anglais, selon la langue de ton Mac. Pour la changer pour Ember seul : *Réglages › Général › Langue* dans Ember.
 
 ## Confidentialité
 
