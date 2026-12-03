@@ -62,6 +62,12 @@ struct AlertsPane: View {
                 Toggle(tr("Prévenir quand le quota est de nouveau disponible", "Warn when the quota is available again"), isOn: store.$quotaAlertBack).labelsHidden().toggleStyle(.switch)
             }
         }
+        SettingsGroup(tr("Journée inhabituelle", "Unusual day"), footer: tr("Quand une journée coûte au moins 3 fois une journée habituelle, et plus de $10. Une fois par jour au plus, après 7 jours d'usage.", "When a day costs at least 3 times a usual day, and over $10. Once a day at most, after 7 days of use.")) {
+            SettingsRow(symbol: "exclamationmark.triangle", title: tr("Prévenir d'une dépense inhabituelle", "Warn about unusual spend"),
+                        detail: tr("Repère une IA qui tourne en boucle.", "Spots an AI stuck in a loop.")) {
+                Toggle(tr("Prévenir d'une dépense inhabituelle", "Warn about unusual spend"), isOn: store.$unusualAlert).labelsHidden().toggleStyle(.switch)
+            }
+        }
         SettingsGroup(tr("Bilan de la semaine", "Weekly summary"), footer: tr("Envoyé le lundi à partir de 8 h, ou plus tard dans la semaine si ton Mac était éteint. Une semaine sans dépense n'a pas de bilan.", "Sent on Monday from 8 AM, or later in the week if your Mac was off. A week with no spend has no summary.")) {
             SettingsRow(symbol: "calendar", title: tr("Recevoir le bilan de la semaine", "Get the weekly summary"),
                         detail: tr("Dépense du lundi au dimanche, évolution et projet principal.", "Spend from Monday to Sunday, trend and top project.")) {

@@ -64,6 +64,8 @@ final class Store: ObservableObject {
     @AppStorage("budgetForecastSent") private var budgetForecastSent = ""  // yyyy-MM
     @AppStorage("weekReport") var weekReport = true
     @AppStorage("weekReportSent") var weekReportSent = ""  // Monday of the last week told, yyyy-MM-dd
+    @AppStorage("unusualAlert") var unusualAlert = true    // a day far above the usual spend
+    @AppStorage("unusualSent") var unusualSent = ""        // last day told, yyyy-MM-dd
 
     @AppStorage("pricesAuto") var autoPrices = true
     @Published var pricesUpdating = false
@@ -278,6 +280,7 @@ final class Store: ObservableObject {
         checkProjectBudgets()
         checkQuotas()
         checkWeek()
+        checkUnusual()
         return false
     }
 

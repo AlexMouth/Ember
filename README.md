@@ -88,6 +88,7 @@ This reading uses an **experimental** Claude Code feature (`get_usage`): a Claud
 - **Monthly budget:** notification at 80% then at 100%. From the 5th of the month, another one warns you if the projection goes over the budget.
 - **Per-project budget:** a monthly amount for each project you choose, with the same alerts at 80% and 100%. Each one's spend shows in the overview.
 - **Quota:** notification at the threshold of your choice (just one: 30, 20, 10 or 5% left), when the limit is reached, then when the quota is available again. Another one, off at first, warns you if it may run out before it resets. Each can be turned off separately.
+- **Unusual day:** when a day costs at least 3 times a usual day (the median of your days with spend) and over $10, often an AI stuck in a loop. Once a day at most, after 7 days of use, and you can turn it off.
 - **Weekly summary:** from Monday at 8 am, last week's spend, how it changed and the top project. If your Mac was off, it arrives later in the week. There is none after a week without spend, and you can turn it off.
 - **A click** on a notification opens the matching page.
 
@@ -320,6 +321,7 @@ The logo is regenerated with `swift scripts/make_icon.swift && ./scripts/make_ic
 | `Sources/Ember/Projects.swift` | project names, told apart by their folder |
 | `Sources/Ember/ProjectBudgets.swift` | monthly budgets per project |
 | `Sources/Ember/WeekReport.swift` | weekly summary |
+| `Sources/Ember/UnusualDay.swift` | unusual-day alert |
 | `Sources/Ember/Hidden.swift` | hidden agents and projects |
 | `Sources/Ember/Export.swift` | CSV export |
 | `Sources/Ember/HotKey.swift` | global keyboard shortcut |

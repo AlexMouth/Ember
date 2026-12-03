@@ -375,7 +375,7 @@ import Testing
     /// Puts back the preferences of the test process that the store writes.
     private func keepingPreferences(_ body: () -> Void) {
         let keys = ["alertedQuotas", "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack", "monthlyBudget",
-                    "hidden", "projectBudgets", "projectBudgetsSent", "weekReport", "weekReportSent"], d = UserDefaults.standard
+                    "hidden", "projectBudgets", "projectBudgetsSent", "weekReport", "weekReportSent", "unusualAlert", "unusualSent"], d = UserDefaults.standard
         let old = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, old) { d.set(v, forKey: k) } }
         body()
@@ -679,6 +679,65 @@ import Testing
             store.checkWeek(now: next)
             #expect(posted.count == 3 && store.weekReportSent == "2026-05-18")
             #expect(posted[0].id == posted[1].id && posted[1].id != posted[2].id)
+        }
+    }
+
+    @Test func theUsualDayIsTheMedianOfDaysWithSpend() {
+        var daily: [String: Double] = [:]
+        for d in 1...6 { daily[String(format: "2026-05-%02d", d)] = Double(d) }
+        daily["2026-05-07"] = 0  // a day without use does not count
+        daily["2026-05-20"] = 500  // today and after are left out
+        #expect(UnusualDay.usual(daily: daily, today: "2026-05-20") == nil)  // only 6 days
+        daily["2026-05-08"] = 100  // an exceptional day barely moves the median
+        #expect(UnusualDay.usual(daily: daily, today: "2026-05-20") == 4)
+        daily["2026-05-09"] = 7
+        #expect(UnusualDay.usual(daily: daily, today: "2026-05-20") == 4.5)
+        #expect(UnusualDay.isUnusual(today: 30, usual: 10))
+        #expect(!UnusualDay.isUnusual(today: 29, usual: 10))
+        #expect(!UnusualDay.isUnusual(today: 9, usual: 1))  // too small to bother
+    }
+
+    @Test func anUnusualDayIsToldOnceADay() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let now = try noon("2026-05-20"), next = try noon("2026-05-21")
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [Notice] = []
+            var answer = NoticeResult.refused
+            store.post = { notice, done in posted.append(notice); done(answer) }
+            let usual = (10...16).map { spend("2026-05-\($0)", "/w/a", 1) }
+            let one = store.cost(usual[0])
+            store.show(Scan(records: usual + [spend("2026-05-20", "/w/b", 2), spend("2026-05-20", "/w/a", 1)]))
+            #expect(store.unusualNotice(now: now)?.notice.body.hasPrefix("Aujourd'hui : \(money(3 * one)), soit 3 fois") == true)
+            store.show(Scan(records: usual + [spend("2026-05-20", "/w/b", 2)]))
+            #expect(store.unusualNotice(now: now) == nil)  // twice a usual day
+            let loop = usual + [spend("2026-05-20", "/w/b", 3), spend("2026-05-20", "", 2)]
+            store.show(Scan(records: loop))
+            #expect(store.unusualNotice(now: now)?.notice.body
+                    == "Aujourd'hui : \(money(5 * one)), soit 5 fois une journée habituelle (\(money(one))).\nProjet principal : b, \(money(3 * one)).\nUne IA tourne peut-être en boucle.")
+            #expect(store.unusualNotice(now: now)?.day == "2026-05-20")
+
+            store.unusualSent = ""
+            store.unusualAlert = false
+            store.checkUnusual(now: now)
+            #expect(posted.isEmpty)
+            store.unusualAlert = true
+            store.checkUnusual(now: now)
+            #expect(posted.count == 1 && store.unusualSent == "")  // refused: tried again
+            answer = .sent
+            store.checkUnusual(now: now)
+            store.checkUnusual(now: now)
+            #expect(posted.count == 2 && store.unusualSent == "2026-05-20")
+            store.show(Scan(records: loop + [spend("2026-05-21", "/w/b", 9)]))
+            store.checkUnusual(now: next)
+            #expect(posted.count == 3 && store.unusualSent == "2026-05-21")
+            #expect(posted[0].id == posted[1].id && posted[1].id != posted[2].id)
+
+            // Hidden projects are left out.
+            store.hide(project: "/w/b", true)
+            #expect(store.unusualNotice(now: next) == nil)
         }
     }
 
