@@ -88,6 +88,7 @@ Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage
 - **Budget mensuel :** notification à 80 % puis à 100 %. À partir du 5 du mois, une autre te prévient si la projection dépasse le budget.
 - **Budget par projet :** un montant mensuel pour chaque projet de ton choix, avec les mêmes alertes à 80 % et à 100 %. La dépense de chacun s'affiche dans la vue d'ensemble.
 - **Quota :** notification au seuil de ton choix (un seul : 30, 20, 10 ou 5 % restants), quand la limite est atteinte, puis quand le quota est de nouveau disponible. Une autre, désactivée au départ, te prévient s'il risque de s'épuiser avant sa réinitialisation. Chacune se désactive séparément.
+- **Journée inhabituelle :** quand une journée coûte au moins 3 fois une journée habituelle (la médiane de tes jours avec dépense) et plus de 10 $, souvent une IA qui tourne en boucle. Une fois par jour au plus, après 7 jours d'usage, et tu peux la désactiver.
 - **Bilan de la semaine :** à partir du lundi à 8 h, ta dépense de la semaine passée, son évolution et le projet principal. Si ton Mac était éteint, il arrive plus tard dans la semaine. Il n'y en a pas après une semaine sans dépense, et tu peux le désactiver.
 - **Un clic** sur une notification ouvre la page concernée.
 
@@ -320,6 +321,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Projects.swift` | noms des projets, distingués par leur dossier |
 | `Sources/Ember/ProjectBudgets.swift` | budgets mensuels par projet |
 | `Sources/Ember/WeekReport.swift` | bilan de la semaine |
+| `Sources/Ember/UnusualDay.swift` | alerte de journée inhabituelle |
 | `Sources/Ember/Hidden.swift` | agents et projets masqués |
 | `Sources/Ember/Export.swift` | export CSV |
 | `Sources/Ember/HotKey.swift` | raccourci clavier global |
