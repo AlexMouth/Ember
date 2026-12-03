@@ -43,9 +43,11 @@ A discreet flame, **green** while all is well, **orange** from 80% of the quota,
 A click opens the popover:
 
 - one card per quota, with the percentage left and the 5-hour and weekly bars;
-- the current Claude Code session: project, active time (without breaks of 10 min or more), cost and model;
-- today's spend and the last 30 days', and the most active sources;
-- a mini chart of the last 7 days, today included. Hover over a day to see its spend.
+- the sessions in progress, from Claude, Codex and Gemini: one detailed card (project, active time without breaks of 10 min or more, cost and model), or one row each when several run at once;
+- today's spend compared with a usual day (the median of your days with spend), in orange when the day is unusual, the last 30 days', and the most active sources;
+- a mini chart of the last 7 days, today included, with a dashed line for a usual day. Hover over a day to see its spend.
+
+Choose what the popover shows in *Settings › Menu bar › Menu content*.
 
 <kbd>⌘R</kbd> refresh · <kbd>⌘D</kbd> dashboard · <kbd>⌘,</kbd> settings · <kbd>⌘Q</kbd> quit
 

@@ -375,7 +375,8 @@ import Testing
     /// Puts back the preferences of the test process that the store writes.
     private func keepingPreferences(_ body: () -> Void) {
         let keys = ["alertedQuotas", "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack", "monthlyBudget",
-                    "hidden", "projectBudgets", "projectBudgetsSent", "weekReport", "weekReportSent", "unusualAlert", "unusualSent"], d = UserDefaults.standard
+                    "hidden", "projectBudgets", "projectBudgetsSent", "weekReport", "weekReportSent", "unusualAlert", "unusualSent",
+                    "popQuotas", "popSessions", "popSpend", "popWeek", "popAgents"], d = UserDefaults.standard
         let old = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, old) { d.set(v, forKey: k) } }
         body()
@@ -695,6 +696,45 @@ import Testing
         #expect(UnusualDay.isUnusual(today: 30, usual: 10))
         #expect(!UnusualDay.isUnusual(today: 29, usual: 10))
         #expect(!UnusualDay.isUnusual(today: 9, usual: 1))  // too small to bother
+    }
+
+    @Test func everyLiveSessionIsListedWhateverTheAgent() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            let now = Date()
+            func session(_ id: String, _ provider: String, ago: TimeInterval) -> SessionInfo {
+                SessionInfo(id: id, projectKey: "/w/" + id, project: id, model: "m", start: now.addingTimeInterval(-3600),
+                            last: now.addingTimeInterval(-ago), messages: 1, tokens: 1, cost: 1, active: 60, provider: provider)
+            }
+            store.show(Scan(sessions: [session("a", "claude", ago: 300), session("b", "codex", ago: 10),
+                                       session("c", "gemini", ago: 120), session("d", "claude", ago: 3600)]))
+            #expect(store.liveSessions.map(\.id) == ["b", "c", "a"])  // most recent first, the old one left out
+            #expect(store.session?.id == "a")
+        }
+    }
+
+    @Test func todayIsComparedWithAUsualDay() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let now = try noon("2026-05-20")
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            store.post = { _, _ in }
+            let usual = (10...15).map { spend("2026-05-\($0)", "/w/a", 1) }
+            let one = store.cost(usual[0])
+            store.show(Scan(records: usual))
+            #expect(store.usualDay(now: now) == nil)  // 6 days only
+            store.show(Scan(records: usual + [spend("2026-05-16", "/w/a", 3)]))
+            #expect(store.usualDay(now: now) == one)
+            #expect(Store.timesUsual(2.1 * one, usual: one) == "2,1× d'habitude")
+            #expect(Store.timesUsual(12 * one, usual: one) == "12× d'habitude")
+            #expect(Store.timesUsual(0, usual: one) == nil)
+            #expect(Store.timesUsual(one, usual: nil) == nil)
+        }
     }
 
     @Test func anUnusualDayIsToldOnceADay() throws {

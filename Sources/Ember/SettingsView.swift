@@ -39,7 +39,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .general: tr("Langue, démarrage et fréquence d'actualisation.", "Language, startup and refresh rate.")
-        case .menuBar: tr("Ce qu'Ember affiche à côté de la flamme.", "What Ember shows next to the flame.")
+        case .menuBar: tr("Ce qu'Ember affiche à côté de la flamme et dans son menu.", "What Ember shows next to the flame and in its menu.")
         case .alerts: tr("Budgets mensuels et seuils de quota.", "Monthly budgets and quota thresholds.")
         case .claude: tr("Lecture du quota réel de ton abonnement Claude.", "Reading the real quota of your Claude subscription.")
         case .data: tr("Prix appliqués à chaque modèle, export et historique.", "Prices applied to each model, export and history.")

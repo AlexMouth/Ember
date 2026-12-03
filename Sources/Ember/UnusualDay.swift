@@ -24,6 +24,19 @@ enum UnusualDay {
 }
 
 extension Store {
+    /// The cost of a usual day, or nil without enough history.
+    func usualDay(now: Date = Date()) -> Double? {
+        UnusualDay.usual(daily: Forecast.daily(records, cost: cost, now: now), today: Day.string(now))
+    }
+
+    /// "2.1× usual", for today next to a usual day; nil when there is nothing to compare.
+    static func timesUsual(_ today: Double, usual: Double?) -> String? {
+        guard let usual, usual > 0, today >= 0.01 else { return nil }
+        let r = today / usual
+        let n = r.formatted(.number.precision(.fractionLength(r < 10 ? 1 : 0)).locale(Lang.locale))
+        return tr("\(n)× d'habitude", "\(n)× usual")
+    }
+
     /// What the notification says, or nil when today is an ordinary day.
     func unusualNotice(now: Date = Date()) -> (notice: Notice, day: String)? {
         let day = Day.string(now)

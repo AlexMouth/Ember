@@ -156,6 +156,7 @@ struct SessionCard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(s.isLive ? Color.green : Color.gray).frame(width: 7, height: 7)
+                if s.provider != "claude" { ProviderIcon(id: s.provider, size: 12) }
                 Text(s.isLive ? tr("Session en cours", "Current session") : tr("Dernière session", "Last session")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Text(s.isLive ? "active" : s.last.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Lang.locale))).font(.caption).foregroundStyle(.tertiary)
@@ -342,5 +343,51 @@ extension LiveError.Kind {
         case .unavailable: ClaudeLink.open(login: true)
         case .failed: ClaudeLink.open(login: false)
         }
+    }
+}
+
+/// Several conversations going at once, from any agent: one compact row each.
+struct LiveSessions: View {
+    @EnvironmentObject var store: Store
+    let sessions: [SessionInfo]
+    static let shown = 5
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle().fill(Color.green).frame(width: 7, height: 7)
+                Text(tr("Sessions en cours", "Current sessions")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Text(money(sessions.reduce(0) { $0 + $1.cost })).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                    .help(tr("Coût total des sessions en cours", "Total cost of the current sessions"))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(tr("\(sessions.count) sessions en cours", "\(sessions.count) current sessions"))
+            ForEach(sessions.prefix(Self.shown)) { s in row(s) }
+            if sessions.count > Self.shown {
+                let more = sessions.count - Self.shown
+                Text(more == 1 ? tr("+ 1 autre", "+ 1 more") : tr("+ \(more) autres", "+ \(more) more"))
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12)
+    }
+
+    func row(_ s: SessionInfo) -> some View {
+        let name = store.providerName(s.provider)
+        return HStack(spacing: 8) {
+            ProviderIcon(id: s.provider, symbol: store.providers.first { $0.id == s.provider }?.symbol ?? "sparkles", size: 14)
+                .help(name)
+            Text(s.projectTitle).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 6)
+            Text(durationText(s.active)).font(.caption).foregroundStyle(.tertiary).lineLimit(1).fixedSize()
+                .help(tr("Temps actif, sans les pauses de 10 min ou plus.", "Active time, without breaks of 10 min or more."))
+            Text(money(s.cost)).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
+                .frame(minWidth: 52, alignment: .trailing)
+        }
+        .help(s.model)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name), \(s.projectTitle)")
+        .accessibilityValue(money(s.cost) + ", " + durationText(s.active))
     }
 }

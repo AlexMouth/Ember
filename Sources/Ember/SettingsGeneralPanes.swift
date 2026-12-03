@@ -163,6 +163,22 @@ struct MenuBarPane: View {
                 Toggle(tr("Mini-jauge du quota restant", "Mini gauge of quota left"), isOn: store.$menuGauge).labelsHidden().toggleStyle(.switch)
             }
         }
+        SettingsGroup(tr("Contenu du menu", "Menu content"),
+                      footer: tr("Ce qui s'affiche quand tu cliques sur la flamme. Le tableau de bord montre toujours tout.", "What shows when you click the flame. The dashboard always shows everything.")) {
+            popRow("gauge.with.dots.needle.50percent", tr("Quotas", "Quotas"), tr("Le quota restant de chaque IA et sa remise à zéro.", "Each AI's quota left and its reset."), store.$popQuotas)
+            popRow("bubble.left.and.bubble.right", tr("Sessions en cours", "Current sessions"), tr("Toutes les conversations actives, de toutes les IA.", "Every active conversation, from every AI."), store.$popSessions)
+            popRow("dollarsign.circle", tr("Dépense", "Spend"), tr("Aujourd'hui, 30 jours et tokens.", "Today, 30 days and tokens."), store.$popSpend)
+            popRow("chart.bar.xaxis", tr("Graphique 7 jours", "7-day chart"), tr("Avec la ligne d'une journée habituelle.", "With the line of a usual day."), store.$popWeek)
+            popRow("person.3", tr("Répartition par IA", "Split by AI"), tr("Ce que chaque IA a coûté sur 30 jours.", "What each AI cost over 30 days."), store.$popAgents)
+        }
+    }
+}
+
+extension MenuBarPane {
+    func popRow(_ symbol: String, _ title: String, _ detail: String, _ on: Binding<Bool>) -> some View {
+        SettingsRow(symbol: symbol, title: title, detail: detail) {
+            Toggle(title, isOn: on).labelsHidden().toggleStyle(.switch)
+        }
     }
 }
 

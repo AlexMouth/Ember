@@ -15,13 +15,15 @@ extension Store {
 /// a floating bubble could be cut by the edges of the popover.
 struct WeekChart: View {
     let days: [(date: Date, cost: Double)]
+    /// The cost of a usual day, drawn as a dashed line; nil without enough history.
+    var usual: Double? = nil
     @StateObject private var hover = WeekHover()
 
     static let height: CGFloat = 36
 
     var body: some View {
         let total = days.reduce(0) { $0 + $1.cost }
-        let top = days.map(\.cost).max() ?? 0
+        let top = max(days.map(\.cost).max() ?? 0, usual ?? 0)
         let day = hover.index.flatMap { days.indices.contains($0) ? days[$0] : nil }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
@@ -34,6 +36,16 @@ struct WeekChart: View {
             .accessibilityLabel(tr("7 derniers jours", "Last 7 days")).accessibilityValue(money(total))
             HStack(spacing: 0) {
                 ForEach(days.indices, id: \.self) { i in column(i, top: top) }
+            }
+            .overlay(alignment: .top) {
+                if let usual, usual > 0 {
+                    UsualLine().stroke(Color.primary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                        .frame(height: 1)
+                        .offset(y: Self.height - Self.barHeight(usual, top: top))
+                        .allowsHitTesting(false)
+                        .help(tr("Journée habituelle : \(money(usual))", "Usual day: \(money(usual))"))
+                        .accessibilityLabel(tr("Journée habituelle", "Usual day")).accessibilityValue(money(usual))
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -77,6 +89,13 @@ struct WeekChart: View {
 
     private static func name(_ d: Date) -> String {
         d.formatted(Date.FormatStyle(locale: Lang.locale).weekday(.wide).day().month(.wide)).capitalizedFirst
+    }
+}
+
+/// A horizontal line across its frame.
+struct UsualLine: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { $0.move(to: CGPoint(x: rect.minX, y: rect.midY)); $0.addLine(to: CGPoint(x: rect.maxX, y: rect.midY)) }
     }
 }
 
