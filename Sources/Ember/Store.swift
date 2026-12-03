@@ -86,6 +86,9 @@ final class Store: ObservableObject {
     private let disk: QuotaDisk
     private var timer: Timer?
     private var clock: Timer?
+    private var watcher: FileWatcher?
+    private var watched: [String] = []
+    private var watchQueued = false
     private var index: [String: QuotaSample] = [:] { didSet { seriesDirty = true } }
     private var seriesDirty = true
     private var seriesCache: [String: [QuotaSample]] = [:]
@@ -96,6 +99,11 @@ final class Store: ObservableObject {
     private let started: Bool
     /// Set when the history is erased or prices change during a scan, whose results are then out of date.
     private var rescan = false
+    /// What the last full scan was built from. A scan that reads no new file from the same inputs
+    /// gives the same result, so its totals, hours and sessions are not computed again.
+    private var inputs: ScanInputs?
+    /// Forces the next scan to compute everything: at launch, after new prices, an erasure or a new time zone.
+    private var stale = true
     private var claudeCosts: [(ts: Double, cost: Double)] = []
     /// Memoised aggregates, dropped whenever `records` changes. Views call these many times per render.
     private var filterCache: [String: [UsageRecord]] = [:]
@@ -122,6 +130,10 @@ final class Store: ObservableObject {
                 self.refresh()
             }
         }
+        // Days are local: a new time zone moves usage from one day to another.
+        NotificationCenter.default.addObserver(forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stale = true; self?.refresh() }
+        }
         // Timers do not run while the Mac sleeps: a window may have ended, or a reading become old, meanwhile.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rebuildQuotas(); self?.checkQuotas(); self?.refresh() }
@@ -137,12 +149,43 @@ final class Store: ObservableObject {
         }
         refresh()
         schedule()
+        watch()
+    }
+
+    /// Where the AIs write what Ember reads. A change there starts a refresh; the timer stays as a fallback.
+    nonisolated static let watchedFolders = [
+        "~/.claude/projects", "~/.config/claude/projects", "~/.codex", "~/.gemini/tmp",
+        "~/Library/Application Support/kiro-cli", "~/Library/Application Support/Cursor/User/globalStorage",
+    ]
+
+    /// Watches the folders that exist; called again at each tick, for an AI installed since.
+    private func watch() {
+        guard started, !SnapshotMode.on else { return }
+        let folders = Self.watchedFolders.map(expand).filter { exists($0) }
+        guard folders != watched else { return }
+        watched = folders
+        watcher = FileWatcher(folders: folders) { [weak self] in
+            Task { @MainActor in self?.filesChanged() }
+        }
+    }
+
+    /// At most one refresh every 30 s however often the logs are written: an AI at work writes several times a second.
+    private func filesChanged() {
+        guard !watchQueued else { return }
+        watchQueued = true
+        let wait = max(0, 30 - Date().timeIntervalSince(lastRefresh ?? .distantPast))
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(wait))
+            while refreshing { try? await Task.sleep(for: .seconds(2)) }  // the change may come after its files were read
+            watchQueued = false
+            refresh()
+        }
     }
 
     func schedule() {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: Double(max(1, refreshMinutes)) * 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in self?.watch(); self?.refresh() }
         }
         timer?.tolerance = Double(max(1, refreshMinutes)) * 12  // 20 %: lets macOS coalesce wake-ups
         scheduleClock()  // the age of an old reading depends on the refresh interval
@@ -168,6 +211,8 @@ final class Store: ObservableObject {
         guard started, !refreshing else { return }
         refreshing = true
         let cache = self.cache
+        let force = stale, before = inputs
+        stale = false
         Task.detached(priority: .utility) {
             let all = Discovery.providers()
             let installed = all.map { $0.installed() }
@@ -177,9 +222,19 @@ final class Store: ObservableObject {
             }
             let scanned = slots.values
             let outputs: [(UsageProvider, ScanOutput)] = scanned.enumerated().compactMap { i, o in o.map { (all[i], $0) } }
+            let changed = cache.isDirty
             cache.save()
-            let (recs, hrs) = Store.aggregate(outputs)
+            // Besides the cache's own flag, the entry counts catch a reader that does not go through the cache.
+            let now = ScanInputs(ids: all.map(\.id), installed: installed, warnings: scanned.map { $0?.warning },
+                                 counts: scanned.map { $0?.entries.count ?? -1 },
+                                 reasons: all.map { ($0 as? Detected)?.reason })
             let samples = outputs.flatMap { $0.1.quotaSamples }
+            if !force, !changed, now == before {
+                let outdated = await MainActor.run { self.finish(samples: samples) }
+                if !outdated { await self.refreshLive() }
+                return
+            }
+            let (recs, hrs) = Store.aggregate(outputs)
             let costs: [(ts: Double, cost: Double)] = outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries }
                 .map { e in (e.ts, Pricing.shared.cost(UsageRecord(e, provider: "claude"))) }
                 .sorted { $0.0 < $1.0 }
@@ -198,23 +253,32 @@ final class Store: ObservableObject {
                                     installed: installed[i], warning: scanned[i]?.warning)
             }
             let outdated = await MainActor.run {
-                if self.rescan {  // started before the erasure or the new prices: start again instead of showing it
-                    self.rescan = false; self.refreshing = false
-                    self.refresh()
-                    return true
+                self.finish(samples: samples) {
+                    self.claudeCosts = costs  // never filtered: Claude's quota depends on every use
+                    self.show(Scan(records: recs, hours: hrs, providers: infos, sessions: sessions))
+                    self.inputs = now
                 }
-                self.claudeCosts = costs  // never filtered: Claude's quota depends on every use
-                self.show(Scan(records: recs, hours: hrs, providers: infos, sessions: sessions))
-                self.merge(samples)
-                self.lastRefresh = Date(); self.refreshing = false
-                self.checkBudget()
-                self.checkProjectBudgets()
-                self.checkQuotas()
-                self.checkWeek()
-                return false
             }
             if !outdated { await self.refreshLive() }
         }
+    }
+
+    /// Ends a scan: shows what it found, unless it is out of date, in which case another one starts.
+    /// Returns true when it was out of date.
+    private func finish(samples: [QuotaSample], show: () -> Void = {}) -> Bool {
+        if rescan {  // started before the erasure or the new prices: start again instead of showing it
+            rescan = false; refreshing = false
+            refresh()
+            return true
+        }
+        show()
+        merge(samples)
+        lastRefresh = Date(); refreshing = false
+        checkBudget()
+        checkProjectBudgets()
+        checkQuotas()
+        checkWeek()
+        return false
     }
 
     func show(_ scan: Scan) {
@@ -374,6 +438,7 @@ final class Store: ObservableObject {
         costCache.removeAll()
         objectWillChange.send()
         rescan = refreshing  // hourly buckets and sessions carry costs computed at scan time
+        stale = true
         refresh()
     }
 
@@ -681,6 +746,7 @@ final class Store: ObservableObject {
             rebuildQuotas()
         }
         rescan = refreshing
+        stale = true
         refresh()
         return ok
     }
@@ -697,4 +763,13 @@ final class Store: ObservableObject {
     }
 
     nonisolated static func csvRow(_ fields: [String]) -> String { fields.map(csvField).joined(separator: ",") + "\r\n" }
+}
+
+/// What a scan's result depends on besides the files themselves.
+struct ScanInputs: Equatable, Sendable {
+    var ids: [String]
+    var installed: [Bool]
+    var warnings: [String?]
+    var counts: [Int]
+    var reasons: [String?]
 }
