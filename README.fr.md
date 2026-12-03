@@ -43,9 +43,11 @@ Une flamme discrète, **verte** tant que tout va bien, **orange** à partir de 8
 Un clic ouvre le popover :
 
 - une carte par quota, avec le pourcentage restant et les barres 5 h et hebdomadaire ;
-- la session Claude Code en cours : projet, temps actif (sans les pauses de 10 min ou plus), coût et modèle ;
-- la dépense du jour et des 30 derniers jours, et les sources les plus actives ;
-- un mini-graphique des 7 derniers jours, aujourd'hui compris. Survole un jour pour voir sa dépense.
+- les sessions en cours, de Claude, Codex et Gemini : une carte détaillée (projet, temps actif sans les pauses de 10 min ou plus, coût et modèle), ou une ligne chacune quand plusieurs tournent en même temps ;
+- la dépense du jour comparée à une journée habituelle (la médiane de tes jours avec dépense), en orange quand la journée est inhabituelle, celle des 30 derniers jours, et les sources les plus actives ;
+- un mini-graphique des 7 derniers jours, aujourd'hui compris, avec une ligne pointillée pour une journée habituelle. Survole un jour pour voir sa dépense.
+
+Choisis ce que montre le popover dans *Réglages › Barre des menus › Contenu du menu*.
 
 <kbd>⌘R</kbd> actualiser · <kbd>⌘D</kbd> tableau de bord · <kbd>⌘,</kbd> réglages · <kbd>⌘Q</kbd> quitter
 

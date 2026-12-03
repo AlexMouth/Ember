@@ -95,12 +95,18 @@ struct MenuBarView: View {
         VStack(alignment: .leading, spacing: 10) {
             header
             UpdateBanner { openSettings(.about) }
-            ForEach(quotaIDs, id: \.self) { QuotaHero(pid: $0) }
-            if quotaIDs.isEmpty, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.installed }) {
-                QuotaMissing(provider: "claude")
+            if store.popQuotas {
+                ForEach(quotaIDs, id: \.self) { QuotaHero(pid: $0) }
+                if quotaIDs.isEmpty, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.installed }) {
+                    QuotaMissing(provider: "claude")
+                }
             }
-            if let s = store.session, s.isLive { SessionCard(s: s) }
-            spend
+            if store.popSessions {
+                let live = store.liveSessions
+                if live.count == 1, let s = live.first { SessionCard(s: s) }
+                else if live.count > 1 { LiveSessions(sessions: live) }
+            }
+            if showsSpend { spend }
             footer
         }
         .padding(12).frame(width: 340)
@@ -129,6 +135,12 @@ struct MenuBarView: View {
         .padding(.horizontal, 4)
     }
 
+    /// False when every part of the spend card is turned off or has nothing to show.
+    var showsSpend: Bool {
+        store.popSpend || (store.popWeek && !store.records.isEmpty)
+            || (store.popAgents && store.providers.filter { !store.filtered(.month, provider: $0.id).isEmpty }.count > 1)
+    }
+
     /// Spend: today and 30 days, then the busiest sources (top 4).
     var spend: some View {
         let month = store.filtered(.month)
@@ -138,26 +150,32 @@ struct MenuBarView: View {
         }.sorted { $0.1 > $1.1 }
         let maxCost = max(agents.first?.1 ?? 1, 0.0001)
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                stat(tr("Aujourd'hui", "Today"), money(store.todayCost))
-                Spacer()
-                stat(tr("30 jours", "30 days"), money(store.totalCost(month)))
-                Spacer()
-                stat(tr("Tokens 30 j", "Tokens 30 d"), compact(store.totalTokens(month)))
-            }
-            let gaps = PriceGaps(month)
-            if !gaps.missing.isEmpty {
-                Button { openSettings(.data) } label: {
-                    Label(gaps.shortText, systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption).foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
+            let today = store.todayCost, usual = store.usualDay()
+            if store.popSpend {
+                HStack(alignment: .firstTextBaseline) {
+                    stat(tr("Aujourd'hui", "Today"), money(today), note: Store.timesUsual(today, usual: usual),
+                         alarm: usual.map { UnusualDay.isUnusual(today: today, usual: $0) } ?? false,
+                         help: usual.map { tr("Journée habituelle : \(money($0)), la médiane de tes jours avec dépense.",
+                                              "Usual day: \(money($0)), the median of your days with spend.") })
+                    Spacer()
+                    stat(tr("30 jours", "30 days"), money(store.totalCost(month)))
+                    Spacer()
+                    stat(tr("Tokens 30 j", "Tokens 30 d"), compact(store.totalTokens(month)))
                 }
-                .buttonStyle(.plain).help(gaps.missing.joined(separator: ", "))
-                .accessibilityHint(tr("Ouvre les réglages des prix", "Opens the price settings"))
+                let gaps = PriceGaps(month)
+                if !gaps.missing.isEmpty {
+                    Button { openSettings(.data) } label: {
+                        Label(gaps.shortText, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption).foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).help(gaps.missing.joined(separator: ", "))
+                    .accessibilityHint(tr("Ouvre les réglages des prix", "Opens the price settings"))
+                }
             }
-            if !store.records.isEmpty { WeekChart(days: store.week()) }
-            if agents.count > 1 {
-                Divider()
+            if store.popWeek, !store.records.isEmpty { WeekChart(days: store.week(), usual: usual) }
+            if store.popAgents, agents.count > 1 {
+                if store.popSpend || store.popWeek { Divider() }
                 ForEach(agents.prefix(4), id: \.0.id) { p, c in
                     HStack(spacing: 8) {
                         ProviderIcon(id: p.id, symbol: p.symbol, size: 14)
@@ -174,11 +192,18 @@ struct MenuBarView: View {
         .card(radius: 14)
     }
 
-    func stat(_ title: String, _ value: String) -> some View {
+    /// `note` sits under the value, in orange when `alarm` is set.
+    func stat(_ title: String, _ value: String, note: String? = nil, alarm: Bool = false, help: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+            if let note {
+                Label { Text(note) } icon: { if alarm { Image(systemName: "exclamationmark.triangle.fill") } }
+                    .labelStyle(.titleAndIcon).font(.caption2.weight(alarm ? .semibold : .regular)).monospacedDigit()
+                    .foregroundStyle(alarm ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+            }
         }
+        .help(help ?? "")
         .accessibilityElement(children: .combine)
     }
 

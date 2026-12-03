@@ -40,6 +40,8 @@ final class Store: ObservableObject {
     @Published var sessions: [SessionInfo] = []
     /// The Claude Code conversation shown in the menu.
     var session: SessionInfo? { sessions.first { $0.provider == "claude" } }
+    /// Every conversation still going (a message in the last 10 min), all agents, most recent first.
+    var liveSessions: [SessionInfo] { sessions.filter(\.isLive).sorted { $0.last > $1.last } }
 
     /// What the last scan found. `records`, `hours`, `providers` and `sessions` are its visible part.
     private(set) var all = Scan()
@@ -55,6 +57,12 @@ final class Store: ObservableObject {
     @AppStorage("menuProvider") var menuProvider = "claude"
     @AppStorage("menuTint") var menuTint = true             // flame green / orange / red by quota
     @AppStorage("menuGauge") var menuGauge = false          // small gauge of the remaining quota next to the flame
+    // What the popover shows (Settings › Menu bar › Menu content).
+    @AppStorage("popQuotas") var popQuotas = true
+    @AppStorage("popSessions") var popSessions = true
+    @AppStorage("popSpend") var popSpend = true
+    @AppStorage("popWeek") var popWeek = true
+    @AppStorage("popAgents") var popAgents = true
     @AppStorage("quotaAlert") var quotaAlert = 0            // 0 = off, else % remaining threshold
     @AppStorage("quotaAlertFull") var quotaAlertFull = true  // also notify when a window is exhausted
     @AppStorage("quotaAlertRunOut") var quotaAlertRunOut = false  // the rate so far would use it up before the reset
