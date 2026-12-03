@@ -220,7 +220,11 @@ final class Store: ObservableObject {
     func show(_ scan: Scan) {
         all = scan
         let seen = scan.without(hidden)
-        records = seen.records; hours = seen.hours; providers = seen.providers; sessions = seen.sessions
+        // A refresh that found nothing new publishes nothing: no redraw, and the computed totals are kept.
+        if seen.records != records { records = seen.records }
+        if seen.hours != hours { hours = seen.hours }
+        if seen.providers != providers { providers = seen.providers }
+        if seen.sessions != sessions { sessions = seen.sessions }
     }
 
     func hide(provider: String, _ on: Bool) {
@@ -266,7 +270,8 @@ final class Store: ObservableObject {
             var b = b
             b.projectKey = names.resolve(b.projectKey, provider: b.provider)
             return b
-        }
+        }.sorted { ($0.provider, $0.hour, $0.model, $0.projectKey) < ($1.provider, $1.hour, $1.model, $1.projectKey) }
+        // Always in the same order, so that a scan with nothing new compares equal to the last one.
         return (Store.namingProjects(Array(recs.values)), hours)
     }
 
@@ -280,7 +285,7 @@ final class Store: ObservableObject {
             if var old = out[r.id] { old.add(r); r = old }
             out[r.id] = r
         }
-        return Array(out.values)
+        return out.sorted { $0.key < $1.key }.map(\.value)
     }
 
     // MARK: quota history
