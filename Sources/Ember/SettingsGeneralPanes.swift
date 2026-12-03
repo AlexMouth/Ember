@@ -7,8 +7,24 @@ struct GeneralPane: View {
     @EnvironmentObject var store: Store
     @ObservedObject var login: LoginState
     @ObservedObject private var hotKey = HotKey.shared
+    @StateObject private var lang = LanguageState()
 
     var body: some View {
+        SettingsGroup(tr("Langue", "Language"), footer: tr("« Langue du Mac » suit la langue de ton Mac, en français ou en anglais.", "“Mac language” follows your Mac's language, English or French.")) {
+            SettingsRow(symbol: "globe", title: tr("Langue d'Ember", "Ember's language"),
+                        detail: lang.choice == Lang.launchChoice ? tr("Pour Ember seulement.", "For Ember only.")
+                            : tr("La nouvelle langue s'applique après avoir relancé Ember.", "The new language applies once Ember restarts.")) {
+                HStack {
+                    if lang.choice != Lang.launchChoice, Bundle.main.bundleIdentifier != nil {
+                        Button(tr("Relancer Ember", "Restart Ember")) { Lang.relaunch() }
+                    }
+                    Picker(tr("Langue d'Ember", "Ember's language"), selection: $lang.choice) {
+                        ForEach(Lang.Choice.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+            }
+        }
         SettingsGroup(tr("Démarrage", "Startup")) {
             SettingsRow(symbol: "power", title: tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"),
                         detail: tr("Ember se lance discrètement dans la barre des menus, sans fenêtre.", "Ember starts quietly in the menu bar, with no window.")) {
@@ -50,6 +66,11 @@ struct GeneralPane: View {
             SpendStylePicker()
         }
     }
+}
+
+/// The language picked, written for the next launch as soon as it changes.
+final class LanguageState: ObservableObject {
+    @Published var choice = Lang.choice { didSet { Lang.choice = choice } }
 }
 
 /// Four tiles, one per spend-chart style.
