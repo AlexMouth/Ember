@@ -22,6 +22,13 @@ enum SpendStyle: String, CaseIterable, Identifiable {
         case .focus: tr("Barres fines, période en cours en avant, sans les trous.", "Thin bars, current period up front, gaps removed.")
         }
     }
+    /// Name on the style buttons above the chart.
+    var short: String {
+        switch self {
+        case .stacked: tr("Barres", "Bars"); case .cumulative: tr("Cumul", "Running total")
+        case .heatmap: tr("Calendrier", "Calendar"); case .focus: tr("Période", "Period")
+        }
+    }
     var symbol: String {
         switch self {
         case .stacked: "chart.bar.fill"
@@ -147,6 +154,12 @@ struct SpendChart: View {
         }
         return Section_(title: tr("Dépense", "Spend"), trailing: trailing) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
+                // The style and the grouping, always in view: no trip to the settings.
+                HStack(spacing: 12) {
+                    if styleOverride == nil { stylePicker }
+                    Spacer(minLength: 0)
+                    if style == .stacked || style == .focus { modePicker }
+                }
                 switch style {
                 case .stacked: stackedView
                 case .cumulative: cumulativeView
@@ -157,9 +170,31 @@ struct SpendChart: View {
         }
     }
 
+    var stylePicker: some View {
+        HStack(spacing: 2) {
+            ForEach(SpendStyle.allCases) { st in
+                let on = st == style
+                Button { styleRaw = st.rawValue } label: {
+                    Label(st.short, systemImage: st.symbol)
+                        .font(.caption.weight(.medium)).lineLimit(1)
+                        .padding(.horizontal, 9).padding(.vertical, 4)
+                        .background(on ? Color.primary.opacity(0.12) : Color.clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(on ? Color.primary : Color.secondary)
+                .help(st.detail)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color.primary.opacity(0.05), in: Capsule())
+        .fixedSize()
+    }
+
     var modePicker: some View {
         Picker(tr("Regrouper par", "Group by"), selection: $ui.mode) { ForEach([tr("Jour", "Day"), tr("Semaine", "Week"), tr("Mois", "Month")], id: \.self) { Text($0) } }
-            .pickerStyle(.segmented).frame(width: 240).labelsHidden()
+            .pickerStyle(.segmented).frame(width: 200).labelsHidden().fixedSize()
     }
 
     var empty: some View {
@@ -178,7 +213,6 @@ struct SpendChart: View {
             ChartStat(label: tr("vs moyenne", "vs average"), value: dt, tint: dc)
             ChartStat(label: tr("Moyenne / ", "Average / ") + (unit == .day ? tr("jour", "day") : unit == .weekOfYear ? tr("semaine", "week") : tr("mois", "month")), value: money(avg))
             Spacer()
-            modePicker
         }
         if pts.isEmpty { empty } else {
             Chart {
@@ -245,7 +279,6 @@ struct SpendChart: View {
             if let best { ChartStat(label: tr("Record", "Best"), value: money(best.cost) + " · " + best.label) }
             ChartStat(label: tr("Périodes actives", "Active periods"), value: "\(rows.count)")
             Spacer()
-            modePicker
         }
         if rows.isEmpty { empty } else {
             Chart {

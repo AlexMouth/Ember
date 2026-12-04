@@ -74,6 +74,16 @@ final class DashState: ObservableObject {
     func filter(provider: String?) -> UsageFilter { period.filter(provider: provider, model: model, project: project) }
 }
 
+extension Range {
+    /// Name on the period buttons, short enough for the toolbar.
+    var short: String {
+        switch self {
+        case .today: tr("Jour", "Day"); case .week: tr("7 j", "7 d"); case .month: tr("30 j", "30 d")
+        case .all: tr("Tout", "All"); case .custom: tr("Dates…", "Dates…")
+        }
+    }
+}
+
 struct DashboardView: View {
     @EnvironmentObject var store: Store
     @ObservedObject var ui: DashState
@@ -114,7 +124,8 @@ struct DashboardView: View {
     var body: some View {
         NavigationSplitView {
             List {
-                row("overview", tr("Aperçu", "Overview"), "flame.fill", money(store.totalCost(store.filtered(ui.period.filter()))), .orange)
+                brand
+                row("overview", tr("Aperçu", "Overview"), "square.grid.2x2.fill", money(store.totalCost(store.filtered(ui.period.filter()))), .orange)
                 if !withQuota.isEmpty {
                     SwiftUI.Section(tr("Abonnements", "Subscriptions")) {
                         ForEach(withQuota) { p in
@@ -131,16 +142,36 @@ struct DashboardView: View {
                         ForEach(detectedOnly) { p in row(p.id, p.name, p.symbol, isRunning(p) ? tr("ouvert", "open") : "", .gray) }
                     }
                 }
+                let live = store.liveSessions
+                if !live.isEmpty {
+                    SwiftUI.Section(tr("En direct", "Live")) {
+                        // Opens the page of the agent that wrote last, where its sessions are listed.
+                        Button { ui.sel = live[0].provider } label: {
+                            HStack {
+                                Circle().fill(Color.green).frame(width: 8, height: 8)
+                                    .frame(width: 26, height: 26).background(Color.green.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                Text(live.count == 1 ? tr("1 session en cours", "1 current session") : tr("\(live.count) sessions en cours", "\(live.count) current sessions")).lineLimit(1)
+                                Spacer(minLength: 4)
+                                Text(money(live.reduce(0) { $0 + $1.cost })).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 4).padding(.horizontal, 8)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowSeparator(.hidden)
+                        .help(tr("Coût total des sessions en cours", "Total cost of the current sessions"))
+                    }
+                }
                 SwiftUI.Section(tr("Réglages", "Settings")) { row("sources", tr("Sources détectées", "Sources found"), "externaldrive.connected.to.line.below", "", .gray) }
             }
             .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 280)
         } detail: {
             ScrollView {
                 Group {
                     switch sel {
                     case "overview": OverviewPage(data: data, ui: ui)
-                    case "sources": SourcesView()
+                    case "sources": SourcesView(period: ui.period)
                     default:
                         if store.lastRefresh == nil, store.quotas(for: sel).isEmpty { ReadingPage() }
                         else if let d = detectedOnly.first(where: { $0.id == sel }) { DetectedPage(p: d) }
@@ -153,7 +184,10 @@ struct DashboardView: View {
             .navigationTitle(title)
             .toolbar {
                 ToolbarItemGroup {
-                    Picker(tr("Période", "Period"), selection: $ui.period.range) { ForEach(Range.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu)
+                    // Always visible: one click to change the period, no menu to open.
+                    Picker(tr("Période", "Period"), selection: $ui.period.range) { ForEach(Range.allCases) { Text($0.short).tag($0) } }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        .help(tr("Période affichée", "Period shown"))
                     Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
                     Button {
                         ui.export = ExportOptions(period: ui.period, provider: provider, model: ui.model, project: ui.project)
@@ -170,20 +204,39 @@ struct DashboardView: View {
         }
     }
 
-    func row(_ id: String, _ title: String, _ icon: String, _ trailing: String, _ tint: Color) -> some View {
-        Button { ui.sel = id } label: {
-            HStack {
-                ProviderIcon(id: id, symbol: icon, size: 18).foregroundStyle(tint).frame(width: 22)
-                Text(title).lineLimit(1)
-                Spacer(minLength: 4)
-                Text(trailing).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+    /// Name of the app at the top of the sidebar.
+    var brand: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "flame.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(.white)
+                .frame(width: 32, height: 32)
+                .background(LinearGradient(colors: [.orange, .red], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Ember").font(.system(size: 15, weight: .bold, design: .rounded))
+                Text(ui.period.heroName).font(.caption).foregroundStyle(.secondary)
             }
-            .padding(.vertical, 4).padding(.horizontal, 8)
+        }
+        .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 8)
+        .listRowSeparator(.hidden)
+        .accessibilityElement(children: .combine)
+    }
+
+    func row(_ id: String, _ title: String, _ icon: String, _ trailing: String, _ tint: Color) -> some View {
+        let on = sel == id
+        return Button { ui.sel = id } label: {
+            HStack(spacing: 10) {
+                ProviderIcon(id: id, symbol: icon, size: 14).foregroundStyle(tint)
+                    .frame(width: 26, height: 26)
+                    .background(tint.opacity(on ? 0.28 : 0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                Text(title).fontWeight(on ? .semibold : .regular).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(trailing).font(.caption.monospacedDigit().weight(on ? .semibold : .regular)).foregroundStyle(on ? .primary : .secondary)
+            }
+            .padding(.vertical, 5).padding(.horizontal, 8)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(sel == id ? .isSelected : [])
-        .background(sel == id ? Color.primary.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .background(on ? tint.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .listRowSeparator(.hidden)
     }
 }

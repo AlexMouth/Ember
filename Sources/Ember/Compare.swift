@@ -46,6 +46,8 @@ extension Period {
 /// A line under a figure, its shorter form for a narrow tile, and what it is based on.
 struct ChangeText: Equatable {
     var long: String, short: String, help: String
+    /// More than before (true), less (false), or nothing to compare (nil). Spending more is the bad direction.
+    var rising: Bool? = nil
 
     init(_ value: Double, before: Double, _ p: PreviousPeriod) {
         help = p.details
@@ -55,6 +57,7 @@ struct ChangeText: Equatable {
             return
         }
         let change = ChangeText.amount(value, before)
+        rising = change.hasPrefix("0") ? nil : value > before
         let than = p.isToday ? tr("à hier à la même heure", "yesterday at the same time") : p.days == 1 ? tr("à la veille", "the day before")
             : tr("aux \(p.days) jours précédents", "the previous \(p.days) days")
         long = change + tr(" par rapport ", " vs ") + than

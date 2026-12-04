@@ -33,7 +33,13 @@ func resetText(_ d: Date?) -> String {
 
 struct SourcesView: View {
     @EnvironmentObject var store: Store
+    /// When given, each AI shows what it cost over it, with a bar to compare them.
+    var period: Period? = nil
     var body: some View {
+        let costs = Dictionary(uniqueKeysWithValues: store.all.providers.map { p in
+            (p.id, period.map { store.totalCost(store.filtered($0.filter(provider: p.id))) } ?? 0)
+        })
+        let top = costs.values.max() ?? 0
         let list = VStack(alignment: .leading, spacing: 10) {
                 Text(tr("IA détectées sur ce Mac", "AI tools found on this Mac")).font(.title3.weight(.semibold))
                 ForEach(store.all.providers.filter { $0.status != .notInstalled }) { p in
@@ -54,8 +60,14 @@ struct SourcesView: View {
                             }
                             if let w = p.warning { WarningText(w) }
                             Text(tr("Lit : ", "Reads: ") + p.paths.joined(separator: " · ")).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
+                            if period != nil, case .active = p.status, top > 0 {
+                                shareBar((costs[p.id] ?? 0) / top, color(for: p.id)).padding(.top, 4)
+                            }
                         }
                         Spacer()
+                        if period != nil, case .active = p.status {
+                            Text(money(costs[p.id] ?? 0)).font(.callout.weight(.semibold)).monospacedDigit()
+                        }
                     }
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12)
                 }
