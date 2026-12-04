@@ -120,9 +120,19 @@ struct PageHeading: View {
 }
 
 extension Store {
-    /// Spend of each day that has usage, oldest first.
-    func dailyCosts(_ rs: [UsageRecord]) -> [Double] {
-        Dictionary(grouping: rs, by: \.day).sorted { $0.key < $1.key }.map { totalCost($0.value) }
+    /// Spend of each day of the period, oldest first, days without usage at 0 so the curve shows the gaps.
+    func dailyCosts(_ rs: [UsageRecord], period: Period, now: Date = Date()) -> [Double] {
+        let byDay = Dictionary(grouping: rs, by: \.day).mapValues { totalCost($0) }
+        let d = period.days(now: now)
+        guard let first = d.from ?? byDay.keys.min(), var day = Day.date(first) else { return [] }
+        let last = d.to ?? Day.string(now)
+        var out: [Double] = []
+        while Day.string(day) <= last, out.count < 3660 {
+            out.append(byDay[Day.string(day)] ?? 0)
+            guard let next = Calendar.current.date(byAdding: .day, value: 1, to: day) else { break }
+            day = next
+        }
+        return out
     }
 }
 

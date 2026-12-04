@@ -39,7 +39,8 @@ struct SourcesView: View {
         let costs = Dictionary(uniqueKeysWithValues: store.all.providers.map { p in
             (p.id, period.map { store.totalCost(store.filtered($0.filter(provider: p.id))) } ?? 0)
         })
-        let top = costs.values.max() ?? 0
+        let top = store.all.providers.filter { if case .active = $0.status { true } else { false } }
+            .compactMap { costs[$0.id] }.max() ?? 0
         let list = VStack(alignment: .leading, spacing: 10) {
                 Text(tr("IA détectées sur ce Mac", "AI tools found on this Mac")).font(.title3.weight(.semibold))
                 ForEach(store.all.providers.filter { $0.status != .notInstalled }) { p in
@@ -71,8 +72,10 @@ struct SourcesView: View {
                     }
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12)
                 }
-        }.padding(20)
-        return (SnapshotMode.on ? AnyView(list) : AnyView(ScrollView { list })).background(AmbientBackground(strength: 0.7))
+        }
+        // In the window, the page already scrolls, is padded and has its background.
+        if period != nil { return AnyView(list.frame(maxWidth: .infinity, alignment: .leading)) }
+        return AnyView((SnapshotMode.on ? AnyView(list.padding(20)) : AnyView(ScrollView { list.padding(20) })).background(AmbientBackground(strength: 0.7)))
     }
 }
 

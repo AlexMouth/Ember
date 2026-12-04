@@ -304,7 +304,7 @@ struct QuotaChart: View {
             if let e = projEnd {
                 // Between the forecast and the even pace: red while it falls behind, green while it stays ahead.
                 let behind = e.1 < info.pace(at: e.0)
-                ForEach([(info.now, info.remaining), e], id: \.0) { p in
+                ForEach(Array([(info.now, info.remaining), e].enumerated()), id: \.offset) { _, p in
                     AreaMark(x: .value("t", p.0), yStart: .value("a", min(p.1, info.pace(at: p.0))), yEnd: .value("b", max(p.1, info.pace(at: p.0))),
                              series: .value("s", "forecast"))
                         .foregroundStyle((behind ? Color.red : Color.green).opacity(0.13))

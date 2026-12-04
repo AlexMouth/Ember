@@ -70,7 +70,7 @@ struct OverviewPage: View {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
             Hero(caption: tr("Dépense équiv. API · ", "Spend, API equiv. · ") + ui.period.heroName,
                  value: money(store.totalCost(data)), change: changes?.cost, tint: .orange,
-                 series: store.dailyCosts(data),
+                 series: store.dailyCosts(data, period: ui.period),
                  facts: [
                     HeroFact(title: "Tokens", value: compact(store.totalTokens(data)), symbol: "circle.grid.2x2.fill", change: changes?.tokens),
                     HeroFact(title: tr("Rythme", "Pace"), value: money(store.burnRate) + "/h", symbol: "speedometer", sub: tr("3 dernières heures", "last 3 hours")),
@@ -115,7 +115,7 @@ struct ProviderPage: View {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
             Hero(caption: store.providerName(id) + tr(" · dépense équiv. API · ", " · spend, API equiv. · ") + ui.period.heroName,
                  value: money(cost), change: changes?.cost, tint: color(for: id),
-                 series: store.dailyCosts(data),
+                 series: store.dailyCosts(data, period: ui.period),
                  facts: [
                     HeroFact(title: "Tokens", value: compact(tok), symbol: "circle.grid.2x2.fill", sub: tr("entrée, sortie et cache", "input, output and cache"), change: changes?.tokens),
                     HeroFact(title: "Tokens / $", value: cost > 0 ? compact(Int(Double(tok) / cost)) : "—", symbol: "scalemass.fill"),

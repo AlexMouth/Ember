@@ -227,7 +227,7 @@ struct DashboardView: View {
                 ProviderIcon(id: id, symbol: icon, size: 14).foregroundStyle(tint)
                     .frame(width: 26, height: 26)
                     .background(tint.opacity(on ? 0.28 : 0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                Text(title).fontWeight(on ? .semibold : .regular).lineLimit(1)
+                Text(title).fontWeight(on ? .semibold : .regular).lineLimit(1).minimumScaleFactor(0.85)
                 Spacer(minLength: 4)
                 Text(trailing).font(.caption.monospacedDigit().weight(on ? .semibold : .regular)).foregroundStyle(on ? .primary : .secondary)
             }
