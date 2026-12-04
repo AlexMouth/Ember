@@ -84,7 +84,8 @@ struct Tile: View {
                     Text(change.long).lineLimit(1)
                     Text(change.short).lineLimit(1).accessibilityLabel(change.long)
                 }
-                .font(.caption2).foregroundStyle(.secondary)
+                .font(.caption2.weight(change.rising == nil ? .regular : .medium))
+                .foregroundStyle(change.rising.map { $0 ? Color.red : Color.green } ?? Color.secondary)
             } else {
                 Text(sub.isEmpty ? " " : sub).font(.caption2).foregroundStyle(.tertiary)
             }
@@ -350,6 +351,8 @@ extension LiveError.Kind {
 struct LiveSessions: View {
     @EnvironmentObject var store: Store
     let sessions: [SessionInfo]
+    /// In the window there is room for the model; the popover keeps it in the tooltip.
+    var showModel = false
     static let shown = 5
 
     var body: some View {
@@ -380,6 +383,7 @@ struct LiveSessions: View {
                 .help(name)
             Text(s.projectTitle).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 6)
+            if showModel { Text(s.model).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
             Text(durationText(s.active)).font(.caption).foregroundStyle(.tertiary).lineLimit(1).fixedSize()
                 .help(tr("Temps actif, sans les pauses de 10 min ou plus.", "Active time, without breaks of 10 min or more."))
             Text(money(s.cost)).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()

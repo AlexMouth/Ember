@@ -82,8 +82,8 @@ private func blob(_ c: Color, _ o: Double, _ d: CGFloat, x: CGFloat, y: CGFloat)
         .frame(width: d * 1.5).offset(x: x - d * 0.25, y: y - d * 0.25)
 }
 
-let pagePadding: CGFloat = 24
-let gridSpacing: CGFloat = 16
+let pagePadding: CGFloat = 28
+let gridSpacing: CGFloat = 18
 
 
 final class HoverState: ObservableObject { @Published var date: Date? }
@@ -179,6 +179,54 @@ func readingText(_ d: Date) -> String {
         : String(format: "read on %d/%d at %d:%02d", c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0)
 }
 
+/// Clock time of a moment in the window: the hour for a session, the day and hour for a week.
+func quotaTime(_ d: Date, week: Bool) -> String {
+    d.formatted(week ? Date.FormatStyle(locale: Lang.locale).weekday(.abbreviated).hour().minute()
+                     : Date.FormatStyle(locale: Lang.locale).hour().minute())
+}
+
+/// "40 min", "3 h 10 min" or "2 j" for long spans.
+func spanText(_ t: TimeInterval) -> String {
+    t >= 48 * 3600 ? tr("\(Int(t / 86400)) j", "\(Int(t / 86400)) d") : durationText(t)
+}
+
+extension QuotaInfo {
+    var isWeek: Bool { q.windowMinutes >= 1440 }
+
+    /// "Vide vers 01:20, 40 min avant le reset", when the quota runs out before the reset.
+    var emptyAlert: String? {
+        guard let out = runsOutAt, out < end else { return nil }
+        let t = quotaTime(out, week: isWeek), gap = spanText(end.timeIntervalSince(out))
+        return tr("Vide vers \(t), \(gap) avant le reset", "Empty around \(t), \(gap) before the reset")
+    }
+
+    /// What to do: the pace that lasts until the reset, or what is left at the reset.
+    var advice: String? {
+        guard let p = projected else { return nil }
+        if p >= 0 { return String(format: tr("Au rythme actuel : ≈ %.0f %% restants au reset", "At the current pace: ≈ %.0f%% left at the reset"), p) }
+        let units = end.timeIntervalSince(now) / (isWeek ? 86400 : 3600)
+        guard units > 0 else { return nil }
+        let rate = decimal(remaining / units) + Lang.percent
+        return isWeek ? tr("Ralentis à ≈ \(rate) par jour pour tenir jusqu'au reset", "Slow down to ≈ \(rate) a day to last until the reset")
+                      : tr("Ralentis à ≈ \(rate) par heure pour tenir jusqu'au reset", "Slow down to ≈ \(rate) an hour to last until the reset")
+    }
+
+    /// Round hours (or midnights for a week) to label, the reset excluded: it gets its own label.
+    var ticks: [Date] {
+        let cal = Calendar.current
+        let step: Calendar.Component = isWeek ? .day : .hour
+        let span = end.timeIntervalSince(start)
+        let every = isWeek ? max(1, Int((span / 86400 / 4).rounded(.up))) : max(1, Int((span / 3600 / 5).rounded(.up)))
+        guard var t = cal.dateInterval(of: step, for: start)?.end else { return [] }
+        var out: [Date] = []
+        while t < end.addingTimeInterval(-span * 0.2) {  // room for the "reset" label
+            out.append(t)
+            t = cal.date(byAdding: step, value: every, to: t) ?? end
+        }
+        return out
+    }
+}
+
 struct QuotaChart: View {
     let info: QuotaInfo
     var height: CGFloat = 160
@@ -218,6 +266,24 @@ struct QuotaChart: View {
         return HS(t: p.t, v: p.v, pace: p.pace, future: false)
     }
 
+    /// "empty HH:MM" above the red point, drawn over the chart so no line crosses it.
+    @ViewBuilder private func emptyLabel(_ proxy: ChartProxy) -> some View {
+        if let e = projEnd, e.1 <= 0, e.0 < info.end, let frame = proxy.plotFrame {
+            GeometryReader { geo in
+                let plot = geo[frame]
+                if let x = proxy.position(forX: e.0) {
+                    Text(tr("vide ", "empty ") + quotaTime(e.0, week: info.isWeek))
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.red)
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(.regularMaterial, in: Capsule())
+                        .fixedSize()
+                        .position(x: min(max(plot.minX + x, plot.minX + 34), plot.maxX - 34), y: plot.maxY - 16)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+
     var body: some View {
         let fmt: Date.FormatStyle = info.q.windowMinutes >= 1440 ? Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated) : Date.FormatStyle(locale: Lang.locale).hour().minute()
         Chart {
@@ -236,10 +302,20 @@ struct QuotaChart: View {
                     .foregroundStyle(Color.orange).lineStyle(StrokeStyle(lineWidth: 2))
             }
             if let e = projEnd {
+                // Between the forecast and the even pace: red while it falls behind, green while it stays ahead.
+                let behind = e.1 < info.pace(at: e.0)
+                ForEach([(info.now, info.remaining), e], id: \.0) { p in
+                    AreaMark(x: .value("t", p.0), yStart: .value("a", min(p.1, info.pace(at: p.0))), yEnd: .value("b", max(p.1, info.pace(at: p.0))),
+                             series: .value("s", "forecast"))
+                        .foregroundStyle((behind ? Color.red : Color.green).opacity(0.13))
+                }
                 LineMark(x: .value("t", info.now), y: .value("v", info.remaining), series: .value("s", "proj"))
                     .foregroundStyle(Color.orange.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 LineMark(x: .value("t", e.0), y: .value("v", e.1), series: .value("s", "proj"))
                     .foregroundStyle(Color.orange.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+            }
+            if let e = projEnd, e.1 <= 0, e.0 < info.end {
+                PointMark(x: .value("t", e.0), y: .value("v", 0)).foregroundStyle(Color.red).symbolSize(40)
             }
             RuleMark(x: .value("now", info.now)).foregroundStyle(Color.orange.opacity(0.45))
                 .annotation(position: .top, alignment: .center, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
@@ -257,7 +333,12 @@ struct QuotaChart: View {
                 PointMark(x: .value("t", s.t), y: .value("v", s.v)).foregroundStyle(s.future ? Color.orange.opacity(0.8) : Color.primary).symbolSize(36)
             }
         }
-        .chartOverlay { hoverLayer($0, hover) }
+        .chartOverlay { proxy in
+            ZStack(alignment: .topLeading) {
+                hoverLayer(proxy, hover)
+                emptyLabel(proxy)
+            }
+        }
         .chartXScale(domain: info.start...info.end)
         .chartYScale(domain: 0...100)
         .chartYAxis {
@@ -267,10 +348,13 @@ struct QuotaChart: View {
             }
         }
         .chartXAxis {
-            AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+            AxisMarks(values: info.ticks) { _ in
                 AxisGridLine().foregroundStyle(Color.secondary.opacity(0.12))
                 // Labels that would touch are dropped; their grid lines stay.
                 AxisValueLabel(format: fmt, collisionResolution: .greedy(minimumSpacing: 8)).font(.caption2)
+            }
+            AxisMarks(values: [info.end]) { _ in
+                AxisValueLabel(anchor: .topTrailing) { Text("reset").font(.caption2.weight(.semibold)) }
             }
         }
         .frame(height: height)
@@ -311,10 +395,15 @@ struct QuotaPanel: View {
             .accessibilityElement(children: .combine)
             QuotaChart(info: info, height: height)
                 .padding(.top, 8)  // keeps tr("Maintenant", "Now") clear of the badge
-            let p = info.projected
-            Text(p.map { $0 >= 0 ? String(format: tr("Au rythme actuel : ≈ %.0f %% restants au reset", "At the current pace: ≈ %.0f%% left at the reset"), $0)
-                                : tr("Au rythme actuel, limite atteinte avant le reset", "At the current pace, limit reached before the reset") } ?? " ")
-                .font(.caption).foregroundStyle((p ?? 0) >= 0 ? Color.secondary : Color.red)
+            if let alert = info.emptyAlert {
+                Label(alert, systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.red)
+                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            }
+            Text(info.advice ?? " ").font(.caption).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

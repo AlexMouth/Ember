@@ -68,15 +68,18 @@ struct OverviewPage: View {
         let changes = store.changes(ui.period, model: ui.model, project: ui.project)
         VStack(alignment: .leading, spacing: gridSpacing) {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
-            HStack(spacing: gridSpacing) {
-                Tile(title: tr("Dépense (équiv. API)", "Spend (API equiv.)"), value: money(store.totalCost(data)), change: changes?.cost)
-                Tile(title: "Tokens", value: compact(store.totalTokens(data)), tint: .blue, change: changes?.tokens)
-                Tile(title: tr("Rythme", "Pace"), value: money(store.burnRate) + "/h", sub: tr("3 dernières heures", "last 3 hours"), tint: .red)
-                Tile(title: tr("Projection du mois", "Month projection"), value: money(store.monthProjection), sub: forecastSub, tint: .purple)
-            }
+            Hero(caption: tr("Dépense équiv. API · ", "Spend, API equiv. · ") + ui.period.heroName,
+                 value: money(store.totalCost(data)), change: changes?.cost, tint: .orange,
+                 series: store.dailyCosts(data),
+                 facts: [
+                    HeroFact(title: "Tokens", value: compact(store.totalTokens(data)), symbol: "circle.grid.2x2.fill", change: changes?.tokens),
+                    HeroFact(title: tr("Rythme", "Pace"), value: money(store.burnRate) + "/h", symbol: "speedometer", sub: tr("3 dernières heures", "last 3 hours")),
+                    HeroFact(title: tr("Projection du mois", "Month projection"), value: money(store.monthProjection), symbol: "calendar", sub: forecastSub),
+                 ])
             PriceNotice(data: data)
             let provs = Array(Set(store.quotas.map(\.provider))).sorted()
             if !provs.isEmpty {
+                PageHeading(title: tr("Limites des abonnements", "Subscription limits"), symbol: "gauge.with.dots.needle.50percent")
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: gridSpacing), GridItem(.flexible(), spacing: gridSpacing)],
                           alignment: .leading, spacing: gridSpacing) {
                     ForEach(provs, id: \.self) { pid in
@@ -88,6 +91,7 @@ struct OverviewPage: View {
             }
             let budgets = store.budgetsFollowed
             if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
+            PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis")
             SpendChart(data: data, ui: ui, stacked: true)
             Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)
         }
@@ -109,6 +113,14 @@ struct ProviderPage: View {
         let changes = store.changes(ui.period, provider: id, model: ui.model, project: ui.project)
         return VStack(alignment: .leading, spacing: gridSpacing) {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
+            Hero(caption: store.providerName(id) + tr(" · dépense équiv. API · ", " · spend, API equiv. · ") + ui.period.heroName,
+                 value: money(cost), change: changes?.cost, tint: color(for: id),
+                 series: store.dailyCosts(data),
+                 facts: [
+                    HeroFact(title: "Tokens", value: compact(tok), symbol: "circle.grid.2x2.fill", sub: tr("entrée, sortie et cache", "input, output and cache"), change: changes?.tokens),
+                    HeroFact(title: "Tokens / $", value: cost > 0 ? compact(Int(Double(tok) / cost)) : "—", symbol: "scalemass.fill"),
+                    HeroFact(title: tr("Modèles", "Models"), value: "\(models.count)", symbol: "cpu.fill"),
+                 ])
             if infos.isEmpty {
                 if id == "claude" || id == "codex" { QuotaMissing(provider: id) }
                 if let estimate { SessionEstimatePanel(e: estimate) }
@@ -146,13 +158,10 @@ struct ProviderPage: View {
                     })
                 }
             }
-            HStack(spacing: gridSpacing) {
-                Tile(title: tr("Dépense totale", "Total spend"), value: money(cost), sub: tr("valeur équivalent API", "API-equivalent value"), tint: color(for: id), change: changes?.cost)
-                Tile(title: "Tokens", value: compact(tok), sub: tr("entrée, sortie et cache", "input, output and cache"), tint: .blue, change: changes?.tokens)
-                Tile(title: "Tokens / $", value: cost > 0 ? compact(Int(Double(tok) / cost)) : "—", tint: .green)
-                Tile(title: tr("Modèles", "Models"), value: "\(models.count)", tint: .purple)
-            }
+            let live = store.liveSessions.filter { $0.provider == id }
+            if !live.isEmpty { LiveSessions(sessions: live, showModel: true) }
             PriceNotice(data: data)
+            PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis", tint: color(for: id))
             SpendChart(data: data, ui: ui, stacked: false, provider: id)
             Rankings(ui: ui, provider: id, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: color(for: id))
             TokenBreakdown(data: data)
