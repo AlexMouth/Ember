@@ -10,6 +10,12 @@ struct GeneralPane: View {
     @StateObject private var lang = LanguageState()
 
     var body: some View {
+        SettingsGroup(tr("Démarrage", "Startup")) {
+            SettingsRow(symbol: "power", title: tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"),
+                        detail: tr("Ember se lance discrètement dans la barre des menus, sans fenêtre.", "Ember starts quietly in the menu bar, with no window.")) {
+                Toggle(tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"), isOn: $login.enabled).labelsHidden().toggleStyle(.switch)
+            }
+        }
         SettingsGroup(tr("Langue", "Language"), footer: tr("« Langue du Mac » suit la langue de ton Mac, en français ou en anglais.", "“Mac language” follows your Mac's language, English or French.")) {
             SettingsRow(symbol: "globe", title: tr("Langue d'Ember", "Ember's language"),
                         detail: lang.choice == Lang.launchChoice ? tr("Pour Ember seulement.", "For Ember only.")
@@ -25,10 +31,17 @@ struct GeneralPane: View {
                 }
             }
         }
-        SettingsGroup(tr("Démarrage", "Startup")) {
-            SettingsRow(symbol: "power", title: tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"),
-                        detail: tr("Ember se lance discrètement dans la barre des menus, sans fenêtre.", "Ember starts quietly in the menu bar, with no window.")) {
-                Toggle(tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"), isOn: $login.enabled).labelsHidden().toggleStyle(.switch)
+        SettingsGroup(tr("Raccourci clavier", "Keyboard shortcut"), footer: tr("Ouvre ou ferme le menu d'Ember depuis n'importe quelle app.", "Opens or closes Ember’s menu from any app.")) {
+            SettingsRow(symbol: "keyboard", title: tr("Raccourci", "Shortcut"),
+                        detail: tr("Choisis-en un que tes autres apps n'utilisent pas.", "Pick one your other apps don’t use.")) {
+                Picker(tr("Raccourci", "Shortcut"), selection: Binding { hotKey.choice } set: { hotKey.choose($0) }) {
+                    ForEach(HotKey.Choice.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            if let problem = hotKey.problem {
+                WarningText(problem).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 10)
             }
         }
         SettingsGroup(tr("Actualisation", "Refresh"), footer: tr("Ember s'actualise dès qu'une de tes IA écrit (au plus toutes les 30 s) et à chaque ouverture du menu (au plus une fois par minute).", "Ember refreshes as soon as one of your AIs writes (at most every 30 s) and each time you open the menu (at most once a minute).")) {
@@ -47,19 +60,6 @@ struct GeneralPane: View {
                 } else {
                     Button(tr("Actualiser maintenant", "Refresh now")) { store.refresh() }
                 }
-            }
-        }
-        SettingsGroup(tr("Raccourci clavier", "Keyboard shortcut"), footer: tr("Ouvre ou ferme le menu d'Ember depuis n'importe quelle app.", "Opens or closes Ember’s menu from any app.")) {
-            SettingsRow(symbol: "keyboard", title: tr("Raccourci", "Shortcut"),
-                        detail: tr("Choisis-en un que tes autres apps n'utilisent pas.", "Pick one your other apps don’t use.")) {
-                Picker(tr("Raccourci", "Shortcut"), selection: Binding { hotKey.choice } set: { hotKey.choose($0) }) {
-                    ForEach(HotKey.Choice.allCases) { Text($0.title).tag($0) }
-                }
-                .labelsHidden().fixedSize()
-            }
-            if let problem = hotKey.problem {
-                WarningText(problem).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 14).padding(.vertical, 10)
             }
         }
         SettingsGroup(tr("Tableau de bord", "Dashboard"), footer: tr("Le style s'applique au graphique « Dépense » de l'aperçu et des pages par agent.", "The style applies to the “Spend” chart on the overview and agent pages.")) {
@@ -131,7 +131,7 @@ struct MenuBarPane: View {
 
     var body: some View {
         MenuBarPreview()
-        SettingsGroup(tr("Contenu", "Content")) {
+        SettingsGroup(tr("À côté de la flamme", "Next to the flame")) {
             SettingsRow(symbol: "textformat", title: tr("Texte affiché", "Text shown")) {
                 Picker(tr("Texte affiché", "Text shown"), selection: store.$menuMode) {
                     Text(tr("Quota restant, sinon dépense", "Quota left, else spend")).tag("auto")
