@@ -23,7 +23,7 @@ final class SettingsFlags: ObservableObject {
 }
 
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case general, menuBar, alerts, claude, data, sources, about
+    case general, sources, claude, menuBar, alerts, data, about
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -38,11 +38,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
-        case .general: tr("Langue, démarrage et fréquence d'actualisation.", "Language, startup and refresh rate.")
+        case .general: tr("Démarrage, langue, raccourci et actualisation.", "Startup, language, shortcut and refresh.")
         case .menuBar: tr("Ce qu'Ember affiche à côté de la flamme et dans son menu.", "What Ember shows next to the flame and in its menu.")
-        case .alerts: tr("Budgets mensuels et seuils de quota.", "Monthly budgets and quota thresholds.")
+        case .alerts: tr("Quotas, budgets, dépense inhabituelle et bilan de la semaine.", "Quotas, budgets, unusual spend and weekly summary.")
         case .claude: tr("Lecture du quota réel de ton abonnement Claude.", "Reading the real quota of your Claude subscription.")
-        case .data: tr("Prix appliqués à chaque modèle, export et historique.", "Prices applied to each model, export and history.")
+        case .data: tr("Prix de chaque modèle, export et historique.", "Each model's price, export and history.")
         case .sources: tr("Les IA détectées, les fichiers lus et ce qu'Ember affiche.", "The AIs found, the files read and what Ember shows.")
         case .about: tr("Version, mises à jour et confidentialité.", "Version, updates and privacy.")
         }

@@ -102,6 +102,30 @@ struct DataPane: View {
             }
         }
 
+        SettingsGroup(tr("Actualiser les prix", "Update prices"),
+                      footer: tr("Ember télécharge la liste publique de models.dev, sans rien envoyer sur ton usage. Un nouveau prix s'applique à partir du jour où Ember l'a vu : les usages plus anciens gardent leur prix. Si tu désactives l'option, Ember garde les prix déjà connus.", "Ember downloads the public list from models.dev, without sending anything about your usage. A new price applies from the day Ember saw it: older usage keeps its price. If you turn this off, Ember keeps the prices it already knows.")) {
+            SettingsRow(symbol: "clock.arrow.circlepath", tint: .blue, title: tr("Actualiser chaque jour", "Update every day"),
+                        detail: tr("Sans attendre une nouvelle version d'Ember.", "Without waiting for a new version of Ember.")) {
+                Toggle(tr("Actualiser les prix chaque jour", "Update prices every day"), isOn: store.$autoPrices).labelsHidden().toggleStyle(.switch)
+                    .onChange(of: store.autoPrices) { _, on in if on { store.refreshPrices() } }
+            }
+            SettingsRow(symbol: "globe", tint: .blue, title: tr("Source des prix publics", "Public price source"),
+                        detail: priceSourcesText) {
+                Link("models.dev", destination: URL(string: "https://models.dev")!)
+            }
+            SettingsRow(symbol: "calendar", tint: .blue, title: tr("Dernière vérification", "Last check"),
+                        detail: Pricing.shared.checked.date?.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Lang.locale)).capitalizedFirst ?? tr("Jamais", "Never")) {
+                if store.pricesUpdating {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Button(tr("Actualiser", "Update")) { store.refreshPrices(force: true) }
+                }
+            }
+            if let problem = store.pricesProblem {
+                WarningText(problem).padding(.horizontal, 14).padding(.vertical, 12)
+            }
+        }
+
         SettingsGroup(tr("Modifier les prix", "Edit prices"),
                       footer: tr("Format : {\"nom-du-modele\": [entrée, sortie, cache lu, cache écrit]}, en USD par million de tokens, nom insensible à la casse. « Cache écrit » est le prix d'un cache gardé 5 minutes : celui d'une heure en découle (× 1,6). Tes prix remplacent tous les autres.", "Format: {\"model-name\": [input, output, cache read, cache write]}, in USD per million tokens, name not case-sensitive. “Cache write” is the price of a cache kept 5 minutes: the 1-hour one follows from it (× 1.6). Your prices replace all others.")) {
             SettingsRow(symbol: "pencil", tint: .purple, title: tr("Mes prix personnalisés", "My custom prices"),
@@ -122,30 +146,6 @@ struct DataPane: View {
                     ForEach(problems, id: \.self) { WarningText($0) }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 12)
-            }
-            SettingsRow(symbol: "globe", tint: .blue, title: tr("Source des prix publics", "Public price source"),
-                        detail: priceSourcesText) {
-                Link("models.dev", destination: URL(string: "https://models.dev")!)
-            }
-        }
-
-        SettingsGroup(tr("Actualiser les prix", "Update prices"),
-                      footer: tr("Ember télécharge la liste publique de models.dev, sans rien envoyer sur ton usage. Un nouveau prix s'applique à partir du jour où Ember l'a vu : les usages plus anciens gardent leur prix. Si tu désactives l'option, Ember garde les prix déjà connus.", "Ember downloads the public list from models.dev, without sending anything about your usage. A new price applies from the day Ember saw it: older usage keeps its price. If you turn this off, Ember keeps the prices it already knows.")) {
-            SettingsRow(symbol: "clock.arrow.circlepath", tint: .blue, title: tr("Actualiser chaque jour", "Update every day"),
-                        detail: tr("Sans attendre une nouvelle version d'Ember.", "Without waiting for a new version of Ember.")) {
-                Toggle(tr("Actualiser les prix chaque jour", "Update prices every day"), isOn: store.$autoPrices).labelsHidden().toggleStyle(.switch)
-                    .onChange(of: store.autoPrices) { _, on in if on { store.refreshPrices() } }
-            }
-            SettingsRow(symbol: "calendar", tint: .blue, title: tr("Dernière vérification", "Last check"),
-                        detail: Pricing.shared.checked.date?.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Lang.locale)).capitalizedFirst ?? tr("Jamais", "Never")) {
-                if store.pricesUpdating {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button(tr("Actualiser", "Update")) { store.refreshPrices(force: true) }
-                }
-            }
-            if let problem = store.pricesProblem {
-                WarningText(problem).padding(.horizontal, 14).padding(.vertical, 12)
             }
         }
 

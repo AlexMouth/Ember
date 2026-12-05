@@ -15,6 +15,26 @@ struct AlertsPane: View {
     var body: some View {
         let budget = store.monthlyBudget
         let spent = store.monthCost
+        SettingsGroup(tr("Quotas d'abonnement", "Subscription quotas"), footer: tr("Chaque alerte est envoyée une seule fois par fenêtre (5 h, hebdomadaire…). L'épuisement prévu tient compte du rythme depuis le début de la fenêtre : une courte période intense peut le déclencher.", "Each alert is sent only once per window (5h, weekly…). The forecast run-out uses the pace since the window began: a short intense burst can trigger it.")) {
+            SettingsRow(symbol: "exclamationmark.triangle", title: tr("Prévenir quand il reste", "Warn when remaining")) {
+                Picker(tr("Prévenir quand il reste", "Warn when remaining"), selection: store.$quotaAlert) {
+                    Text(tr("Jamais", "Never")).tag(0)
+                    ForEach([30, 20, 10, 5], id: \.self) { Text("\($0)\(Lang.percent)").tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            SettingsRow(symbol: "xmark.octagon", title: tr("Prévenir quand la limite est atteinte", "Warn when the limit is reached")) {
+                Toggle(tr("Prévenir quand la limite est atteinte", "Warn when the limit is reached"), isOn: store.$quotaAlertFull).labelsHidden().toggleStyle(.switch)
+            }
+            SettingsRow(symbol: "chart.line.downtrend.xyaxis", title: tr("Prévenir si le quota risque de s'épuiser", "Warn if the quota may run out"),
+                        detail: tr("Si, à ce rythme, il ne tient pas jusqu'à sa réinitialisation.", "If, at this pace, it won’t last until it resets.")) {
+                Toggle(tr("Prévenir si le quota risque de s'épuiser", "Warn if the quota may run out"), isOn: store.$quotaAlertRunOut).labelsHidden().toggleStyle(.switch)
+            }
+            SettingsRow(symbol: "arrow.counterclockwise", title: tr("Prévenir quand le quota est de nouveau disponible", "Warn when the quota is available again"),
+                        detail: tr("Après avoir atteint sa limite.", "After it hit its limit.")) {
+                Toggle(tr("Prévenir quand le quota est de nouveau disponible", "Warn when the quota is available again"), isOn: store.$quotaAlertBack).labelsHidden().toggleStyle(.switch)
+            }
+        }
         SettingsGroup(tr("Budget mensuel", "Monthly budget"), footer: tr("Notification à 80 % puis à 100 % du budget. Le dépassement prévu est signalé une fois par mois, à partir du 5. Laisse 0 pour désactiver ces alertes.", "Notification at 80% then at 100% of the budget. A forecast overrun is flagged once a month, from the 5th. Leave 0 to turn these alerts off.")) {
             SettingsRow(symbol: "dollarsign.circle", title: "Budget", detail: tr("En équivalent API (USD).", "As API-equivalent cost (USD).")) {
                 TextField(tr("Aucun", "None"), value: store.$monthlyBudget, format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
@@ -42,26 +62,6 @@ struct AlertsPane: View {
             .disabled(budget <= 0)
         }
         ProjectBudgetsGroup()
-        SettingsGroup(tr("Quotas d'abonnement", "Subscription quotas"), footer: tr("Chaque alerte est envoyée une seule fois par fenêtre (5 h, hebdomadaire…). L'épuisement prévu tient compte du rythme depuis le début de la fenêtre : une courte période intense peut le déclencher.", "Each alert is sent only once per window (5h, weekly…). The forecast run-out uses the pace since the window began: a short intense burst can trigger it.")) {
-            SettingsRow(symbol: "exclamationmark.triangle", title: tr("Prévenir quand il reste", "Warn when remaining")) {
-                Picker(tr("Prévenir quand il reste", "Warn when remaining"), selection: store.$quotaAlert) {
-                    Text(tr("Jamais", "Never")).tag(0)
-                    ForEach([30, 20, 10, 5], id: \.self) { Text("\($0)\(Lang.percent)").tag($0) }
-                }
-                .labelsHidden().fixedSize()
-            }
-            SettingsRow(symbol: "xmark.octagon", title: tr("Prévenir quand la limite est atteinte", "Warn when the limit is reached")) {
-                Toggle(tr("Prévenir quand la limite est atteinte", "Warn when the limit is reached"), isOn: store.$quotaAlertFull).labelsHidden().toggleStyle(.switch)
-            }
-            SettingsRow(symbol: "chart.line.downtrend.xyaxis", title: tr("Prévenir si le quota risque de s'épuiser", "Warn if the quota may run out"),
-                        detail: tr("Si, à ce rythme, il ne tient pas jusqu'à sa réinitialisation.", "If, at this pace, it won’t last until it resets.")) {
-                Toggle(tr("Prévenir si le quota risque de s'épuiser", "Warn if the quota may run out"), isOn: store.$quotaAlertRunOut).labelsHidden().toggleStyle(.switch)
-            }
-            SettingsRow(symbol: "arrow.counterclockwise", title: tr("Prévenir quand le quota est de nouveau disponible", "Warn when the quota is available again"),
-                        detail: tr("Après avoir atteint sa limite.", "After it hit its limit.")) {
-                Toggle(tr("Prévenir quand le quota est de nouveau disponible", "Warn when the quota is available again"), isOn: store.$quotaAlertBack).labelsHidden().toggleStyle(.switch)
-            }
-        }
         SettingsGroup(tr("Journée inhabituelle", "Unusual day"), footer: tr("Quand une journée coûte au moins 3 fois une journée habituelle, et plus de $10. Une fois par jour au plus, après 7 jours d'usage.", "When a day costs at least 3 times a usual day, and over $10. Once a day at most, after 7 days of use.")) {
             SettingsRow(symbol: "exclamationmark.triangle", title: tr("Prévenir d'une dépense inhabituelle", "Warn about unusual spend"),
                         detail: tr("Repère une IA qui tourne en boucle.", "Spots an AI stuck in a loop.")) {
