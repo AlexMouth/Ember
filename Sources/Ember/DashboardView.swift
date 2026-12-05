@@ -183,11 +183,15 @@ struct DashboardView: View {
             .background(AmbientBackground())
             .navigationTitle(title)
             .toolbar {
-                ToolbarItemGroup {
-                    // Always visible: one click to change the period, no menu to open.
+                // Always visible: one click to change the period, no menu to open.
+                // Its own item, apart from the buttons: in one group « Dates… » ran into the refresh icon.
+                ToolbarItem {
                     Picker(tr("Période", "Period"), selection: $ui.period.range) { ForEach(Range.allCases) { Text($0.short).tag($0) } }
                         .pickerStyle(.segmented).labelsHidden().fixedSize()
                         .help(tr("Période affichée", "Period shown"))
+                }
+                if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
+                ToolbarItemGroup {
                     Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
                     Button {
                         ui.export = ExportOptions(period: ui.period, provider: provider, model: ui.model, project: ui.project)
