@@ -94,7 +94,11 @@ final class FileCache: @unchecked Sendable {
     static let format = 5
 
     private var store: [String: CachedFile] = [:]
+    /// Something changed since the last `save`.
     private var dirty = false
+    /// Changes `save` left for later: the cache file is rewritten at most every `cacheEvery` seconds.
+    private var cachePending = false
+    private var lastCacheWrite = Date.distantPast
     private let url: URL
 
     /// Provider, then entry key.
@@ -227,21 +231,29 @@ final class FileCache: @unchecked Sendable {
     var files: [URL] { [url, historyURL] + FileManager.default.setAside(nextTo: historyURL, prefix: Self.unreadablePrefix) }
 
     /// Writes what changed; encoding happens outside `lock`. The history goes first: until it is safe on disk,
-    /// the cache file still holds the deleted logs.
-    func save() {
+    /// the cache file still holds the deleted logs. The history is written every time (it cannot be rebuilt);
+    /// the cache, only once `cacheEvery` seconds have passed since its last write (a lost cache only costs
+    /// a few files read again at the next launch). `cacheEvery: 0` writes everything now, as on quit.
+    func save(cacheEvery: TimeInterval = 0) {
         saveLock.lock(); defer { saveLock.unlock() }
         lock.lock()
-        let newCache = dirty ? store : nil, newHistory = historyDirty ? history : nil
+        let due = Date().timeIntervalSince(lastCacheWrite) >= cacheEvery
+        let wantCache = dirty || cachePending
+        let newCache = wantCache && due ? store : nil, newHistory = historyDirty ? history : nil
+        cachePending = wantCache && !due
         dirty = false
         historyDirty = false
         lock.unlock()
         if let newHistory, !saveHistory(newHistory) {
-            lock.lock(); historyDirty = true; dirty = dirty || newCache != nil; lock.unlock()  // retry next refresh
+            lock.lock(); historyDirty = true; cachePending = cachePending || newCache != nil; lock.unlock()  // retry next refresh
             return
         }
         guard let newCache else { return }
-        do { try JSONEncoder().encode(newCache).write(to: url, options: .atomic) } catch {
-            lock.lock(); dirty = true; lock.unlock()  // retry next refresh
+        do {
+            try JSONEncoder().encode(newCache).write(to: url, options: .atomic)
+            lock.lock(); lastCacheWrite = Date(); lock.unlock()
+        } catch {
+            lock.lock(); cachePending = true; lock.unlock()  // retry next refresh
         }
     }
 
@@ -288,7 +300,7 @@ final class FileCache: @unchecked Sendable {
             if FileManager.default.fileExists(atPath: file.path) {
                 do { try remove(file) } catch { ok = false; continue }
             }
-            if file == url { store = [:]; dirty = false }
+            if file == url { store = [:]; dirty = false; cachePending = false }
             if file == historyURL { history = [:]; historyDirty = false }
         }
         return ok

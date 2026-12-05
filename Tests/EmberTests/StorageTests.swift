@@ -55,6 +55,28 @@ import Testing
         #expect(reloaded.read(a) { [entry("a2")] }.entries.first?.key == "a2")
     }
 
+    @Test func cacheWritesWaitButNothingIsLost() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cacheURL = dir.appendingPathComponent("cache.json")
+        let a = dir.appendingPathComponent("a.jsonl").path, b = dir.appendingPathComponent("b.jsonl").path
+        try "x".write(toFile: a, atomically: true, encoding: .utf8)
+        try "y".write(toFile: b, atomically: true, encoding: .utf8)
+
+        let c = FileCache(url: cacheURL)
+        _ = c.read(a) { [entry("a")] }
+        c.save(cacheEvery: 600)  // never written yet: written now
+        #expect(FileCache(url: cacheURL).count == 1)
+
+        _ = c.read(b) { [entry("b")] }
+        c.save(cacheEvery: 600)  // too soon: the file waits
+        #expect(!c.isDirty)      // but the change was seen, so no new computation follows
+        #expect(FileCache(url: cacheURL).count == 1)
+
+        c.save()                 // on quit: the waiting change is written
+        #expect(FileCache(url: cacheURL).count == 2)
+    }
+
     @Test func appendedLogsParseOnlyNewBytes() throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

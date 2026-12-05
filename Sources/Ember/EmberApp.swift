@@ -57,14 +57,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         it.button?.imagePosition = .imageLeading
         item = it
 
-        let host = NSHostingController(rootView: MenuBarView(
-            openDashboard: { [weak self] in self?.showDashboard() },
-            openSettings: { [weak self] in self?.showSettings($0) }
-        ).environmentObject(store).environment(\.locale, Lang.locale))
-        host.sizingOptions = [.preferredContentSize]
-        popover.contentViewController = host
         popover.behavior = .transient
         popover.animates = true
+        popover.delegate = self
 
         store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateLabel() }
@@ -147,9 +142,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggle() {
         guard let b = item?.button else { return }
         if popover.isShown { popover.performClose(nil); return }
+        // Built at each opening and dropped at closing: a closed menu holds no views in memory.
+        if popover.contentViewController == nil { popover.contentViewController = makeMenu() }
         popover.show(relativeTo: b.bounds, of: b, preferredEdge: .minY)
         if Date().timeIntervalSince(store.lastRefresh ?? .distantPast) > 60 { store.refresh() }
         popover.contentViewController?.view.window?.makeKey()
+    }
+
+    private func makeMenu() -> NSViewController {
+        let host = NSHostingController(rootView: MenuBarView(
+            openDashboard: { [weak self] in self?.showDashboard() },
+            openSettings: { [weak self] in self?.showSettings($0) }
+        ).environmentObject(store).environment(\.locale, Lang.locale))
+        host.sizingOptions = [.preferredContentSize]
+        return host
     }
 
     /// Opens the dashboard, on `page` (see `DashState.sel`) or where it was left.
@@ -168,6 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.isOpaque = false
             w.backgroundColor = .clear
             w.center()
+            w.delegate = self
             dashboard = w
         }
         NSApp.activate(ignoringOtherApps: true)
@@ -189,10 +196,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.contentMinSize = NSSize(width: 780, height: 540)
             w.isReleasedWhenClosed = false
             w.center()
+            w.delegate = self
             settings = w
         }
         NSApp.activate(ignoringOtherApps: true)
         settings?.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// A closed menu or window lets go of its views, so that they neither take memory nor keep redrawing
+/// in the background. Where they were (page, pane, filters) lives in `dashState` and `settingsState`.
+extension AppDelegate: NSPopoverDelegate, NSWindowDelegate {
+    func popoverDidClose(_ notification: Notification) {
+        guard !popover.isShown else { return }
+        popover.contentViewController = nil
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let w = notification.object as? NSWindow else { return }
+        // After AppKit is done closing it; a window opened again meanwhile is kept.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !w.isVisible else { return }
+            if self.dashboard === w { self.dashboard = nil }
+            if self.settings === w { self.settings = nil }
+            w.delegate = nil
+            w.contentViewController = nil
+        }
     }
 }
 
