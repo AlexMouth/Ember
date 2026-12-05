@@ -48,6 +48,8 @@ final class Store: ObservableObject {
     @Published private(set) var hidden = Hidden.load()
     /// Monthly budgets by project key (see ProjectBudgets.swift).
     @Published var projectBudgets = ProjectBudgetDisk.load()
+    /// Monthly budgets by AI id (see ProviderBudgets.swift).
+    @Published var providerBudgets = ProviderBudgetDisk.load()
 
     @AppStorage("monthlyBudget") var monthlyBudget: Double = 0
     @AppStorage("liveClaude") var liveClaude = true
@@ -93,6 +95,10 @@ final class Store: ObservableObject {
     private var sending: [String: Date] = [:]
 
     private let cache: FileCache
+    /// Each AI's totals from the last refresh, so an AI with nothing new is not computed again.
+    let parts = ProviderParts()
+    /// The totals shown at launch while the logs are read again.
+    let lastScan: LastScanDisk
     private let disk: QuotaDisk
     private var timer: Timer?
     private var clock: Timer?
@@ -124,6 +130,7 @@ final class Store: ObservableObject {
     init(disk: QuotaDisk = QuotaDisk(), cache: FileCache? = nil, start: Bool = true) {
         self.disk = disk
         self.cache = cache ?? (start ? FileCache() : FileCache(url: disk.url.deletingLastPathComponent().appendingPathComponent("scan-cache.json")))
+        lastScan = LastScanDisk(url: disk.url.deletingLastPathComponent().appendingPathComponent("last-scan.json"))
         started = start
         for x in disk.load() { index[x.key] = x }
         guard start else { rebuildQuotas(); return }
@@ -133,7 +140,19 @@ final class Store: ObservableObject {
                                 status: installed ? .detectedNoData(reason: tr("Analyse…", "Scanning…")) : .notInstalled,
                                 paths: $0.paths, installed: installed)
         }
-        show(Scan(providers: found))
+        // The last totals at once, instead of an empty window until the logs are read again.
+        if !SnapshotMode.on, let last = lastScan.load() {
+            let counts = Dictionary(grouping: last.records, by: \.provider).mapValues(\.count)
+            claudeCosts = last.claudeCosts
+            show(Scan(records: last.records, hours: last.hours,
+                      providers: found.map { p in
+                          var p = p
+                          if let n = counts[p.id] { p.status = .active(records: n) }
+                          return p
+                      }, sessions: last.sessions))
+        } else {
+            show(Scan(providers: found))
+        }
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, Date().timeIntervalSince(self.lastRefresh ?? .distantPast) > 20 else { return }
@@ -220,7 +239,7 @@ final class Store: ObservableObject {
         refreshPrices()
         guard started, !refreshing else { return }
         refreshing = true
-        let cache = self.cache
+        let cache = self.cache, parts = self.parts
         let force = stale, before = inputs
         stale = false
         Task.detached(priority: .utility) {
@@ -241,16 +260,18 @@ final class Store: ObservableObject {
             let samples = outputs.flatMap { $0.1.quotaSamples }
             if !force, !changed, now == before {
                 let outdated = await MainActor.run { self.finish(samples: samples) }
-                if !outdated { await self.refreshLive() }
+                if !outdated { self.lastScan.save(every: 600); await self.refreshLive() }
                 return
             }
-            let (recs, hrs) = Store.aggregate(outputs)
-            let costs: [(ts: Double, cost: Double)] = outputs.filter { $0.0.id == "claude" }.flatMap { $0.1.entries }
-                .map { e in (e.ts, Pricing.shared.cost(UsageRecord(e, provider: "claude"))) }
-                .sorted { $0.0 < $1.0 }
-            let names = ProjectNames(recs.map(\.projectKey))
+            // Only the AIs whose entries changed are priced again; the others keep their totals.
+            if force { parts.clear() }
+            let built = parts.update(outputs)
+            let (recs, hrs) = Store.combine(built)
+            let costs = built.first { $0.provider == "claude" }?.costs ?? []
+            let keys = Set(recs.map(\.projectKey))
+            let names = ProjectNames(keys)
             let sessions = outputs.filter { SessionInfo.providers.contains($0.0.id) }
-                .flatMap { SessionInfo.all(from: $0.1.entries, provider: $0.0.id, names: names) }
+                .flatMap { parts.sessions($0.0.id, entries: $0.1.entries, names: names, keys: keys) }
                 .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
             let infos: [ProviderInfo] = all.enumerated().map { i, p in
                 let n = recs.filter { $0.provider == p.id }.count
@@ -267,9 +288,12 @@ final class Store: ObservableObject {
                     self.claudeCosts = costs  // never filtered: Claude's quota depends on every use
                     self.show(Scan(records: recs, hours: hrs, providers: infos, sessions: sessions))
                     self.inputs = now
+                    if !SnapshotMode.on {
+                        self.lastScan.offer(LastScan(records: recs, hours: hrs, sessions: sessions, costs: costs))
+                    }
                 }
             }
-            if !outdated { await self.refreshLive() }
+            if !outdated { self.lastScan.save(every: 600); await self.refreshLive() }
         }
     }
 
@@ -286,6 +310,7 @@ final class Store: ObservableObject {
         lastRefresh = Date(); refreshing = false
         checkBudget()
         checkProjectBudgets()
+        checkProviderBudgets()
         checkQuotas()
         checkWeek()
         checkUnusual()
@@ -320,34 +345,12 @@ final class Store: ObservableObject {
         rebuildQuotas()
         checkBudget()
         checkProjectBudgets()
+        checkProviderBudgets()
         checkQuotas()
     }
 
     nonisolated static func aggregate(_ outputs: [(UsageProvider, ScanOutput)]) -> ([UsageRecord], [HourBucket]) {
-        var recs: [String: UsageRecord] = [:]
-        var hrs: [String: HourBucket] = [:]
-        for (p, o) in outputs {
-            for e in o.entries {
-                let one = UsageRecord(e, provider: p.id)
-                var r = one
-                if var old = recs[r.id] { old.add(r); r = old }
-                recs[r.id] = r
-                let h = Int(e.ts / 3600)
-                let k = "\(p.id)|\(h)|\(one.model)|\(one.projectKey)"
-                var b = hrs[k] ?? HourBucket(provider: p.id, hour: h, tokens: 0, cost: 0, projectKey: one.projectKey, model: one.model)
-                b.tokens += one.totalTokens
-                b.cost += Pricing.shared.cost(one)
-                hrs[k] = b
-            }
-        }
-        let names = ProjectNames(recs.values.map(\.projectKey))
-        let hours = hrs.values.map { b in
-            var b = b
-            b.projectKey = names.resolve(b.projectKey, provider: b.provider)
-            return b
-        }.sorted { ($0.provider, $0.hour, $0.model, $0.projectKey) < ($1.provider, $1.hour, $1.model, $1.projectKey) }
-        // Always in the same order, so that a scan with nothing new compares equal to the last one.
-        return (Store.namingProjects(Array(recs.values)), hours)
+        combine(outputs.map { ProviderPart(provider: $0.0.id, entries: $0.1.entries) })
     }
 
     /// Gives each record the key and the name of its project, once every project is known.
@@ -424,6 +427,7 @@ final class Store: ObservableObject {
     func flushAndWait() {
         flush()
         cache.save()
+        lastScan.save()
         disk.wait()
     }
 
@@ -735,9 +739,10 @@ final class Store: ObservableObject {
         set { alertedQuotas = newValue.joined(separator: ",") }
     }
 
-    /// Files erased by `resetHistory()`: the quota history, the scan cache and the usage of deleted logs.
+    /// Files erased by `resetHistory()`: the quota history, the scan cache, the usage of deleted logs
+    /// and the totals shown at launch.
     /// Only the cache can be rebuilt.
-    private var resettableFiles: [URL] { disk.files + cache.files }
+    private var resettableFiles: [URL] { disk.files + cache.files + [lastScan.url] }
 
     /// Total size on disk of the files `resetHistory()` would erase.
     func resettableBytes() -> Int64 {
@@ -752,7 +757,7 @@ final class Store: ObservableObject {
     @discardableResult
     func resetHistory(remove: (URL) throws -> Void = { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }) -> Bool {
         let quotas = disk.reset(remove: remove)
-        let ok = cache.reset(remove: remove) && quotas.ok
+        let ok = [cache.reset(remove: remove), lastScan.reset(remove: remove), quotas.ok].allSatisfy { $0 }
         if quotas.cleared {  // else what is still on disk stays on screen
             unsaved = false
             erasures += 1

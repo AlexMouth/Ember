@@ -62,9 +62,10 @@ extension Store {
 /// Follow-up shown on the overview. Always about this month, whatever the period and filters.
 struct ProjectBudgetsCard: View {
     let budgets: [ProjectBudget]
+    var title = tr("Budgets par projet", "Project budgets")
 
     var body: some View {
-        Section_(title: tr("Budgets par projet", "Project budgets"), trailing: tr("Ce mois-ci", "This month")) {
+        Section_(title: title, trailing: tr("Ce mois-ci", "This month")) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 ForEach(budgets) { b in
                     VStack(alignment: .leading, spacing: 5) {
