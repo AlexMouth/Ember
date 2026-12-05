@@ -168,8 +168,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.setContentSize(NSSize(width: 900, height: 620))
             w.isReleasedWhenClosed = false
-            // Not transparent: the page scrolls under the toolbar, which needs the system's backing to stay readable.
-            w.titlebarAppearsTransparent = false
+            // Before macOS 26 the page scrolls under the toolbar, which needs the system's backing to stay readable.
+            // From macOS 26 that backing covered the top of the floating sidebar; the system's edge blur keeps it readable.
+            if #available(macOS 26, *) { w.titlebarAppearsTransparent = true } else { w.titlebarAppearsTransparent = false }
             w.titleVisibility = .hidden
             w.isOpaque = false
             w.backgroundColor = .clear
