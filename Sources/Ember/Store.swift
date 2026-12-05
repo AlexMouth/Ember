@@ -233,7 +233,7 @@ final class Store: ObservableObject {
             let scanned = slots.values
             let outputs: [(UsageProvider, ScanOutput)] = scanned.enumerated().compactMap { i, o in o.map { (all[i], $0) } }
             let changed = cache.isDirty
-            cache.save()
+            cache.save(cacheEvery: 600)
             // Besides the cache's own flag, the entry counts catch a reader that does not go through the cache.
             let now = ScanInputs(ids: all.map(\.id), installed: installed, warnings: scanned.map { $0?.warning },
                                  counts: scanned.map { $0?.entries.count ?? -1 },
@@ -421,6 +421,7 @@ final class Store: ObservableObject {
     /// On quit: also waits for a write that had already started.
     func flushAndWait() {
         flush()
+        cache.save()
         disk.wait()
     }
 
