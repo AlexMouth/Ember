@@ -91,6 +91,8 @@ struct OverviewPage: View {
             }
             let budgets = store.budgetsFollowed
             if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
+            let aiBudgets = store.providerBudgetsFollowed
+            if !aiBudgets.isEmpty { ProjectBudgetsCard(budgets: aiBudgets, title: tr("Budgets par IA", "AI budgets")) }
             PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis")
             SpendChart(data: data, ui: ui, stacked: true)
             Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)

@@ -143,7 +143,7 @@ func shortProject(_ cwd: String) -> String {
 }
 
 /// A Claude Code conversation.
-struct SessionInfo: Equatable, Identifiable {
+struct SessionInfo: Codable, Equatable, Identifiable {
     var id: String
     var projectKey: String
     var project: String
