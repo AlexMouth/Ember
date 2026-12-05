@@ -394,6 +394,8 @@ final class Store: ObservableObject {
         let hasReading = latest["claude|" + SessionEstimate.label] != nil
         sessionEstimate = hasReading || hidden.providers.contains("claude") ? nil : SessionEstimate.make(samples: Array(index.values), costs: claudeCosts, now: now)
         scheduleClock()
+        // After the first scan only: before it, the totals are still empty and would replace the last good summary.
+        if started, !SnapshotMode.on, lastRefresh != nil { SummaryWriter.write(makeSummary()) }
     }
 
     /// What the menu bar shows right now.

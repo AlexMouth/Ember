@@ -145,7 +145,7 @@ Ember also spots the other AI tools installed or running on the Mac (Copilot, Ch
 > [!IMPORTANT]
 > **Everything is computed on your Mac.** Ember has no account and no server, collects nothing and sends no usage statistics.
 
-- **Files:** agent logs are opened read-only. The cache, the quota history (35 days), the usage history and the price history stay in `~/Library/Application Support/Ember`.
+- **Files:** agent logs are opened read-only. The cache, the quota history (35 days), the usage history and the price history stay in `~/Library/Application Support/Ember`. So does `summary.json`, a short summary (spend, last 7 days, quotas) that other apps on your Mac can read; Ember sends it nowhere.
 - **Deleted logs:** when a Claude Code, Codex or Gemini CLI log disappears, the usage Ember had already read from it is kept, with no time limit and without being counted twice. Only dates, models, projects (folder name and path), tokens, ids and fast-mode use are saved, never the content of conversations. A log deleted before Ember read it can't be recovered. To erase everything, open the *Danger zone* in the settings.
 - **Network:** Ember only contacts GitHub, for its updates and its price rules, and models.dev, once a day, to download the public price list. No usage data is sent. The price download can be turned off in *Settings › Data and prices*.
 - **Claude Code:** to read the quota, Ember starts Claude Code. It talks to Anthropic and may update its own files and sign-in. This reading can be turned off in *Settings › Claude account*.
