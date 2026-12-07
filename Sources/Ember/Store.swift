@@ -80,6 +80,7 @@ final class Store: ObservableObject {
     @AppStorage("monthReportSent") var monthReportSent = ""  // last month told, yyyy-MM
     @AppStorage("sessionAlert") var sessionAlert = 20      // dollars in one hour for one conversation, 0 = off
     @AppStorage("sessionAlertSent") var sessionAlertSent = ""  // conversations told, one id a line
+    @AppStorage("alertsPausedUntil") var alertsPausedUntil = 0.0  // seconds since 1970; alerts are muted before
     @AppStorage("subscriptionPrice") var subscriptionPrice = 0.0  // Claude subscription, USD a month, 0 = not set
 
     @AppStorage("pricesAuto") var autoPrices = true
@@ -697,6 +698,10 @@ final class Store: ObservableObject {
     /// if it still applies.
     func alert(_ notice: Notice, sent: @escaping @MainActor () -> Void) {
         guard !isSending(notice.id) else { return }
+        if pausedUntil() != nil {
+            if !AlertPause.waits(notice.id) { sent() }  // dropped, not delayed: no pile of old alerts after the pause
+            return
+        }
         sending[notice.id] = Date()
         notify(notice) { [weak self] result in
             self?.sending[notice.id] = nil

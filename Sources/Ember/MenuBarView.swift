@@ -127,6 +127,8 @@ struct MenuBarView: View {
             Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
                 .buttonStyle(.borderless).help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
                 .keyboardShortcut("r")
+            PauseMenu(compact: true).buttonStyle(.borderless)
+                .foregroundStyle(store.pausedUntil() == nil ? Color.secondary : Color.orange)
             Button { openSettings(nil) } label: { Image(systemName: "gearshape") }
                 .buttonStyle(.borderless).help(tr("Réglages", "Settings")).accessibilityLabel(tr("Réglages", "Settings"))
                 .keyboardShortcut(",")

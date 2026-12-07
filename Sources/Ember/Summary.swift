@@ -53,7 +53,7 @@ extension Store {
         let round = { (v: Double) in (v * 100).rounded() / 100 }
         return EmberSummary(
             todayCost: round(todayCost), monthCost: round(monthCost),
-            monthProjection: round(Store.projection(monthCost, now: now)),
+            monthProjection: round(Forecast.month(spent: monthCost, daily: Forecast.daily(records, cost: cost, now: now), now: now).value),
             monthlyBudget: monthlyBudget > 0 ? monthlyBudget : nil,
             usualDay: usualDay(now: now).map(round),
             todayTokens: totalTokens(records.filter { $0.day == today }),

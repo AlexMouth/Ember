@@ -377,7 +377,7 @@ import Testing
         let keys = ["alertedQuotas", "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack", "monthlyBudget",
                     "hidden", "projectBudgets", "projectBudgetsSent", "providerBudgets", "providerBudgetsSent", "weekReport", "weekReportSent", "unusualAlert", "unusualSent",
                     "monthReport", "monthReportSent", "sessionAlert", "sessionAlertSent", "subscriptionPrice",
-                    "popQuotas", "popSessions", "popSpend", "popWeek", "popAgents"], d = UserDefaults.standard
+                    "alertsPausedUntil", "popQuotas", "popSessions", "popSpend", "popWeek", "popAgents"], d = UserDefaults.standard
         let old = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, old) { d.set(v, forKey: k) } }
         body()
@@ -1025,5 +1025,85 @@ import Testing
         let real = ModelAdvice.make([UsageRecord(provider: "claude", model: "claude-opus-4-8", project: "a", day: "2026-11-02", input: 1_000_000, messages: 1, projectKey: "/w/a")],
                                     cost: { Pricing.shared.cost($0) })
         #expect(real.spent > real.cheaper && real.cheaper > 0)
+    }
+
+    // MARK: pause, projects week after week, monthly PDF
+
+    @Test func aPauseEndsAtTheRightTime() throws {
+        let now = try noon("2026-12-03", 22, 30)
+        #expect(AlertPause.hour.end(now: now) == now.addingTimeInterval(3600))
+        #expect(AlertPause.threeHours.end(now: now) == now.addingTimeInterval(3 * 3600))
+        #expect(AlertPause.tomorrow.end(now: now) == (try noon("2026-12-04", 8)))
+        #expect(AlertPause.tomorrow.end(now: try noon("2026-12-04", 1)) == (try noon("2026-12-05", 8)))
+        #expect(AlertPause.waits("week 2026-11-30") && AlertPause.waits("month 2026-11") && !AlertPause.waits("budget x"))
+    }
+
+    @Test func aPauseDropsAlertsButKeepsSummaries() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        keepingPreferences {
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [String] = []
+            store.post = { notice, done in posted.append(notice.id); done(.sent) }
+            store.pauseAlerts(.hour)
+            #expect(store.pausedUntil() != nil && !store.pauseText.isEmpty)
+            var dropped = false, summary = false
+            store.alert(Notice(title: "t", body: "b", id: "budget a")) { dropped = true }
+            store.alert(Notice(title: "t", body: "b", id: "week 2026-11-30")) { summary = true }
+            #expect(posted.isEmpty && dropped && !summary)
+            store.pauseAlerts(nil)
+            #expect(store.pausedUntil() == nil)
+            store.alert(Notice(title: "t", body: "b", id: "week 2026-11-30")) { summary = true }
+            #expect(posted == ["week 2026-11-30"] && summary)
+        }
+    }
+
+    @Test func projectsAreFollowedWeekAfterWeek() throws {
+        let now = try noon("2026-12-03")  // a Thursday
+        let cal = Calendar.current
+        let starts = ProjectWeeks.starts(now: now, calendar: cal)
+        #expect(starts.count == ProjectWeeks.weeks)
+        func day(_ week: Int) -> String { Day.string(starts[week]) }
+        var rs: [UsageRecord] = []
+        for w in 2..<6 { rs.append(spend(day(w), "/w/a", 1)) }   // four usual weeks
+        rs.append(spend(day(6), "/w/a", 2))                         // last week: twice as much
+        rs.append(spend(day(7), "/w/a", 1))                         // this week
+        for (i, k) in ["/w/b", "/w/c", "/w/d", "/w/e", "/w/f", "/w/g"].enumerated() { rs.append(spend(day(6), k, 6 - i)) }
+        let cost = { (r: UsageRecord) in Double(r.input) / 1_000_000 }
+        let rows = ProjectWeeks.make(rs, cost: cost, name: { ($0 as NSString).lastPathComponent }, now: now, calendar: cal)
+        #expect(rows.count == ProjectWeeks.top)
+        #expect(!rows.contains { $0.key == "/w/g" })
+        let a = try #require(rows.first { $0.key == "/w/a" })
+        #expect(a.costs == [0, 0, 1, 1, 1, 1, 2, 1] && a.lastWeek == 2 && a.usual == 1)
+        #expect(a.change == "+100" + Lang.percent)
+        // A project that started last week has no usual week to compare with.
+        #expect(rows.first { $0.key == "/w/b" }?.change == nil)
+    }
+
+    @Test func theMonthlyPDFHasTheRightNumbers() throws {
+        let cost = { (r: UsageRecord) in Double(r.input) / 1_000_000 }
+        let rs = [spend("2026-10-01", "/w/a", 2), spend("2026-11-03", "/w/a", 1), spend("2026-11-14", "/w/b", 3),
+                  spend("2026-11-14", "/w/b", 1, provider: "codex")]
+        let d = try #require(MonthPDFData.make(rs, month: try noon("2026-11-20"), cost: cost, aiName: { $0.uppercased() },
+                                               subscriptionPrice: 2, now: try noon("2026-12-03")))
+        #expect(d.key == "2026-11" && d.total == 5 && d.days.count == 30 && d.activeDays == 2)
+        #expect(d.change == "+150" + Lang.percent)
+        #expect(d.ais.map(\.name) == ["CLAUDE", "CODEX"] && d.projects.map(\.name) == ["b", "a"])
+        #expect(d.busiest?.cost == 4 && !d.inProgress)
+        #expect(d.subscription == SubscriptionValue(price: 2, spent: 4))
+        // Without the month before, no change; an empty month makes no report.
+        #expect(MonthPDFData.make(Array(rs.dropFirst()), month: try noon("2026-11-20"), cost: cost, aiName: { $0 })?.change == nil)
+        #expect(MonthPDFData.make(rs, month: try noon("2026-09-10"), cost: cost, aiName: { $0 }) == nil)
+    }
+
+    @Test func theMonthlyPDFIsWritten() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let d = try #require(MonthPDFData.make([spend("2026-11-03", "/w/a", 1)], month: try noon("2026-11-20"),
+                                               cost: { Double($0.input) / 1_000_000 }, aiName: { $0 }))
+        let url = dir.appendingPathComponent("r.pdf")
+        try MonthPDF.write(d, to: url)
+        let data = try Data(contentsOf: url)
+        #expect(data.starts(with: Array("%PDF".utf8)) && data.count > 1000)
     }
 }

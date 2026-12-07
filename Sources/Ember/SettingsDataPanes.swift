@@ -156,6 +156,9 @@ struct DataPane: View {
             SettingsRow(symbol: "square.and.arrow.up", title: tr("Exporter la consommation", "Export usage"), detail: tr("Un fichier CSV, pour la période, l'agent, le modèle et le projet de ton choix.", "A CSV file, for the period, agent, model and project you choose.")) {
                 Button(tr("Exporter en CSV…", "Export as CSV…")) { flags.export = ExportOptions() }
             }
+            SettingsRow(symbol: "doc.richtext", title: tr("Rapport du mois", "Monthly report"), detail: tr("Une page PDF : total, jours, IA, projets et modèles, rentabilité de l'abonnement.", "A one-page PDF: total, days, AIs, projects and models, subscription value.")) {
+                MonthPDFMenu { Text(tr("Créer le PDF…", "Make the PDF…")) }.fixedSize()
+            }
         }
         .sheet(item: $flags.export) { o in
             ExportSheet(options: o) { flags.export = nil }.environmentObject(store)

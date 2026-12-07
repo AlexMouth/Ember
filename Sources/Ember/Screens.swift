@@ -99,6 +99,8 @@ struct OverviewPage: View {
             Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)
             let advice = store.modelAdvice(data)
             if advice.isWorthShowing { ModelAdviceCard(advice: advice) }
+            let weeks = store.projectWeeks
+            if !weeks.isEmpty { ProjectWeeksCard(rows: weeks) }
         }
     }
 }
