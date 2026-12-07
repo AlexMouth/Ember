@@ -76,6 +76,11 @@ final class Store: ObservableObject {
     @AppStorage("weekReportSent") var weekReportSent = ""  // Monday of the last week told, yyyy-MM-dd
     @AppStorage("unusualAlert") var unusualAlert = true    // a day far above the usual spend
     @AppStorage("unusualSent") var unusualSent = ""        // last day told, yyyy-MM-dd
+    @AppStorage("monthReport") var monthReport = true
+    @AppStorage("monthReportSent") var monthReportSent = ""  // last month told, yyyy-MM
+    @AppStorage("sessionAlert") var sessionAlert = 20      // dollars in one hour for one conversation, 0 = off
+    @AppStorage("sessionAlertSent") var sessionAlertSent = ""  // conversations told, one id a line
+    @AppStorage("subscriptionPrice") var subscriptionPrice = 0.0  // Claude subscription, USD a month, 0 = not set
 
     @AppStorage("pricesAuto") var autoPrices = true
     @Published var pricesUpdating = false
@@ -123,6 +128,8 @@ final class Store: ObservableObject {
     private var claudeCosts: [(ts: Double, cost: Double)] = []
     /// Memoised aggregates, dropped whenever `records` changes. Views call these many times per render.
     private var filterCache: [String: [UsageRecord]] = [:]
+    /// The cost of each live conversation over the last hour (see `checkSessions`).
+    var sessionSeen: [String: [SessionAlert.Seen]] = [:]
     private var byFilter: [UsageFilter: [UsageRecord]] = [:]
     private var costCache: [String: Double] = [:]
 
@@ -313,7 +320,9 @@ final class Store: ObservableObject {
         checkProviderBudgets()
         checkQuotas()
         checkWeek()
+        checkMonth()
         checkUnusual()
+        checkSessions()
         return false
     }
 
