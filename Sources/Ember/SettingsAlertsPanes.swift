@@ -69,10 +69,26 @@ struct AlertsPane: View {
                 Toggle(tr("Prévenir d'une dépense inhabituelle", "Warn about unusual spend"), isOn: store.$unusualAlert).labelsHidden().toggleStyle(.switch)
             }
         }
+        SettingsGroup(tr("Conversation coûteuse", "Costly conversation"), footer: tr("Quand une seule conversation dépasse ce montant en une heure, en équivalent API. Une fois par conversation. Prévient plus tôt qu'une journée inhabituelle.", "When a single conversation goes over this amount in one hour, as API-equivalent cost. Once per conversation. Warns sooner than an unusual day.")) {
+            SettingsRow(symbol: "flame", title: tr("Prévenir au-delà de", "Warn above"),
+                        detail: tr("Repère une conversation qui s'emballe.", "Spots a conversation running away.")) {
+                Picker(tr("Prévenir au-delà de", "Warn above"), selection: store.$sessionAlert) {
+                    Text(tr("Jamais", "Never")).tag(0)
+                    ForEach(SessionAlert.limits, id: \.self) { Text(tr("\($0) $ en 1 h", "$\($0) in 1 h")).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+        }
         SettingsGroup(tr("Bilan de la semaine", "Weekly summary"), footer: tr("Envoyé le lundi à partir de 8 h, ou plus tard dans la semaine si ton Mac était éteint. Une semaine sans dépense n'a pas de bilan.", "Sent on Monday from 8 AM, or later in the week if your Mac was off. A week with no spend has no summary.")) {
             SettingsRow(symbol: "calendar", title: tr("Recevoir le bilan de la semaine", "Get the weekly summary"),
                         detail: tr("Dépense du lundi au dimanche, évolution et projet principal.", "Spend from Monday to Sunday, trend and top project.")) {
                 Toggle(tr("Recevoir le bilan de la semaine", "Get the weekly summary"), isOn: store.$weekReport).labelsHidden().toggleStyle(.switch)
+            }
+        }
+        SettingsGroup(tr("Bilan du mois", "Monthly summary"), footer: tr("Envoyé le 1er du mois à partir de 8 h, ou plus tard si ton Mac était éteint. Un mois sans dépense n'a pas de bilan.", "Sent on the 1st from 8 AM, or later if your Mac was off. A month with no spend has no summary.")) {
+            SettingsRow(symbol: "calendar.badge.clock", title: tr("Recevoir le bilan du mois", "Get the monthly summary"),
+                        detail: tr("Total, évolution, IA et projet principaux, jour le plus chargé.", "Total, trend, top AI and project, busiest day.")) {
+                Toggle(tr("Recevoir le bilan du mois", "Get the monthly summary"), isOn: store.$monthReport).labelsHidden().toggleStyle(.switch)
             }
         }
         SettingsGroup {
@@ -113,6 +129,15 @@ struct ClaudePane: View {
             SettingsRow(symbol: "antenna.radiowaves.left.and.right", title: tr("Lire le quota réel du compte Claude", "Read the real Claude account quota")) {
                 Toggle(tr("Lire le quota réel du compte Claude", "Read the real Claude account quota"), isOn: store.$liveClaude).labelsHidden().toggleStyle(.switch)
                     .onChange(of: store.liveClaude) { store.retryLive() }
+            }
+        }
+        SettingsGroup(tr("Abonnement", "Subscription"), footer: tr("Ember compare ce prix avec ton usage de Claude du mois, calculé aux prix de l'API, pour dire si l'abonnement est rentable. Laisse 0 pour ne pas l'afficher.", "Ember compares this price with your Claude use this month, at API prices, to tell whether the subscription pays off. Leave 0 to hide it.")) {
+            SettingsRow(symbol: "creditcard", title: tr("Prix de l'abonnement Claude", "Claude subscription price"),
+                        detail: store.subscriptionValue.map(\.sentence) ?? tr("Par mois, en dollars (Pro : 20 $, Max : 100 $ ou 200 $).", "Per month, in dollars (Pro: $20, Max: $100 or $200).")) {
+                TextField(tr("Aucun", "None"), value: store.$subscriptionPrice, format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
+                    .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
+                    .textFieldStyle(.roundedBorder)
+                    .accessibilityLabel(tr("Prix de l'abonnement Claude", "Claude subscription price"))
             }
         }
     }

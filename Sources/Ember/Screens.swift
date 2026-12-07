@@ -77,6 +77,7 @@ struct OverviewPage: View {
                     HeroFact(title: tr("Projection du mois", "Month projection"), value: money(store.monthProjection), symbol: "calendar", sub: forecastSub),
                  ])
             PriceNotice(data: data)
+            if let value = store.subscriptionValue { SubscriptionValueCard(value: value) }
             let provs = Array(Set(store.quotas.map(\.provider))).sorted()
             if !provs.isEmpty {
                 PageHeading(title: tr("Limites des abonnements", "Subscription limits"), symbol: "gauge.with.dots.needle.50percent")
@@ -96,6 +97,8 @@ struct OverviewPage: View {
             PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis")
             SpendChart(data: data, ui: ui, stacked: true)
             Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)
+            let advice = store.modelAdvice(data)
+            if advice.isWorthShowing { ModelAdviceCard(advice: advice) }
         }
     }
 }
@@ -160,12 +163,17 @@ struct ProviderPage: View {
                     })
                 }
             }
+            if id == "claude", let value = store.subscriptionValue { SubscriptionValueCard(value: value) }
             let live = store.liveSessions.filter { $0.provider == id }
             if !live.isEmpty { LiveSessions(sessions: live, showModel: true) }
             PriceNotice(data: data)
             PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis", tint: color(for: id))
             SpendChart(data: data, ui: ui, stacked: false, provider: id)
             Rankings(ui: ui, provider: id, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: color(for: id))
+            if id == "claude" {
+                let advice = store.modelAdvice(data)
+                if advice.isWorthShowing { ModelAdviceCard(advice: advice) }
+            }
             TokenBreakdown(data: data)
             if SessionInfo.providers.contains(id) { SessionHistory(ui: ui, list: ui.sessions, provider: id) }
         }

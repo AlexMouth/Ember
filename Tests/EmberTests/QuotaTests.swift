@@ -376,6 +376,7 @@ import Testing
     private func keepingPreferences(_ body: () -> Void) {
         let keys = ["alertedQuotas", "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack", "monthlyBudget",
                     "hidden", "projectBudgets", "projectBudgetsSent", "providerBudgets", "providerBudgetsSent", "weekReport", "weekReportSent", "unusualAlert", "unusualSent",
+                    "monthReport", "monthReportSent", "sessionAlert", "sessionAlertSent", "subscriptionPrice",
                     "popQuotas", "popSessions", "popSpend", "popWeek", "popAgents"], d = UserDefaults.standard
         let old = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, old) { d.set(v, forKey: k) } }
@@ -898,5 +899,131 @@ import Testing
         #expect(Set(QuotaDisk(url: url).load()) == [a, b])
         let reopened = Store(disk: QuotaDisk(url: url), start: false)
         #expect(reopened.quotas.map(\.usedPercent) == [12])
+    }
+
+    // MARK: monthly summary, costly conversation, subscription, model advice
+
+    @Test func theMonthReportCoversTheLastFullMonth() throws {
+        func month(_ day: String, _ hour: Int = 12) throws -> [String]? {
+            MonthReport.month(now: try noon(day, hour)).map { [Day.string($0.from), Day.string($0.to)] }
+        }
+        #expect(try month("2026-12-01", 7) == nil)
+        #expect(try month("2026-12-01", 8) == ["2026-11-01", "2026-11-30"])
+        #expect(try month("2026-03-15") == ["2026-02-01", "2026-02-28"])
+        #expect(try month("2027-01-02") == ["2026-12-01", "2026-12-31"])
+        #expect(MonthReport.change(130, before: 100) == "+30" + Lang.percent)
+        #expect(MonthReport.change(50, before: 100) == "−50" + Lang.percent)
+        #expect(MonthReport.change(50, before: 0) == nil)
+    }
+
+    @Test func theMonthReportSaysWhatWasSpentAndIsSentOnce() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let now = try noon("2026-12-03")
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [Notice] = []
+            store.post = { notice, done in posted.append(notice); done(.sent) }
+            let one = store.cost(spend("2026-11-03", "/w/a", 1))
+            store.show(Scan(records: [spend("2026-11-03", "/w/a", 1), spend("2026-11-14", "/w/b", 3)]))
+            let claude = store.providerName("claude")
+            let tail = "\nIA principale : \(claude), \(money(4 * one)) (100 %).\nProjet principal : b, \(money(3 * one)).\nJour le plus chargé : 14/11, \(money(3 * one))."
+            #expect(store.monthNotice(now: now)?.notice.body == "Novembre : \(money(4 * one))." + tail)  // no October to compare with
+            store.show(Scan(records: [spend("2026-10-01", "/w/a", 1), spend("2026-11-03", "/w/a", 1), spend("2026-11-14", "/w/b", 3)]))
+            #expect(store.monthNotice(now: now)?.notice.body == "Novembre : \(money(4 * one)), +300 % par rapport à octobre." + tail)
+            #expect(store.monthNotice(now: now)?.month == "2026-11")
+
+            store.monthReportSent = ""
+            store.monthReport = false
+            store.checkMonth(now: now)
+            #expect(posted.isEmpty)
+            store.monthReport = true
+            store.checkMonth(now: now)
+            store.checkMonth(now: now)
+            #expect(posted.count == 1 && store.monthReportSent == "2026-11")
+            #expect(posted[0].id == "month 2026-11")
+        }
+    }
+
+    @Test func aCostlyConversationIsToldOnce() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let now = Date()
+        keepingPreferences {
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            var posted: [Notice] = []
+            store.post = { notice, done in posted.append(notice); done(.sent) }
+            store.sessionAlertSent = ""
+            store.sessionAlert = 20
+            @MainActor func session(_ id: String, start: TimeInterval, cost: Double, last: TimeInterval = 0) -> SessionInfo {
+                SessionInfo(id: id, projectKey: "/w/" + id, project: id, model: "m", start: now.addingTimeInterval(-start),
+                            last: now.addingTimeInterval(-last), messages: 1, tokens: 1, cost: cost, active: 60)
+            }
+            // Young and dear: told. Young and cheap, or dear but over: not told.
+            store.sessions = [session("loop", start: 1800, cost: 25), session("calm", start: 1800, cost: 5),
+                              session("done", start: 1800, cost: 90, last: 1200)]
+            store.checkSessions(now: now)
+            #expect(posted.map(\.id) == ["session loop"])
+            #expect(posted.first?.body.contains("dans la dernière heure") == true)
+            store.checkSessions(now: now)
+            #expect(posted.count == 1)  // once per conversation
+
+            // An old one counts only what it spent since Ember first saw it in the hour.
+            store.sessions = [session("old", start: 7200, cost: 100)]
+            store.checkSessions(now: now)
+            #expect(posted.count == 1)
+            store.sessions = [session("old", start: 7200, cost: 115, last: -600)]
+            store.checkSessions(now: now.addingTimeInterval(600))
+            #expect(posted.count == 1)
+            store.sessions = [session("old", start: 7200, cost: 121, last: -1200)]
+            store.checkSessions(now: now.addingTimeInterval(1200))
+            #expect(posted.map(\.id) == ["session loop", "session old"])
+            #expect(store.sessionAlertSent == "loop\nold")
+
+            // Off: nothing.
+            store.sessionAlert = 0
+            store.sessions = [session("new", start: 60, cost: 500)]
+            store.checkSessions(now: now)
+            #expect(posted.count == 2)
+        }
+    }
+
+    @Test func theSubscriptionValueComparesUseAndPrice() throws {
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let v = SubscriptionValue(price: 100, spent: 340)
+        #expect(v.saved == 240 && v.multiple == 3.4 && v.paysOff)
+        #expect(v.sentence == "Ce mois-ci, ton abonnement t'a fait économiser $240.")
+        #expect(!SubscriptionValue(price: 100, spent: 40).paysOff)
+        keepingPreferences {
+            UserDefaults.standard.removeObject(forKey: Hidden.key)
+            let store = Store(disk: QuotaDisk(url: dir.appendingPathComponent("quota.json")), start: false)
+            let today = Day.string(Date())
+            store.show(Scan(records: [spend(today, "/w/a", 2), spend(today, "/w/a", 5, provider: "codex")]))
+            store.subscriptionPrice = 0
+            #expect(store.subscriptionValue == nil)
+            store.subscriptionPrice = 20
+            #expect(store.subscriptionValue?.spent == store.cost(spend(today, "/w/a", 2)))  // Claude only
+            store.hide(provider: "claude", true)
+            #expect(store.subscriptionValue == nil)
+        }
+    }
+
+    @Test func theModelAdviceComparesWithACheaperModel() {
+        let rs = [UsageRecord(provider: "claude", model: "claude-opus-4-8", project: "a", day: "2026-11-02", input: 1, messages: 1, projectKey: "/w/a"),
+                  UsageRecord(provider: "claude", model: "claude-fable-5", project: "a", day: "2026-11-02", input: 2, messages: 1, projectKey: "/w/a"),
+                  UsageRecord(provider: "claude", model: "claude-sonnet-4-5", project: "a", day: "2026-11-02", input: 3, messages: 1, projectKey: "/w/a")]
+        let a = ModelAdvice.make(rs, cost: { _ in 10 }, price: { $0.model == ModelAdvice.cheaper ? 6 : 99 })
+        #expect(a.spent == 20 && a.cheaper == 12 && a.families == ["Fable", "Opus"])
+        #expect(abs(a.share - 0.4) < 1e-9 && a.isWorthShowing)
+        #expect(a.sentence == "Avec Sonnet au lieu de Fable et Opus, cette dépense de $20.00 aurait coûté $12.00 (−40 %).")
+        // Never "cheaper" at a higher price, and too little spend is not worth showing.
+        #expect(ModelAdvice.make(rs, cost: { _ in 10 }, price: { _ in 12 }).spent == 0)
+        #expect(!ModelAdvice.make(rs, cost: { _ in 1 }, price: { _ in 0.5 }).isWorthShowing)
+        // With the real prices, Sonnet is cheaper than Opus.
+        let real = ModelAdvice.make([UsageRecord(provider: "claude", model: "claude-opus-4-8", project: "a", day: "2026-11-02", input: 1_000_000, messages: 1, projectKey: "/w/a")],
+                                    cost: { Pricing.shared.cost($0) })
+        #expect(real.spent > real.cheaper && real.cheaper > 0)
     }
 }
