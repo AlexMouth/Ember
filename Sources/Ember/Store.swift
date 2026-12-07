@@ -345,6 +345,21 @@ final class Store: ObservableObject {
         change { if on { $0.projects.insert(project) } else { $0.projects.remove(project) } }
     }
 
+    /// Takes back the settings just restored from a file.
+    func settingsRestored() {
+        hidden = Hidden.load()
+        projectBudgets = ProjectBudgetDisk.load()
+        providerBudgets = ProviderBudgetDisk.load()
+        HotKey.shared.start(HotKey.shared.action)
+        objectWillChange.send()
+        show(all)
+        rebuildQuotas()
+        checkBudget()
+        checkProjectBudgets()
+        checkProviderBudgets()
+        checkQuotas()
+    }
+
     private func change(_ edit: (inout Hidden) -> Void) {
         var new = hidden
         edit(&new)
