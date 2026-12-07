@@ -198,6 +198,8 @@ struct DashboardView: View {
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                     }.help(tr("Exporter en CSV", "Export to CSV")).accessibilityLabel(tr("Exporter en CSV", "Export to CSV"))
+                    MonthPDFMenu { Image(systemName: "doc.richtext") }
+                        .help(tr("Rapport PDF du mois", "Monthly PDF report")).accessibilityLabel(tr("Rapport PDF du mois", "Monthly PDF report"))
                     Button { AppDelegate.current?.showSettings() } label: { Image(systemName: "gearshape") }.help(tr("Réglages", "Settings")).accessibilityLabel(tr("Réglages", "Settings"))
                 }
             }

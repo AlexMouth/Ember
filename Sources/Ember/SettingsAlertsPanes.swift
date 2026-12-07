@@ -15,6 +15,15 @@ struct AlertsPane: View {
     var body: some View {
         let budget = store.monthlyBudget
         let spent = store.monthCost
+        SettingsGroup(tr("Pause", "Pause"), footer: tr("Pendant la pause, les alertes ne sont pas envoyées, ni après. Les bilans de la semaine et du mois attendent la fin de la pause.", "During the pause, alerts are not sent, not even afterwards. The weekly and monthly summaries wait for the pause to end.")) {
+            SettingsRow(symbol: store.pausedUntil() == nil ? "bell" : "bell.slash", title: tr("Mettre les alertes en pause", "Pause the alerts"),
+                        detail: store.pausedUntil() == nil ? tr("Pour une réunion ou une session de travail intense.", "For a meeting or an intense work session.") : store.pauseText) {
+                HStack {
+                    if store.pausedUntil() != nil { Button(tr("Reprendre", "Resume")) { store.pauseAlerts(nil) } }
+                    PauseMenu()
+                }
+            }
+        }
         SettingsGroup(tr("Quotas d'abonnement", "Subscription quotas"), footer: tr("Chaque alerte est envoyée une seule fois par fenêtre (5 h, hebdomadaire…). L'épuisement prévu tient compte du rythme depuis le début de la fenêtre : une courte période intense peut le déclencher.", "Each alert is sent only once per window (5h, weekly…). The forecast run-out uses the pace since the window began: a short intense burst can trigger it.")) {
             SettingsRow(symbol: "exclamationmark.triangle", title: tr("Prévenir quand il reste", "Warn when remaining")) {
                 Picker(tr("Prévenir quand il reste", "Warn when remaining"), selection: store.$quotaAlert) {

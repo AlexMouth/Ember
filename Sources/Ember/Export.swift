@@ -121,9 +121,10 @@ extension Store {
 
     /// Asks where to save the file, then shows it in the Finder or says why it could not be written.
     /// False when nothing was saved.
-    private func save(_ name: String, _ write: (URL) throws -> Void) -> Bool {
+    func save(_ name: String, type: UTType = .commaSeparatedText, failure: String = tr("L'export CSV a échoué", "The CSV export failed"),
+              _ write: (URL) throws -> Void) -> Bool {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.allowedContentTypes = [type]
         panel.nameFieldStringValue = name
         panel.canCreateDirectories = true
         NSApp.activate(ignoringOtherApps: true)
@@ -135,7 +136,7 @@ extension Store {
         } catch {
             let alert = NSAlert()
             alert.alertStyle = .warning
-            alert.messageText = tr("L'export CSV a échoué", "The CSV export failed")
+            alert.messageText = failure
             alert.informativeText = error.localizedDescription
             alert.runModal()
             return false
