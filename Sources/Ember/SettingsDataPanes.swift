@@ -159,6 +159,12 @@ struct DataPane: View {
             SettingsRow(symbol: "doc.richtext", title: tr("Rapport du mois", "Monthly report"), detail: tr("Une page PDF : total, jours, IA, projets et modèles, rentabilité de l'abonnement.", "A one-page PDF: total, days, AIs, projects and models, subscription value.")) {
                 MonthPDFMenu { Text(tr("Créer le PDF…", "Make the PDF…")) }.fixedSize()
             }
+            SettingsRow(symbol: "externaldrive.badge.checkmark", title: tr("Sauvegarde des réglages", "Settings backup"), detail: tr("Budgets, alertes, barre des menus, éléments masqués et prix personnalisés, dans un fichier. Pour les garder ou les reprendre sur un autre Mac.", "Budgets, alerts, menu bar, hidden items and custom prices, in one file. To keep them or bring them to another Mac.")) {
+                HStack {
+                    Button(tr("Restaurer…", "Restore…")) { store.importSettings() }
+                    Button(tr("Sauvegarder…", "Save…")) { store.exportSettings() }
+                }
+            }
         }
         .sheet(item: $flags.export) { o in
             ExportSheet(options: o) { flags.export = nil }.environmentObject(store)

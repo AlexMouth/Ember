@@ -52,7 +52,7 @@ struct SavedView: Codable, Equatable {
     /// Until the first reading ends, an AI no longer installed may still have past usage.
     static func page(_ asked: String?, providers: [ProviderInfo], quotas: Set<String>, hidden: Set<String>, loaded: Bool) -> String {
         guard let asked, asked != "overview" else { return "overview" }
-        if asked == "sources" { return asked }
+        if asked == "sources" || asked == "compare" { return asked }
         guard !hidden.contains(asked), let p = providers.first(where: { $0.id == asked }) else { return "overview" }
         return !loaded || p.status != .notInstalled || quotas.contains(asked) ? asked : "overview"
     }
