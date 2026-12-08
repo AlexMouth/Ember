@@ -76,6 +76,7 @@ final class Store: ObservableObject {
     @AppStorage("alertedQuotas") private var alertedQuotas = ""
     @AppStorage("budgetForecast") var budgetForecast = true  // warn when the month should end over budget
     @AppStorage("budgetForecastSent") private var budgetForecastSent = ""  // yyyy-MM
+    @AppStorage("aiFirstSeen") private var aiFirstSeen = ""  // JSON: AI id → when Ember first found it
     @AppStorage("weekReport") var weekReport = true
     @AppStorage("weekReportSent") var weekReportSent = ""  // Monday of the last week told, yyyy-MM-dd
     @AppStorage("unusualAlert") var unusualAlert = true    // a day far above the usual spend
@@ -333,7 +334,53 @@ final class Store: ObservableObject {
         checkUnusual()
         checkSessions()
         checkEvening()
+        checkNewAIs()
         return false
+    }
+
+    // MARK: AIs found on this Mac
+
+    /// Looks for the AIs on this Mac again now, instead of at the next search (every 10 minutes).
+    func searchAIs() {
+        Discovery.invalidate()
+        stale = true
+        refresh()
+    }
+
+    private var aiSeen: [String: Double] {
+        get { (try? JSONDecoder().decode([String: Double].self, from: Data(aiFirstSeen.utf8))) ?? [:] }
+        set { aiFirstSeen = (try? JSONEncoder().encode(newValue)).flatMap { String(data: $0, encoding: .utf8) } ?? "" }
+    }
+
+    /// Found less than a week ago (the AIs already there before this feature are not new).
+    func isNewAI(_ id: String) -> Bool {
+        guard let t = aiSeen[id], t > 0 else { return false }
+        return Date().timeIntervalSince1970 - t < 7 * 86400
+    }
+
+    /// Tells once about each AI that appears on this Mac.
+    private func checkNewAIs() {
+        guard !SnapshotMode.on else { return }
+        let ids = all.providers.filter(\.installed).map(\.id)
+        let (seen, fresh) = Store.newAIs(installed: ids, seen: aiSeen, now: Date().timeIntervalSince1970)
+        if seen != aiSeen { aiSeen = seen }
+        for id in fresh {
+            let name = all.providers.first { $0.id == id }?.name ?? id
+            alert(Notice(title: tr("Ember — nouvelle IA trouvée", "Ember — new AI found"),
+                         body: tr("\(name) est installée sur ce Mac. Ember la suit désormais.", "\(name) is installed on this Mac. Ember now follows it."),
+                         id: "new-ai-" + id, page: id)) {}
+        }
+    }
+
+    /// The first search only records what is there: nothing is announced as new.
+    nonisolated static func newAIs(installed: [String], seen: [String: Double], now: Double) -> (seen: [String: Double], fresh: [String]) {
+        var s = seen
+        var fresh: [String] = []
+        for id in installed where s[id] == nil {
+            s[id] = seen.isEmpty ? 0 : now
+            if !seen.isEmpty { fresh.append(id) }
+        }
+        return (s, fresh)
     }
 
     func show(_ scan: Scan) {

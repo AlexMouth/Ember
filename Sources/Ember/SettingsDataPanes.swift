@@ -252,7 +252,18 @@ struct SourcesPane: View {
 
     var body: some View {
         let list = store.all.providers.filter { $0.status != .notInstalled }
-        SettingsGroup(footer: tr("Ember lit ces fichiers en lecture seule, directement sur ton Mac. Les IA « sans données » sont installées mais ne laissent aucun compteur lisible.", "Ember reads these files read-only, right on your Mac. AIs marked “No data” are installed but leave no counter Ember can read.")) {
+        SettingsGroup(title: tr("\(list.count) IA trouvée\(list.count > 1 ? "s" : "") sur ce Mac", "\(list.count) AI\(list.count > 1 ? "s" : "") found on this Mac"), footer: tr("Ember trouve seul les IA installées (applis, outils en ligne de commande, dossiers) et te prévient quand une nouvelle apparaît. Il lit leurs fichiers en lecture seule, directement sur ton Mac. Les IA « sans données » sont installées mais ne laissent aucun compteur lisible.", "Ember finds installed AIs on its own (apps, command-line tools, folders) and tells you when a new one appears. It reads their files read-only, right on your Mac. AIs marked “No data” are installed but leave no counter Ember can read."), accessory: {
+            HStack(spacing: 8) {
+                if store.refreshing { ProgressView().controlSize(.small) }
+                else if let t = Discovery.lastSearch {
+                    Text(tr("Recherche à \(t.formatted(date: .omitted, time: .shortened))", "Searched at \(t.formatted(date: .omitted, time: .shortened))"))
+                        .font(.caption).foregroundStyle(.tertiary)
+                }
+                Button(tr("Rechercher maintenant", "Search now")) { store.searchAIs() }
+                    .controlSize(.small).disabled(store.refreshing)
+                    .help(tr("Ember cherche seul toutes les 10 minutes : applis, outils en ligne de commande et dossiers d'IA.", "Ember searches on its own every 10 minutes: apps, command-line tools and AI folders."))
+            }
+        }) {
             if list.isEmpty {
                 Text(tr("Aucune IA détectée pour l'instant.", "No AI found yet.")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(20)
             }
@@ -260,7 +271,14 @@ struct SourcesPane: View {
                 HStack(alignment: .top, spacing: 12) {
                     ProviderIcon(id: p.id, symbol: p.symbol, size: 28)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(p.name).font(.body.weight(.medium))
+                        HStack(spacing: 6) {
+                            Text(p.name).font(.body.weight(.medium))
+                            if store.isNewAI(p.id) {
+                                Text(tr("Nouvelle", "New")).font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                                    .padding(.horizontal, 6).padding(.vertical, 1)
+                                    .background(.orange.opacity(0.14), in: Capsule())
+                            }
+                        }
                         if case .detectedNoData(let r) = p.status {
                             Text(r).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
