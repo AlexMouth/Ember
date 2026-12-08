@@ -5,33 +5,61 @@ import Foundation
 /// A new agent installed (or first used) therefore shows up without touching Ember.
 enum Discovery {
     /// (id, display name, SF symbol, probes)
-    static let catalog: [(String, String, String, [String])] = [
-        ("copilot", "GitHub Copilot", "airplane", ["~/.copilot", "~/.config/github-copilot"]),
+    /// Where command-line tools get installed (Homebrew, npm, pip, cargo, bun…).
+    static var binDirs: [String] {
+        var dirs = ["/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.npm-global/bin", "~/.bun/bin",
+                    "~/.cargo/bin", "~/.volta/bin", "~/Library/pnpm", "~/.deno/bin", "~/.opencode/bin"]
+        let nvm = expand("~/.nvm/versions/node")
+        for v in (try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? [] { dirs.append(nvm + "/" + v + "/bin") }
+        return dirs
+    }
+
+    /// The places a command-line tool of one of these names would be.
+    static func cli(_ names: String...) -> [String] { binDirs.flatMap { d in names.map { d + "/" + $0 } } }
+
+    /// (id, display name, SF symbol, probes)
+    static var catalog: [(String, String, String, [String])] { [
+        ("copilot", "GitHub Copilot", "airplane", ["~/.copilot", "~/.config/github-copilot"] + cli("copilot")),
         ("chatgpt", "ChatGPT (app)", "bubble.left.and.bubble.right", ["/Applications/ChatGPT.app"]),
         ("claude-desktop", "Claude (app)", "text.bubble", ["/Applications/Claude.app"]),
         ("gemini-app", "Gemini (app)", "sparkles", ["/Applications/Gemini.app"]),
-        ("kimi", "Kimi (app)", "moon.stars", ["/Applications/Kimi.app"]),
-        ("ollama", "Ollama", "cpu", ["~/.ollama", "/Applications/Ollama.app"]),
-        ("opencode", "OpenCode", "terminal", ["~/.local/share/opencode", "~/.config/opencode"]),
-        ("aider", "Aider", "wrench", ["~/.aider.chat.history.md", "~/.aider"]),
+        ("kimi", "Kimi (app)", "moon.stars", ["/Applications/Kimi.app"] + cli("kimi")),
+        ("ollama", "Ollama", "cpu", ["~/.ollama", "/Applications/Ollama.app"] + cli("ollama")),
+        ("opencode", "OpenCode", "terminal", ["~/.local/share/opencode", "~/.config/opencode"] + cli("opencode")),
+        ("aider", "Aider", "wrench", ["~/.aider.chat.history.md", "~/.aider"] + cli("aider")),
         ("windsurf", "Windsurf", "wind", ["/Applications/Windsurf.app", "~/.windsurf", "~/.codeium"]),
         ("zed", "Zed", "bolt", ["/Applications/Zed.app"]),
         ("antigravity", "Antigravity", "arrow.up.forward.circle", ["/Applications/Antigravity.app", "~/.antigravity"]),
         ("trae", "Trae", "t.circle", ["/Applications/Trae.app"]),
-        ("lmstudio", "LM Studio", "cube", ["/Applications/LM Studio.app", "~/.lmstudio"]),
+        ("lmstudio", "LM Studio", "cube", ["/Applications/LM Studio.app", "~/.lmstudio"] + cli("lms")),
         ("perplexity", "Perplexity", "magnifyingglass", ["/Applications/Perplexity.app"]),
-        ("grok", "Grok", "xmark.circle", ["/Applications/Grok.app"]),
-        ("mistral", "Mistral / Vibe", "wind", ["~/.vibe", "/Applications/Le Chat.app"]),
-        ("qwen", "Qwen Code", "q.circle", ["~/.qwen"]),
-        ("goose", "Goose", "bird", ["~/.config/goose", "~/.local/share/goose"]),
-        ("amp", "Amp", "bolt.circle", ["~/.amp", "~/.config/amp"]),
-        ("droid", "Factory Droid", "gearshape.2", ["~/.factory"]),
-        ("cline", "Cline", "terminal.fill", ["~/.cline"]),
+        ("grok", "Grok", "xmark.circle", ["/Applications/Grok.app"] + cli("grok")),
+        ("mistral", "Mistral / Vibe", "wind", ["~/.vibe", "/Applications/Le Chat.app"] + cli("vibe")),
+        ("qwen", "Qwen Code", "q.circle", ["~/.qwen"] + cli("qwen")),
+        ("goose", "Goose", "bird", ["~/.config/goose", "~/.local/share/goose", "/Applications/Goose.app"] + cli("goose")),
+        ("amp", "Amp", "bolt.circle", ["~/.amp", "~/.config/amp"] + cli("amp")),
+        ("droid", "Factory Droid", "gearshape.2", ["~/.factory"] + cli("droid")),
+        ("cline", "Cline", "terminal.fill", ["~/.cline"] + cli("cline")),
         ("continue", "Continue", "arrow.right.circle", ["~/.continue"]),
-        ("crush", "Crush", "sparkle", ["~/.config/crush", "~/.local/share/crush"]),
+        ("crush", "Crush", "sparkle", ["~/.config/crush", "~/.local/share/crush"] + cli("crush")),
         ("warp", "Warp", "terminal", ["/Applications/Warp.app"]),
         ("deepseek", "DeepSeek", "water.waves", ["/Applications/DeepSeek.app"]),
-    ]
+        ("junie", "Junie", "j.circle", ["~/.junie"] + cli("junie")),
+        ("augment", "Augment", "plus.circle", ["~/.augment"] + cli("auggie")),
+        ("kilo", "Kilo Code", "k.circle", ["~/.kilocode"] + cli("kilocode")),
+        ("openhands", "OpenHands", "hand.raised", ["~/.openhands"] + cli("openhands")),
+        ("codebuff", "Codebuff", "hammer", ["~/.config/manicode"] + cli("codebuff")),
+        ("llamacpp", "llama.cpp", "hare", cli("llama-cli", "llama-server")),
+        ("jan", "Jan", "circle.hexagongrid", ["/Applications/Jan.app"]),
+        ("msty", "Msty", "m.circle", ["/Applications/Msty.app", "/Applications/Msty Studio.app"]),
+        ("gpt4all", "GPT4All", "g.circle", ["/Applications/gpt4all", "/Applications/GPT4All.app"]),
+        ("chatbox", "Chatbox", "text.bubble.fill", ["/Applications/Chatbox.app"]),
+        ("cherry", "Cherry Studio", "leaf", ["/Applications/Cherry Studio.app"]),
+        ("boltai", "BoltAI", "bolt.horizontal", ["/Applications/BoltAI.app"]),
+        ("anythingllm", "AnythingLLM", "tray.full", ["/Applications/AnythingLLM.app"]),
+        ("void", "Void", "circle.dashed", ["/Applications/Void.app"]),
+        ("pieces", "Pieces", "puzzlepiece", ["/Applications/Pieces.app"]),
+    ] }
 
     /// Name fragments that make an unknown app or dot-folder look like an AI tool.
     static let keywords = ["claude", "codex", "gpt", "gemini", "copilot", "llm", "openai", "anthropic", "deepseek",
@@ -52,6 +80,12 @@ enum Discovery {
         cached = (Date(), list)
         return list
     }
+
+    /// The next reading looks for AIs again, instead of waiting for the cache to expire.
+    static func invalidate() { lock.lock(); cached = nil; lock.unlock() }
+
+    /// When the AIs were last looked for.
+    static var lastSearch: Date? { lock.lock(); defer { lock.unlock() }; return cached?.at }
 
     static func build() -> [UsageProvider] {
         var list: [UsageProvider] = [ClaudeCode(), Codex(), GeminiCLI(), KiroCLI(), CursorIDE()]
