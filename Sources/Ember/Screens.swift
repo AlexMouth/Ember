@@ -90,8 +90,10 @@ struct OverviewPage: View {
                     }
                 }
             }
-            if let goal = store.monthGoalStatus { MonthGoalCard(goal: goal) }
+            let rewards = store.rewards
+            if let goal = store.monthGoalStatus { MonthGoalCard(goal: goal, win: store.monthWin(rewards, goal: goal)) }
             if let quiet = store.quietDays { QuietDaysCard(quiet: quiet) }
+            if let rewards { RewardsCard(state: rewards) }
             let budgets = store.budgetsFollowed
             if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
             let aiBudgets = store.providerBudgetsFollowed
