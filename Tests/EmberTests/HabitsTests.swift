@@ -101,4 +101,13 @@ import Testing
         let busy = try #require(store.eveningNotice(now: try noon("2026-11-08", min(hour, 23))))
         #expect(busy.body.contains("\n") && busy.body != quiet.body)
     }
+
+    @Test func theTokenTipGivesTheExactCountAndItsSplit() {
+        let rs = [UsageRecord(provider: "claude", model: "m", project: "p", day: "2026-11-01", input: 1_200, output: 34, cacheRead: 1_000_000, cacheWrite: 5),
+                  UsageRecord(provider: "codex", model: "m", project: "p", day: "2026-11-02", input: 800, output: 66)]
+        let tip = tokenTip(rs)
+        #expect(tip.count == 5)
+        let digits = tip.map { $0.1.filter(\.isNumber) }
+        #expect(digits == ["1002105", "2000", "100", "1000000", "5"])
+    }
 }

@@ -8,6 +8,44 @@ struct HeroFact {
     let title: String, value: String, symbol: String
     var sub: String = ""
     var change: ChangeText? = nil
+    /// Shown in a small panel while the pointer is over the figure, e.g. the exact count behind « 1,2G ».
+    var tip: [(String, String)] = []
+}
+
+/// The exact token count of some records, then its split, for the hover panel of a « Tokens » figure.
+func tokenTip(_ rs: [UsageRecord]) -> [(String, String)] {
+    func n(_ v: Int) -> String { v.formatted(.number.locale(Lang.locale)) }
+    let input = rs.reduce(0) { $0 + $1.input }, output = rs.reduce(0) { $0 + $1.output }
+    let read = rs.reduce(0) { $0 + $1.cacheRead }, write = rs.reduce(0) { $0 + $1.cacheWrite }
+    return [(tr("Total", "Total"), n(input + output + read + write)),
+            (tr("Entrée", "Input"), n(input)), (tr("Sortie", "Output"), n(output)),
+            (tr("Cache lu", "Cache read"), n(read)), (tr("Cache écrit", "Cache write"), n(write))]
+}
+
+/// Tracks the pointer over one figure (`@State` does not build here).
+private final class HoverFlag: ObservableObject { @Published var on = false }
+
+/// Wraps a figure so its `tip` shows just above it (inside the card, so the next card cannot cover it) while the pointer is over it.
+private struct FactHover<Content: View>: View {
+    let tip: [(String, String)]
+    @ViewBuilder let content: Content
+    @StateObject private var hover = HoverFlag()
+    var body: some View {
+        content
+            .contentShape(Rectangle())
+            .onHover { hover.on = $0 }
+            .overlay(alignment: .topLeading) {
+                if hover.on, !tip.isEmpty {
+                    HoverTip(lines: tip, title: tr("Nombre exact", "Exact count"))
+                        .fixedSize()
+                        .alignmentGuide(.top) { $0[.bottom] + 8 }
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .zIndex(hover.on ? 1 : 0)
+            .animation(.easeOut(duration: 0.12), value: hover.on)
+    }
 }
 
 /// Head of a page: the spend of the period in big, how it moves, its days as a small curve, then the other key figures.
@@ -38,7 +76,7 @@ struct Hero: View {
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(Array(facts.enumerated()), id: \.offset) { i, f in
                         if i > 0 { Divider().frame(height: 44).padding(.horizontal, 14) }
-                        fact(f)
+                        FactHover(tip: f.tip) { fact(f) }
                     }
                 }
             }
