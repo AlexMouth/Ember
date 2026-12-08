@@ -87,6 +87,7 @@ final class Store: ObservableObject {
     @AppStorage("sessionAlertSent") var sessionAlertSent = ""  // conversations told, one id a line
     @AppStorage("alertsPausedUntil") var alertsPausedUntil = 0.0  // seconds since 1970; alerts are muted before
     @AppStorage("monthGoal") var monthGoal = 0  // % to spend less than last month, 0 = no goal
+    @AppStorage("badgesEarned") var badgesEarned = ""  // JSON: badge id → when it was won (0 = before badges existed)
     @AppStorage("eveningReport") var eveningReport = false  // summary of the day, in the evening
     @AppStorage("eveningHour") var eveningHour = 20
     @AppStorage("eveningSent") var eveningSent = ""  // last day told, yyyy-MM-dd
@@ -335,6 +336,7 @@ final class Store: ObservableObject {
         checkSessions()
         checkEvening()
         checkNewAIs()
+        checkRewards()
         return false
     }
 

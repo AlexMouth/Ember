@@ -61,12 +61,15 @@ extension Store {
 /// Overview: where the month stands against the goal.
 struct MonthGoalCard: View {
     let goal: MonthGoal
+    var win: MonthWin? = nil
+    var still: Double? = nil
 
     var body: some View {
         let ratio = goal.target > 0 ? goal.spent / goal.target : 0
         let mark = goal.target > 0 ? goal.allowedToDate / goal.target : 0
         Section_(title: tr("Objectif du mois", "Monthly goal"), trailing: tr("−\(goal.percent) % vs mois dernier", "−\(goal.percent)% vs last month")) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
+                if let win { MonthWinBanner(win: win, still: still) }
                 HStack(alignment: .bottom, spacing: 24) {
                     ChartStat(label: tr("Dépensé ce mois", "Spent this month"), value: money(goal.spent), big: true)
                     ChartStat(label: tr("Prévu à ce jour", "Planned to date"), value: money(goal.allowedToDate))
