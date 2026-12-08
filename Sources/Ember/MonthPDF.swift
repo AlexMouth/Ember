@@ -23,18 +23,21 @@ struct MonthPDFData: Equatable {
     var subscription: SubscriptionValue?
     /// The month is not over yet.
     var inProgress: Bool
+    /// Notes written on days of the month, in date order.
+    var notes: [(day: String, text: String)] = []
 
     static func == (a: Self, b: Self) -> Bool {
         a.key == b.key && a.total == b.total && a.tokens == b.tokens && a.change == b.change && a.ais == b.ais
             && a.projects == b.projects && a.models == b.models && a.days.map(\.cost) == b.days.map(\.cost)
             && a.busiest?.cost == b.busiest?.cost && a.subscription == b.subscription && a.inProgress == b.inProgress
+            && a.notes.map { $0.day + $0.text } == b.notes.map { $0.day + $0.text }
     }
 
     var activeDays: Int { days.filter { $0.cost > 0 }.count }
 
     /// `rs`: every record; only those of the month (and of the month before, for the change) are used.
     nonisolated static func make(_ rs: [UsageRecord], month: Date, cost: (UsageRecord) -> Double,
-                                 aiName: (String) -> String, subscriptionPrice: Double = 0,
+                                 aiName: (String) -> String, subscriptionPrice: Double = 0, notes: [String: String] = [:],
                                  now: Date = Date(), calendar cal: Calendar = .current) -> MonthPDFData? {
         guard let interval = cal.dateInterval(of: .month, for: month) else { return nil }
         let fmt = Forecast.formatter(cal)
@@ -70,14 +73,15 @@ struct MonthPDFData: Equatable {
             models: parts(Store.breakdown(used, by: \.model, cost: cost), 6),
             busiest: days.max { $0.1 < $1.1 }.map { (date: $0.0, cost: $0.1) },
             subscription: subscriptionPrice > 0 && claude > 0 ? SubscriptionValue(price: subscriptionPrice, spent: claude) : nil,
-            inProgress: interval.contains(now))
+            inProgress: interval.contains(now),
+            notes: DayNotes.between(notes, from: fmt.string(from: interval.start), to: fmt.string(from: interval.end)))
     }
 }
 
 extension Store {
     func monthPDFData(_ month: Date) -> MonthPDFData? {
         MonthPDFData.make(records, month: month, cost: cost, aiName: providerName,
-                          subscriptionPrice: hidden.providers.contains("claude") ? 0 : subscriptionPrice)
+                          subscriptionPrice: hidden.providers.contains("claude") ? 0 : subscriptionPrice, notes: dayNotes)
     }
 
     /// The months a report can be made for: this one, then the last one.
@@ -116,13 +120,19 @@ enum MonthPDF {
 
     @MainActor
     static func write(_ data: MonthPDFData, to url: URL) throws {
-        let renderer = ImageRenderer(content: MonthPDFView(data: data).frame(width: size.width, height: size.height)
+        try write(page: MonthPDFView(data: data), title: "Ember — " + data.key, to: url)
+    }
+
+    /// Draws one A4 page into a PDF file.
+    @MainActor
+    static func write<Page: View>(page: Page, title: String, to url: URL) throws {
+        let renderer = ImageRenderer(content: page.frame(width: size.width, height: size.height)
             .environment(\.colorScheme, .light))
         renderer.proposedSize = ProposedViewSize(size)
         var ok = false
         renderer.render { _, draw in
             var box = CGRect(origin: .zero, size: size)
-            guard let ctx = CGContext(url as CFURL, mediaBox: &box, [kCGPDFContextTitle: "Ember — " + data.key,
+            guard let ctx = CGContext(url as CFURL, mediaBox: &box, [kCGPDFContextTitle: title,
                                                                     kCGPDFContextCreator: "Ember"] as CFDictionary) else { return }
             ctx.beginPDFPage(nil)
             draw(ctx)
@@ -204,6 +214,19 @@ struct MonthPDFView: View {
                 table(tr("Par projet", "By project"), data.projects)
             }
             table(tr("Par modèle", "By model"), data.models)
+            if !data.notes.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    heading(tr("Notes", "Notes"))
+                    ForEach(data.notes.prefix(8), id: \.day) { n in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(Day.date(n.day)?.formatted(Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated)) ?? n.day)
+                                .foregroundStyle(.secondary).frame(width: 48, alignment: .leading)
+                            Text(n.text).lineLimit(1)
+                        }
+                        .font(.system(size: 10))
+                    }
+                }
+            }
             Spacer(minLength: 0)
             Text(tr("Montants calculés par Ember à partir des journaux de tes IA, aux prix publics de l'API. Ce n'est pas une facture.", "Amounts computed by Ember from your AIs' logs, at public API prices. This is not an invoice."))
                 .font(.system(size: 8)).foregroundStyle(.secondary)
@@ -255,6 +278,8 @@ struct MonthPDFMenu<Label: View>: View {
             ForEach(store.reportMonths, id: \.month) { m in
                 Button(m.title) { store.exportMonthPDF(m.month) }
             }
+            Divider()
+            InvoiceMenu()
         } label: { label() }
     }
 }

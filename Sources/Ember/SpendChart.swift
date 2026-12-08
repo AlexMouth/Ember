@@ -159,6 +159,7 @@ struct SpendChart: View {
                     if styleOverride == nil { stylePicker }
                     Spacer(minLength: 0)
                     if style == .stacked || style == .focus { modePicker }
+                    if style == .stacked { DayNoteButton() }
                 }
                 switch style {
                 case .stacked: stackedView
@@ -229,6 +230,16 @@ struct SpendChart: View {
                         .accessibilityLabel(tr("Moyenne", "Average"))
                         .accessibilityValue(money(avg))
                 }
+                ForEach(noteBuckets(pts), id: \.date) { n in
+                    RuleMark(x: .value("Date", n.date, unit: unit))
+                        .foregroundStyle(Color.purple.opacity(0.45))
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                        .annotation(position: .top, spacing: 2) {
+                            Image(systemName: "note.text").font(.system(size: 9)).foregroundStyle(.purple)
+                        }
+                        .accessibilityLabel(tr("Note", "Note") + ", " + bucketText(n.date))
+                        .accessibilityValue(n.texts.joined(separator: ", "))
+                }
                 hoverRule(pts)
             }
             .chartForegroundStyleScale(domain: series.map(\.0), range: series.map(\.1))
@@ -236,6 +247,19 @@ struct SpendChart: View {
             .chartOverlay { hoverLayer($0, hover) }
             .frame(height: 220)
         }
+    }
+
+    /// The notes of the days the chart shows, gathered by bucket.
+    func noteBuckets(_ pts: [Pt]) -> [(date: Date, texts: [String])] {
+        guard !store.dayNotes.isEmpty, let first = pts.first?.date, let last = pts.last?.date else { return [] }
+        let cal = Calendar.current
+        let end = cal.dateInterval(of: unit, for: last)?.end ?? last
+        var out: [Date: [String]] = [:]
+        for n in DayNotes.between(store.dayNotes, from: Day.string(first), to: Day.string(end)) {
+            guard let d = Day.date(n.day) else { continue }
+            out[cal.dateInterval(of: unit, for: d)?.start ?? d, default: []].append(n.text)
+        }
+        return out.map { (date: $0.key, texts: $0.value) }.sorted { $0.date < $1.date }
     }
 
     func bucketText(_ d: Date) -> String {
@@ -251,7 +275,8 @@ struct SpendChart: View {
                 RuleMark(x: .value("Date", b, unit: unit)).foregroundStyle(Color.primary.opacity(0.25))
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
                         HoverTip(lines: (rows.count > 1 ? [("Total", money(rows.reduce(0) { $0 + $1.cost }))] : [])
-                                 + rows.map { ($0.source, money($0.cost)) },
+                                 + rows.map { ($0.source, money($0.cost)) }
+                                 + (noteBuckets(pts).first { $0.date == b }?.texts ?? []).map { (tr("Note", "Note"), String($0.prefix(40))) },
                                  title: bucketText(b))
                     }
             }
