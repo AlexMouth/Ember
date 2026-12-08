@@ -70,8 +70,10 @@ struct AlertsPane: View {
             }
             .disabled(budget <= 0)
         }
+        MonthGoalGroup()
         ProjectBudgetsGroup()
         ProviderBudgetsGroup()
+        EveningReportGroup()
         SettingsGroup(tr("Journée inhabituelle", "Unusual day"), footer: tr("Quand une journée coûte au moins 3 fois une journée habituelle, et plus de $10. Une fois par jour au plus, après 7 jours d'usage.", "When a day costs at least 3 times a usual day, and over $10. Once a day at most, after 7 days of use.")) {
             SettingsRow(symbol: "exclamationmark.triangle", title: tr("Prévenir d'une dépense inhabituelle", "Warn about unusual spend"),
                         detail: tr("Repère une IA qui tourne en boucle.", "Spots an AI stuck in a loop.")) {

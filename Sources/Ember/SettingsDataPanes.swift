@@ -285,6 +285,8 @@ struct SourcesPane: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
             }
         }
+        ProjectGroupsGroup()
+        DayNotesGroup()
         HiddenProjectsGroup()
         Text(tr("Ce qui est masqué est toujours lu et conservé, mais ne compte plus dans les totaux, les budgets ni l'export. Les quotas d'une IA masquée disparaissent aussi de la barre des menus et des alertes.", "Hidden items are still read and kept, but no longer count in totals, budgets or exports. A hidden AI's quotas also leave the menu bar and alerts."))
             .font(.caption).foregroundStyle(.secondary)

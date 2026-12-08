@@ -90,6 +90,8 @@ struct OverviewPage: View {
                     }
                 }
             }
+            if let goal = store.monthGoalStatus { MonthGoalCard(goal: goal) }
+            if let quiet = store.quietDays { QuietDaysCard(quiet: quiet) }
             let budgets = store.budgetsFollowed
             if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
             let aiBudgets = store.providerBudgetsFollowed
@@ -97,6 +99,10 @@ struct OverviewPage: View {
             PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis")
             SpendChart(data: data, ui: ui, stacked: true)
             Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)
+            if !store.projectGroups.isEmpty {
+                let groups = store.groupTotals(data)
+                if groups.contains(where: { !$0.name.isEmpty }) { ProjectGroupsCard(totals: groups) }
+            }
             let advice = store.modelAdvice(data)
             if advice.isWorthShowing { ModelAdviceCard(advice: advice) }
             let perMessage = store.messageCosts(data)

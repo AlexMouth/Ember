@@ -50,6 +50,10 @@ final class Store: ObservableObject {
     @Published var projectBudgets = ProjectBudgetDisk.load()
     /// Monthly budgets by AI id (see ProviderBudgets.swift).
     @Published var providerBudgets = ProviderBudgetDisk.load()
+    /// Group of each project, by project key (see ProjectGroups.swift).
+    @Published var projectGroups = ProjectGroupDisk.load()
+    /// A note written on a day, "yyyy-MM-dd" → text (see DayNotes.swift).
+    @Published var dayNotes = DayNoteDisk.load()
 
     @AppStorage("monthlyBudget") var monthlyBudget: Double = 0
     @AppStorage("liveClaude") var liveClaude = true
@@ -81,6 +85,10 @@ final class Store: ObservableObject {
     @AppStorage("sessionAlert") var sessionAlert = 20      // dollars in one hour for one conversation, 0 = off
     @AppStorage("sessionAlertSent") var sessionAlertSent = ""  // conversations told, one id a line
     @AppStorage("alertsPausedUntil") var alertsPausedUntil = 0.0  // seconds since 1970; alerts are muted before
+    @AppStorage("monthGoal") var monthGoal = 0  // % to spend less than last month, 0 = no goal
+    @AppStorage("eveningReport") var eveningReport = false  // summary of the day, in the evening
+    @AppStorage("eveningHour") var eveningHour = 20
+    @AppStorage("eveningSent") var eveningSent = ""  // last day told, yyyy-MM-dd
     @AppStorage("subscriptionPrice") var subscriptionPrice = 0.0  // Claude subscription, USD a month, 0 = not set
 
     @AppStorage("pricesAuto") var autoPrices = true
@@ -324,6 +332,7 @@ final class Store: ObservableObject {
         checkMonth()
         checkUnusual()
         checkSessions()
+        checkEvening()
         return false
     }
 
@@ -350,6 +359,8 @@ final class Store: ObservableObject {
         hidden = Hidden.load()
         projectBudgets = ProjectBudgetDisk.load()
         providerBudgets = ProviderBudgetDisk.load()
+        projectGroups = ProjectGroupDisk.load()
+        dayNotes = DayNoteDisk.load()
         HotKey.shared.start(HotKey.shared.action)
         objectWillChange.send()
         show(all)
