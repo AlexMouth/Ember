@@ -8,43 +8,115 @@ struct HeroFact {
     let title: String, value: String, symbol: String
     var sub: String = ""
     var change: ChangeText? = nil
-    /// Shown in a small panel while the pointer is over the figure, e.g. the exact count behind « 1,2G ».
-    var tip: [(String, String)] = []
+    /// Exact split shown in a bubble while the pointer is over the figure, behind a rounded « 1,2G ».
+    var tokens: TokenSplit? = nil
 }
 
-/// The exact token count of some records, then its split, for the hover panel of a « Tokens » figure.
-func tokenTip(_ rs: [UsageRecord]) -> [(String, String)] {
-    func n(_ v: Int) -> String { v.formatted(.number.locale(Lang.locale)) }
-    let input = rs.reduce(0) { $0 + $1.input }, output = rs.reduce(0) { $0 + $1.output }
-    let read = rs.reduce(0) { $0 + $1.cacheRead }, write = rs.reduce(0) { $0 + $1.cacheWrite }
-    return [(tr("Total", "Total"), n(input + output + read + write)),
-            (tr("Entrée", "Input"), n(input)), (tr("Sortie", "Output"), n(output)),
-            (tr("Cache lu", "Cache read"), n(read)), (tr("Cache écrit", "Cache write"), n(write))]
+/// Tokens of some records by kind, for the hover bubble of a « Tokens » figure.
+struct TokenSplit: Equatable {
+    var input = 0, output = 0, cacheRead = 0, cacheWrite = 0
+    var total: Int { input + output + cacheRead + cacheWrite }
+
+    static func of(_ rs: [UsageRecord]) -> TokenSplit {
+        rs.reduce(into: TokenSplit()) {
+            $0.input += $1.input; $0.output += $1.output
+            $0.cacheRead += $1.cacheRead; $0.cacheWrite += $1.cacheWrite
+        }
+    }
+
+    /// Kind, count and colour, in reading order.
+    var parts: [(name: String, value: Int, color: Color)] {
+        [(tr("Entrée", "Input"), input, .blue), (tr("Sortie", "Output"), output, .green),
+         (tr("Cache lu", "Cache read"), cacheRead, .purple), (tr("Cache écrit", "Cache write"), cacheWrite, .orange)]
+    }
+}
+
+/// The exact count in big, its split as one bar, then one row per kind with its share.
+struct TokenSplitView: View {
+    let split: TokenSplit
+
+    private func exact(_ n: Int) -> String { n.formatted(.number.locale(Lang.locale)) }
+    private func share(_ n: Int) -> String {
+        guard split.total > 0 else { return "—" }
+        let r = Double(n) / Double(split.total)
+        if n > 0, r < 0.001 { return "< 0,1 %".replacingOccurrences(of: ",", with: Lang.locale.decimalSeparator ?? ",") }
+        return r.formatted(.percent.precision(.fractionLength(r < 0.1 ? 1 : 0)).locale(Lang.locale))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(tr("Tokens · nombre exact", "Tokens · exact count").uppercased())
+                    .font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
+                Text(exact(split.total)).font(.system(size: 26, weight: .bold, design: .rounded))
+                    .monospacedDigit().tracking(-0.5).lineLimit(1)
+            }
+            bar
+            VStack(spacing: 8) {
+                ForEach(split.parts, id: \.name) { p in
+                    HStack(spacing: 8) {
+                        Circle().fill(p.color).frame(width: 8, height: 8)
+                        Text(p.name).font(.callout).foregroundStyle(.secondary)
+                        Spacer(minLength: 16)
+                        Text(exact(p.value)).font(.callout.weight(.semibold)).monospacedDigit()
+                        Text(share(p.value)).font(.caption).foregroundStyle(.tertiary).monospacedDigit()
+                            .frame(width: 46, alignment: .trailing)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 290)
+    }
+
+    /// One capsule cut in four, 2 pt apart; a kind that is used keeps at least a sliver.
+    private var bar: some View {
+        GeometryReader { geo in
+            let used = split.parts.filter { $0.value > 0 }
+            let room = max(0, geo.size.width - CGFloat(max(0, used.count - 1)) * 2)
+            HStack(spacing: 2) {
+                ForEach(used, id: \.name) { p in
+                    Capsule().fill(p.color.gradient)
+                        .frame(width: max(4, room * CGFloat(p.value) / CGFloat(max(1, split.total))))
+                }
+            }
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
+    }
 }
 
 /// Tracks the pointer over one figure (`@State` does not build here).
 private final class HoverFlag: ObservableObject { @Published var on = false }
 
-/// Wraps a figure so its `tip` shows just above it (inside the card, so the next card cannot cover it) while the pointer is over it.
+/// Wraps a figure: a soft highlight while the pointer is over it and, when it has a split, a bubble above it.
+/// A real popover, not an overlay: the glass card clips anything drawn past its edges.
 private struct FactHover<Content: View>: View {
-    let tip: [(String, String)]
+    let split: TokenSplit?
     @ViewBuilder let content: Content
     @StateObject private var hover = HoverFlag()
+    @StateObject private var shown = HoverFlag()
     var body: some View {
         content
+            .padding(6)
+            .background(Color.primary.opacity(hover.on && split != nil ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .padding(-6)
             .contentShape(Rectangle())
-            .onHover { hover.on = $0 }
-            .overlay(alignment: .topLeading) {
-                if hover.on, !tip.isEmpty {
-                    HoverTip(lines: tip, title: tr("Nombre exact", "Exact count"))
-                        .fixedSize()
-                        .alignmentGuide(.top) { $0[.bottom] + 8 }
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
+            .onHover { inside in
+                guard split != nil else { return }
+                hover.on = inside
+                if inside {
+                    // A short wait, so a pointer only passing by does not open it.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { if hover.on { shown.on = true } }
+                } else {
+                    shown.on = false
                 }
             }
-            .zIndex(hover.on ? 1 : 0)
-            .animation(.easeOut(duration: 0.12), value: hover.on)
+            .animation(.easeOut(duration: 0.15), value: hover.on)
+            .popover(isPresented: $shown.on, arrowEdge: .top) {
+                if let split { TokenSplitView(split: split) }
+            }
     }
 }
 
@@ -76,7 +148,7 @@ struct Hero: View {
                 HStack(alignment: .top, spacing: 0) {
                     ForEach(Array(facts.enumerated()), id: \.offset) { i, f in
                         if i > 0 { Divider().frame(height: 44).padding(.horizontal, 14) }
-                        FactHover(tip: f.tip) { fact(f) }
+                        FactHover(split: f.tokens) { fact(f) }
                     }
                 }
             }

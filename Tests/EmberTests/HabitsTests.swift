@@ -105,9 +105,9 @@ import Testing
     @Test func theTokenTipGivesTheExactCountAndItsSplit() {
         let rs = [UsageRecord(provider: "claude", model: "m", project: "p", day: "2026-11-01", input: 1_200, output: 34, cacheRead: 1_000_000, cacheWrite: 5),
                   UsageRecord(provider: "codex", model: "m", project: "p", day: "2026-11-02", input: 800, output: 66)]
-        let tip = tokenTip(rs)
-        #expect(tip.count == 5)
-        let digits = tip.map { $0.1.filter(\.isNumber) }
-        #expect(digits == ["1002105", "2000", "100", "1000000", "5"])
+        let split = TokenSplit.of(rs)
+        #expect(split == TokenSplit(input: 2_000, output: 100, cacheRead: 1_000_000, cacheWrite: 5))
+        #expect(split.total == 1_002_105)
+        #expect(split.parts.map(\.value) == [2_000, 100, 1_000_000, 5])
     }
 }
