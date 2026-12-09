@@ -130,7 +130,8 @@ enum MonthPDF {
             .environment(\.colorScheme, .light))
         renderer.proposedSize = ProposedViewSize(size)
         var ok = false
-        renderer.render { _, draw in
+        // A PDF is a file the user asked for: it keeps the real amounts, even in discreet mode.
+        Discreet.plain { renderer.render { _, draw in
             var box = CGRect(origin: .zero, size: size)
             guard let ctx = CGContext(url as CFURL, mediaBox: &box, [kCGPDFContextTitle: title,
                                                                     kCGPDFContextCreator: "Ember"] as CFDictionary) else { return }
@@ -139,7 +140,7 @@ enum MonthPDF {
             ctx.endPDFPage()
             ctx.closePDF()
             ok = true
-        }
+        } }
         if !ok { throw Failed() }
     }
 }

@@ -1,0 +1,40 @@
+import SwiftUI
+
+/// Hides every amount on screen, for a shared screen or a presentation. Tokens, percentages and
+/// dates stay visible. Reports written to a file (PDF) keep the real amounts.
+enum Discreet {
+    static let key = "discreet"
+    static let mask = "$ •••"
+    /// True while a PDF is drawn: it is a file the user asked for, not the screen.
+    @TaskLocal static var printing = false
+
+    /// Set by tests instead of the saved setting.
+    @TaskLocal static var forced: Bool?
+
+    static var hides: Bool { !printing && (forced ?? UserDefaults.standard.bool(forKey: key)) }
+
+    /// Runs `body` with the real amounts, for a file the user asked for.
+    static func plain<T>(_ body: () throws -> T) rethrows -> T { try $printing.withValue(true, operation: body) }
+}
+
+extension Store {
+    var discreet: Bool { UserDefaults.standard.bool(forKey: Discreet.key) }
+
+    func toggleDiscreet() {
+        objectWillChange.send()
+        UserDefaults.standard.set(!discreet, forKey: Discreet.key)
+    }
+}
+
+/// The eye button that hides or shows the amounts.
+struct DiscreetButton: View {
+    @EnvironmentObject var store: Store
+
+    var body: some View {
+        let on = store.discreet
+        let title = on ? tr("Afficher les montants", "Show amounts") : tr("Masquer les montants", "Hide amounts")
+        Button { store.toggleDiscreet() } label: { Image(systemName: on ? "eye.slash.fill" : "eye") }
+            .foregroundStyle(on ? Color.orange : Color.secondary)
+            .help(title).accessibilityLabel(title)
+    }
+}
