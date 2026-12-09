@@ -3,7 +3,8 @@ import ServiceManagement
 import SwiftUI
 
 func money(_ v: Double) -> String {
-    v >= 100 ? String(format: "$%.0f", v) : String(format: "$%.2f", v)
+    if Discreet.hides { return Discreet.mask }
+    return v >= 100 ? String(format: "$%.0f", v) : String(format: "$%.2f", v)
 }
 
 /// One decimal: "1,8" in French, "1.8" in English, "−37,0", and "+3,2" when signed.

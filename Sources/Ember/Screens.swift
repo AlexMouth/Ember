@@ -105,6 +105,8 @@ struct OverviewPage: View {
                 let groups = store.groupTotals(data)
                 if groups.contains(where: { !$0.name.isEmpty }) { ProjectGroupsCard(totals: groups) }
             }
+            let hourGrid = store.hourGrid(ui.filter(provider: nil))
+            if hourGrid.isWorthShowing { HourHeatmapCard(grid: hourGrid) }
             let advice = store.modelAdvice(data)
             if advice.isWorthShowing { ModelAdviceCard(advice: advice) }
             let perMessage = store.messageCosts(data)
@@ -113,6 +115,8 @@ struct OverviewPage: View {
             if cache.isWorthShowing { CacheSavingsCard(savings: cache) }
             let weeks = store.projectWeeks
             if !weeks.isEmpty { ProjectWeeksCard(rows: weeks) }
+            let priceChanges = store.priceChanges
+            if !priceChanges.isEmpty { PriceHistoryCard(changes: priceChanges) }
         }
     }
 }
@@ -189,6 +193,8 @@ struct ProviderPage: View {
                 if advice.isWorthShowing { ModelAdviceCard(advice: advice) }
             }
             TokenBreakdown(data: data)
+            let hourGrid = store.hourGrid(ui.filter(provider: id))
+            if hourGrid.isWorthShowing { HourHeatmapCard(grid: hourGrid, tint: color(for: id)) }
             if SessionInfo.providers.contains(id) { SessionHistory(ui: ui, list: ui.sessions, provider: id) }
         }
     }

@@ -195,6 +195,7 @@ struct DashboardView: View {
                 }
                 if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
                 ToolbarItemGroup {
+                    DiscreetButton()
                     Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
                     Button {
                         ui.export = ExportOptions(period: ui.period, provider: provider, model: ui.model, project: ui.project)

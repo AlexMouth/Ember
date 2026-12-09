@@ -131,5 +131,5 @@ struct MessageCostCard: View {
 
 /// Small amounts keep a third decimal: "$0.042" rather than "$0.04".
 func cents(_ v: Double) -> String {
-    v >= 1 ? money(v) : String(format: "$%.3f", v)
+    v >= 1 || Discreet.hides ? money(v) : String(format: "$%.3f", v)
 }

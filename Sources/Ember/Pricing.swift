@@ -282,10 +282,13 @@ final class Pricing: @unchecked Sendable {
     }
 
     /// Uses the price in force on the record's day, raised for its long or fast requests (see `SpecialPrice`).
-    func cost(_ r: UsageRecord) -> Double {
+    func cost(_ r: UsageRecord) -> Double { cost(r, at: nil) }
+
+    /// Same, at `price` instead of the one in force on the record's day (to compare two prices).
+    func cost(_ r: UsageRecord, at price: Price?) -> Double {
         // Subscription / local models without a price list count as 0.
         guard let res = lookup(r.model) else { return 0 }
-        let p = res.price(on: r.day)
+        let p = price ?? res.price(on: r.day)
         let x = r.extra.flatMap { SpecialPrice.applies(to: res) ? $0 : nil } ?? ExtraTokens()
         return ((Double(r.input) + x.input) * p.input + (Double(r.output) + x.output) * p.output
             + (Double(r.cacheRead) + x.cacheRead) * p.cacheRead

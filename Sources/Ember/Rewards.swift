@@ -149,7 +149,7 @@ extension Store {
     /// Last month, when it met the goal and the new month is less than a week old.
     func monthWin(_ r: RewardsState?, goal: MonthGoal?, now: Date = Date()) -> MonthWin? {
         let cal = Calendar.current
-        guard cal.component(.day, from: now) <= 7, let r, let goal,
+        guard cal.component(.day, from: now) <= 7, let r, goal != nil,
               let last = cal.date(byAdding: .month, value: -1, to: now) else { return nil }
         let key = String(Forecast.formatter(cal).string(from: last).prefix(7))
         guard r.kept.last == key else { return nil }
