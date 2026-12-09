@@ -72,13 +72,15 @@ struct PriceHistoryCard: View {
 
     func row(_ c: PriceChange) -> some View {
         let up = c.effect > 0.005 || (abs(c.effect) <= 0.005 && c.outputChange > 0)
+        let input: String = tr("entrée ", "input ") + rate(c.old.input) + " → " + rate(c.new.input)
+        let output: String = tr("sortie ", "output ") + rate(c.old.output) + " → " + rate(c.new.output)
+        let detail: String = [dayText(c.day), input, output].joined(separator: " · ")
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: up ? "arrow.up.right.circle.fill" : "arrow.down.right.circle.fill")
                 .foregroundStyle(up ? Color.red : Color.green).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(c.model).font(.callout.weight(.medium)).lineLimit(1)
-                Text(dayText(c.day) + " · " + tr("entrée ", "input ") + rate(c.old.input) + " → " + rate(c.new.input)
-                     + " · " + tr("sortie ", "output ") + rate(c.old.output) + " → " + rate(c.new.output))
+                Text(detail)
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
