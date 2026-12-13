@@ -69,7 +69,7 @@ final class DashState: ObservableObject {
 
     var isFiltered: Bool { model != nil || project != nil }
     /// Agent shown alone, if any.
-    var provider: String? { sel == nil || sel == "overview" || sel == "sources" || sel == "compare" ? nil : sel }
+    var provider: String? { sel == nil || sel == "overview" || sel == "sources" || sel == "compare" || sel == "analyses" ? nil : sel }
 
     func filter(provider: String?) -> UsageFilter { period.filter(provider: provider, model: model, project: project) }
 }
@@ -93,7 +93,7 @@ struct DashboardView: View {
         SavedView.page(ui.sel, providers: store.providers, quotas: Set(store.quotas.map(\.provider)),
                        hidden: store.hidden.providers, loaded: store.lastRefresh != nil)
     }
-    var provider: String? { sel == "overview" || sel == "compare" ? nil : ui.provider }
+    var provider: String? { sel == "overview" || sel == "compare" || sel == "analyses" ? nil : ui.provider }
 
     var data: [UsageRecord] {
         store.filtered(ui.filter(provider: provider))
@@ -117,6 +117,7 @@ struct DashboardView: View {
         switch sel {
         case "overview": return tr("Aperçu", "Overview")
         case "sources": return tr("Sources détectées", "Sources found")
+        case "analyses": return tr("Analyses", "Analyses")
         case "compare": return tr("Comparer deux périodes", "Compare two periods")
         default: return store.providerName(sel)
         }
@@ -127,7 +128,8 @@ struct DashboardView: View {
             List {
                 brand
                 row("overview", tr("Aperçu", "Overview"), "square.grid.2x2.fill", money(store.totalCost(store.filtered(ui.period.filter()))), .orange)
-                row("compare", tr("Comparer", "Compare"), "arrow.left.arrow.right", "", .blue)
+                row("analyses", tr("Analyses", "Analyses"), "chart.xyaxis.line", "", .gray)
+                row("compare", tr("Comparer", "Compare"), "arrow.left.arrow.right", "", .gray)
                 if !withQuota.isEmpty {
                     SwiftUI.Section(tr("Abonnements", "Subscriptions")) {
                         ForEach(withQuota) { p in
@@ -174,6 +176,7 @@ struct DashboardView: View {
                     switch sel {
                     case "overview": OverviewPage(data: data, ui: ui)
                     case "sources": SourcesView(period: ui.period)
+                    case "analyses": AnalysesPage(data: data, ui: ui)
                     case "compare": ComparePage()
                     default:
                         if store.lastRefresh == nil, store.quotas(for: sel).isEmpty { ReadingPage() }

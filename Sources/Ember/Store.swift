@@ -86,7 +86,8 @@ final class Store: ObservableObject {
     @AppStorage("sessionAlert") var sessionAlert = 20      // dollars in one hour for one conversation, 0 = off
     @AppStorage("sessionAlertSent") var sessionAlertSent = ""  // conversations told, one id a line
     @AppStorage("longAlert") var longAlert = LongConversation.defaultLimit  // thousands of tokens in one conversation, 0 = off
-    @AppStorage("longAlertSent") var longAlertSent = ""  // long conversations told, one id a line
+    @AppStorage("longAlertSent") var longAlertSent = ""
+    @AppStorage("homeLayout") var homeLayout = ""  // order and hidden cards of the home page, see HomeLayout  // long conversations told, one id a line
     @AppStorage("cacheAlert") var cacheAlert = true  // the prompt cache of a big conversation has run out
     @AppStorage("cacheAlertSent") var cacheAlertSent = ""  // pauses told, one id a line
     @AppStorage("parallelAlert") var parallelAlert = ParallelRun.defaultCount  // conversations at once, 0 = off
