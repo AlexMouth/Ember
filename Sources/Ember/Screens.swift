@@ -66,8 +66,12 @@ struct OverviewPage: View {
 
     var body: some View {
         let changes = store.changes(ui.period, model: ui.model, project: ui.project)
+        let layout = HomeLayout(store.homeLayout)
+        let summary = HomeSummary.sentence(month: store.monthCost, lastMonth: HomeSummary.lastMonthSoFar(store.records, cost: store.cost),
+                                           projection: store.monthProjection, budget: store.monthlyBudget)
         VStack(alignment: .leading, spacing: gridSpacing) {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
+            HomeSummaryLine(text: summary)
             Hero(caption: tr("Dépense équiv. API · ", "Spend, API equiv. · ") + ui.period.heroName,
                  value: money(store.totalCost(data)), change: changes?.cost, tint: .orange,
                  series: store.dailyCosts(data, period: ui.period),
@@ -77,46 +81,68 @@ struct OverviewPage: View {
                     HeroFact(title: tr("Projection du mois", "Month projection"), value: money(store.monthProjection), symbol: "calendar", sub: forecastSub),
                  ])
             PriceNotice(data: data)
-            if let value = store.subscriptionValue { SubscriptionValueCard(value: value) }
+            ForEach(layout.visible) { card in
+                section(card).homeCardMenu(card, $store.homeLayout)
+            }
+            if !layout.hidden.isEmpty {
+                HiddenCardsBar(hidden: layout.order.filter { layout.hidden.contains($0) }) {
+                    var l = layout; l.hidden = []; store.homeLayout = l.text
+                }
+            }
+        }
+    }
+
+    @ViewBuilder func section(_ card: HomeCard) -> some View {
+        switch card {
+        case .lookout:
+            let items = store.lookout(data)
+            if !items.isEmpty { LookoutCard(items: items) { ui.sel = "analyses" } }
+        case .limits:
             let provs = Array(Set(store.quotas.map(\.provider))).sorted()
             if !provs.isEmpty {
-                PageHeading(title: tr("Limites des abonnements", "Subscription limits"), symbol: "gauge.with.dots.needle.50percent")
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: gridSpacing), GridItem(.flexible(), spacing: gridSpacing)],
-                          alignment: .leading, spacing: gridSpacing) {
-                    ForEach(provs, id: \.self) { pid in
-                        if let q = primaryQuota(store.quotas(for: pid)) {
-                            QuotaPanel(info: store.info(q), height: 130)
+                VStack(alignment: .leading, spacing: gridSpacing) {
+                    PageHeading(title: tr("Limites des abonnements", "Subscription limits"), symbol: "gauge.with.dots.needle.50percent")
+                    LazyVGrid(columns: Self.twoColumns, alignment: .leading, spacing: gridSpacing) {
+                        ForEach(provs, id: \.self) { pid in
+                            if let q = primaryQuota(store.quotas(for: pid)) {
+                                QuotaPanel(info: store.info(q), height: 130)
+                            }
                         }
                     }
                 }
             }
-            let rewards = store.rewards
-            if let goal = store.monthGoalStatus { MonthGoalCard(goal: goal, win: store.monthWin(rewards, goal: goal)) }
-            if let quiet = store.quietDays { QuietDaysCard(quiet: quiet) }
-            if let rewards { RewardsCard(state: rewards) }
-            let budgets = store.budgetsFollowed
-            if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
-            let aiBudgets = store.providerBudgetsFollowed
-            if !aiBudgets.isEmpty { ProjectBudgetsCard(budgets: aiBudgets, title: tr("Budgets par IA", "AI budgets")) }
-            PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis")
-            SpendChart(data: data, ui: ui, stacked: true)
-            Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)
-            if !store.projectGroups.isEmpty {
-                let groups = store.groupTotals(data)
-                if groups.contains(where: { !$0.name.isEmpty }) { ProjectGroupsCard(totals: groups) }
+        case .value:
+            if let value = store.subscriptionValue { SubscriptionValueCard(value: value) }
+        case .small:
+            smallCards
+        case .money:
+            VStack(alignment: .leading, spacing: gridSpacing) {
+                PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis")
+                SpendChart(data: data, ui: ui, stacked: true)
+                Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)
             }
-            let hourGrid = store.hourGrid(ui.filter(provider: nil))
-            if hourGrid.isWorthShowing { HourHeatmapCard(grid: hourGrid) }
-            let advice = store.modelAdvice(data)
-            if advice.isWorthShowing { ModelAdviceCard(advice: advice) }
-            let perMessage = store.messageCosts(data)
-            if !perMessage.isEmpty { MessageCostCard(rows: perMessage) }
-            let cache = store.cacheSavings(data)
-            if cache.isWorthShowing { CacheSavingsCard(savings: cache) }
-            let weeks = store.projectWeeks
-            if !weeks.isEmpty { ProjectWeeksCard(rows: weeks) }
-            let priceChanges = store.priceChanges
-            if !priceChanges.isEmpty { PriceHistoryCard(changes: priceChanges) }
+        case .analyses:
+            AnalysesLinkCard { ui.sel = "analyses" }
+        }
+    }
+
+    static let twoColumns = [GridItem(.flexible(), spacing: gridSpacing, alignment: .top), GridItem(.flexible(), spacing: gridSpacing, alignment: .top)]
+
+    /// Goal, quiet days, badges and budgets, two per row.
+    @ViewBuilder var smallCards: some View {
+        let rewards = store.rewards
+        let goal = store.monthGoalStatus
+        let quiet = store.quietDays
+        let budgets = store.budgetsFollowed
+        let aiBudgets = store.providerBudgetsFollowed
+        if goal != nil || quiet != nil || rewards != nil || !budgets.isEmpty || !aiBudgets.isEmpty {
+            LazyVGrid(columns: Self.twoColumns, alignment: .leading, spacing: gridSpacing) {
+                if let goal { MonthGoalCard(goal: goal, win: store.monthWin(rewards, goal: goal)) }
+                if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
+                if !aiBudgets.isEmpty { ProjectBudgetsCard(budgets: aiBudgets, title: tr("Budgets par IA", "AI budgets")) }
+                if let quiet { QuietDaysCard(quiet: quiet) }
+                if let rewards { RewardsCard(state: rewards) }
+            }
         }
     }
 }

@@ -378,7 +378,7 @@ import Testing
                     "hidden", "projectBudgets", "projectBudgetsSent", "providerBudgets", "providerBudgetsSent", "weekReport", "weekReportSent", "unusualAlert", "unusualSent",
                     "monthReport", "monthReportSent", "sessionAlert", "sessionAlertSent", "subscriptionPrice",
                     "longAlert", "longAlertSent", "cacheAlert", "cacheAlertSent", "parallelAlert", "parallelAlertSent", "renewDay", "renewSent",
-                    "alertsPausedUntil", "popQuotas", "popSessions", "popSpend", "popWeek", "popAgents"], d = UserDefaults.standard
+                    "alertsPausedUntil", "popQuotas", "popSessions", "popSpend", "popWeek", "popAgents", "homeLayout"], d = UserDefaults.standard
         let old = keys.map { d.object(forKey: $0) }
         defer { for (k, v) in zip(keys, old) { d.set(v, forKey: k) } }
         body()
