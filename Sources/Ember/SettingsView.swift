@@ -17,6 +17,7 @@ final class SettingsFlags: ObservableObject {
     @Published var pricesReloaded = false
     @Published var noticeTesting = false
     @Published var noticeTested = false
+    @Published var alertLogAll = false
     /// `--settings-pane <name>` opens a given pane (used for screenshots).
     @Published var pane: SettingsPage? = CommandLine.arguments.firstIndex(of: "--settings-pane")
         .flatMap { $0 + 1 < CommandLine.arguments.count ? SettingsPage(rawValue: CommandLine.arguments[$0 + 1]) : nil } ?? .general

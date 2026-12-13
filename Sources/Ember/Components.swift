@@ -153,6 +153,8 @@ struct QuotaMissing: View {
 /// The Claude Code conversation in progress (or the latest one).
 struct SessionCard: View {
     let s: SessionInfo
+    /// Size, in thousands of tokens, above which a live conversation shows a hint; 0 hides it.
+    var longLimit = 0
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -179,6 +181,7 @@ struct SessionCard: View {
                 Spacer()
                 Text(s.model).lineLimit(1).foregroundStyle(.tertiary)
             }.font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+            if s.isLive && LongConversation.isLong(s, limit: longLimit) { LongConversationHint(s: s) }
         }
         .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12)
     }
@@ -211,7 +214,7 @@ struct SessionHistory: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(shown) { s in
-                        row(s)
+                        curveButton(s)
                         if s.id != shown.last?.id { Divider() }
                     }
                     if all.count > ListLength.start {
@@ -259,6 +262,20 @@ struct SessionHistory: View {
         }
     }
 
+    /// A click on a conversation shows the price of each of its messages.
+    @ViewBuilder private func curveButton(_ s: SessionInfo) -> some View {
+        if (s.curve?.count ?? 0) >= 2 {
+            Button { list.curveOf = s.id } label: { row(s).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .help(tr("Voir le prix de chaque message", "See the price of each message"))
+                .accessibilityHint(tr("Affiche le prix de chaque message.", "Shows the price of each message."))
+                .popover(isPresented: Binding(get: { list.curveOf == s.id }, set: { if !$0 && list.curveOf == s.id { list.curveOf = nil } }),
+                         arrowEdge: .trailing) { SessionCurveView(s: s) }
+        } else {
+            row(s)
+        }
+    }
+
     private func row(_ s: SessionInfo) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
@@ -301,6 +318,8 @@ final class SessionListState: ObservableObject {
     /// Told when the order changes, to keep it.
     var sortChanged: (() -> Void)?
     @Published var query = "" { didSet { if query != oldValue { count = ListLength.start } } }
+    /// Conversation whose price curve is open.
+    @Published var curveOf: String?
 
     var isSearching: Bool { query.contains { !$0.isWhitespace } }
 }
@@ -353,14 +372,22 @@ struct LiveSessions: View {
     let sessions: [SessionInfo]
     /// In the window there is room for the model; the popover keeps it in the tooltip.
     var showModel = false
+    /// Spend per minute of them all; read from the store when not given.
+    var perMinute: Double? = nil
     static let shown = 5
 
     var body: some View {
+        let rate = perMinute ?? store.parallelRate(sessions)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(Color.green).frame(width: 7, height: 7)
                 Text(tr("Sessions en cours", "Current sessions")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
+                if let rate, rate > 0 {
+                    Label(cents(rate) + tr(" /min", "/min"), systemImage: "speedometer").labelStyle(.titleAndIcon)
+                        .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.orange)
+                        .help(tr("Ce que coûtent ces sessions ensemble, par minute, sur les 10 dernières minutes.", "What these sessions cost together, per minute, over the last 10 minutes."))
+                }
                 Text(money(sessions.reduce(0) { $0 + $1.cost })).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
                     .help(tr("Coût total des sessions en cours", "Total cost of the current sessions"))
             }

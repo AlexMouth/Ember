@@ -12,7 +12,7 @@ enum SettingsBackup {
         "monthlyBudget", "subscriptionPrice", "liveClaude", "refreshMinutes", "pricesAuto",
         "menuProvider", "menuMode", "menuTint", "menuGauge",
         "popQuotas", "popSessions", "popSpend", "popWeek", "popAgents",
-        "weekReport", "monthReport", "unusualAlert", "sessionAlert", "budgetForecast",
+        "weekReport", "monthReport", "unusualAlert", "sessionAlert", "longAlert", "cacheAlert", "parallelAlert", "renewDay", "budgetForecast",
         "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack",
         "spendStyle", HotKey.preference, Hidden.key, ProjectBudgetDisk.budgets, ProviderBudgetDisk.budgets,
         ProjectGroupDisk.key, DayNoteDisk.key, "monthGoal", "eveningReport", "eveningHour",

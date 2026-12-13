@@ -85,6 +85,14 @@ final class Store: ObservableObject {
     @AppStorage("monthReportSent") var monthReportSent = ""  // last month told, yyyy-MM
     @AppStorage("sessionAlert") var sessionAlert = 20      // dollars in one hour for one conversation, 0 = off
     @AppStorage("sessionAlertSent") var sessionAlertSent = ""  // conversations told, one id a line
+    @AppStorage("longAlert") var longAlert = LongConversation.defaultLimit  // thousands of tokens in one conversation, 0 = off
+    @AppStorage("longAlertSent") var longAlertSent = ""  // long conversations told, one id a line
+    @AppStorage("cacheAlert") var cacheAlert = true  // the prompt cache of a big conversation has run out
+    @AppStorage("cacheAlertSent") var cacheAlertSent = ""  // pauses told, one id a line
+    @AppStorage("parallelAlert") var parallelAlert = ParallelRun.defaultCount  // conversations at once, 0 = off
+    @AppStorage("parallelAlertSent") var parallelAlertSent = 0.0  // seconds since 1970 of the last one told
+    @AppStorage("renewDay") var renewDay = 0  // day of the month the Claude subscription renews, 0 = not set
+    @AppStorage("renewSent") var renewSent = ""  // renewal told, yyyy-MM-dd
     @AppStorage("alertsPausedUntil") var alertsPausedUntil = 0.0  // seconds since 1970; alerts are muted before
     @AppStorage("monthGoal") var monthGoal = 0  // % to spend less than last month, 0 = no goal
     @AppStorage("badgesEarned") var badgesEarned = ""  // JSON: badge id → when it was won (0 = before badges existed)
@@ -98,6 +106,10 @@ final class Store: ObservableObject {
     /// Why the last price update failed, nil when it did not.
     @Published var pricesProblem: String?
     private var pricesTried = Date.distantPast
+
+    /// Alerts received, newest first (see `AlertLog`).
+    @Published var alertLog: [AlertLogEntry] = []
+    let alertLogDisk: AlertLogDisk
 
     /// Why the last notification could not be shown, nil when it was.
     @Published var noticeProblem: String?
@@ -149,6 +161,8 @@ final class Store: ObservableObject {
         self.disk = disk
         self.cache = cache ?? (start ? FileCache() : FileCache(url: disk.url.deletingLastPathComponent().appendingPathComponent("scan-cache.json")))
         lastScan = LastScanDisk(url: disk.url.deletingLastPathComponent().appendingPathComponent("last-scan.json"))
+        alertLogDisk = AlertLogDisk(url: disk.url.deletingLastPathComponent().appendingPathComponent("alerts.json"))
+        alertLog = alertLogDisk.load()
         started = start
         for x in disk.load() { index[x.key] = x }
         guard start else { rebuildQuotas(); return }
@@ -334,6 +348,10 @@ final class Store: ObservableObject {
         checkMonth()
         checkUnusual()
         checkSessions()
+        checkLongConversations()
+        checkCacheExpiry()
+        checkParallel()
+        checkRenewal()
         checkEvening()
         checkNewAIs()
         checkRewards()
@@ -780,7 +798,7 @@ final class Store: ObservableObject {
         sending[notice.id] = Date()
         notify(notice) { [weak self] result in
             self?.sending[notice.id] = nil
-            if result == .sent { sent() }
+            if result == .sent { sent(); self?.logAlert(notice) }
         }
     }
 
