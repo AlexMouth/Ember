@@ -90,6 +90,7 @@ struct AlertsPane: View {
                 .labelsHidden().fixedSize()
             }
         }
+        .advancedOnly()
         SettingsGroup(tr("Conversation très longue", "Very long conversation"), footer: tr("Plus une conversation est longue, plus chaque message coûte cher : l'IA relit tout à chaque fois. Ember prévient une fois par conversation, et le rappelle dans la carte de la session en cours.", "The longer a conversation, the more each message costs: the AI rereads all of it every time. Ember warns once per conversation, and reminds you on the current session card.")) {
             SettingsRow(symbol: "text.line.last.and.arrowtriangle.forward", title: tr("Prévenir au-delà de", "Warn above"),
                         detail: tr("Conseille de repartir sur une conversation neuve.", "Suggests starting a fresh conversation.")) {
@@ -100,12 +101,14 @@ struct AlertsPane: View {
                 .labelsHidden().fixedSize()
             }
         }
+        .advancedOnly()
         SettingsGroup(tr("Cache expiré", "Expired cache"), footer: tr("Claude garde une conversation en mémoire 5 minutes (parfois 1 heure). Après une pause plus longue, le message suivant lui fait tout relire, bien plus cher. Seulement pour les longues conversations de Claude, une fois par pause.", "Claude keeps a conversation in memory for 5 minutes (sometimes 1 hour). After a longer pause, the next message makes it reread everything, at a much higher price. Only for long Claude conversations, once per pause.")) {
             SettingsRow(symbol: "clock.badge.exclamationmark", title: tr("Prévenir quand le cache expire", "Warn when the cache expires"),
                         detail: tr("Dit combien coûtera le prochain message.", "Tells what the next message will cost.")) {
                 Toggle(tr("Prévenir quand le cache expire", "Warn when the cache expires"), isOn: store.$cacheAlert).labelsHidden().toggleStyle(.switch)
             }
         }
+        .advancedOnly()
         SettingsGroup(tr("Plusieurs IA en même temps", "Several AIs at once"), footer: tr("Ember additionne ce que coûtent toutes les conversations en cours, par minute. Une alerte toutes les 2 heures au plus.", "Ember adds up what all current conversations cost, per minute. One alert every 2 hours at most.")) {
             SettingsRow(symbol: "square.stack.3d.up", title: tr("Prévenir à partir de", "Warn from"),
                         detail: tr("Conversations en cours au même moment.", "Conversations running at the same time.")) {
@@ -116,6 +119,7 @@ struct AlertsPane: View {
                 .labelsHidden().fixedSize()
             }
         }
+        .advancedOnly()
         SettingsGroup(tr("Bilan de la semaine", "Weekly summary"), footer: tr("Envoyé le lundi à partir de 8 h, ou plus tard dans la semaine si ton Mac était éteint. Une semaine sans dépense n'a pas de bilan.", "Sent on Monday from 8 AM, or later in the week if your Mac was off. A week with no spend has no summary.")) {
             SettingsRow(symbol: "calendar", title: tr("Recevoir le bilan de la semaine", "Get the weekly summary"),
                         detail: tr("Dépense du lundi au dimanche, évolution et projet principal.", "Spend from Monday to Sunday, trend and top project.")) {

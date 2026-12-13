@@ -337,6 +337,10 @@ struct AboutPane: View {
         SettingsGroup(tr("Confidentialité", "Privacy")) {
             SettingsRow(symbol: "lock.shield", tint: .green, title: tr("Calculé sur ton Mac", "Computed on your Mac"),
                         detail: tr("Ember ne contacte que GitHub, pour ses mises à jour, et models.dev, pour les prix, sans envoyer tes données d'usage. Pour lire le quota Claude, il lance Claude Code, qui communique avec Anthropic.", "Ember only contacts GitHub, for its updates, and models.dev, for prices, without sending your usage data. To read the Claude quota, it runs Claude Code, which talks to Anthropic."))
+            SettingsRow(symbol: "hand.wave", tint: .orange, title: tr("Présentation d'Ember", "Ember tour"),
+                        detail: tr("Les quatre écrans du premier lancement : tes IA, le budget, la flamme.", "The four first-launch screens: your AIs, the budget, the flame.")) {
+                Button(tr("Revoir", "Show again")) { AppDelegate.current?.showWelcome() }
+            }
             SettingsRow(symbol: "chevron.left.forwardslash.chevron.right", title: tr("Code source", "Source code")) {
                 Link("GitHub", destination: URL(string: "https://github.com/AlexMouth/Ember")!)
             }

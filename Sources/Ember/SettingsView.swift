@@ -37,6 +37,11 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .about: tr("À propos", "About")
         }
     }
+
+    /// Pages shown only with « Avancé » on: details most people never need.
+    var advanced: Bool { self == .data }
+    /// Pages with some groups hidden in « Essentiel ».
+    var hasAdvancedGroups: Bool { self == .general || self == .alerts }
     var subtitle: String {
         switch self {
         case .general: tr("Démarrage, langue, raccourci et actualisation.", "Startup, language, shortcut and refresh.")
@@ -169,6 +174,23 @@ extension SettingsRow where Control == EmptyView {
     }
 }
 
+/// Settings shown in two levels: « Essentiel » by default, « Avancé » for everything.
+enum SettingsLevel {
+    static let preference = "settingsAdvanced"
+}
+
+private struct AdvancedOnly: ViewModifier {
+    @AppStorage(SettingsLevel.preference) private var advanced = false
+    func body(content: Content) -> some View {
+        if advanced { content }
+    }
+}
+
+extension View {
+    /// Hides this group of settings unless « Avancé » is on.
+    func advancedOnly() -> some View { modifier(AdvancedOnly()) }
+}
+
 /// Real sidebar material (follows the desktop and the window's active state).
 struct SidebarMaterial: NSViewRepresentable {
     func makeNSView(context: Context) -> NSVisualEffectView {
@@ -188,6 +210,7 @@ struct SettingsView: View {
     @EnvironmentObject var store: Store
     @StateObject private var login = LoginState()
     @ObservedObject var flags: SettingsFlags
+    @AppStorage(SettingsLevel.preference) private var advanced = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -199,6 +222,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 24) {
                         header(p)
                         page(p)
+                        if !advanced && p.hasAdvancedGroups { hiddenNote }
                         Color.clear.frame(height: 0).id("bottom")
                     }
                     .frame(maxWidth: 640, alignment: .leading)
@@ -233,15 +257,36 @@ struct SettingsView: View {
                 }
             }
             .padding(.horizontal, 18).padding(.top, 44).padding(.bottom, 10)
-            List(SettingsPage.allCases, selection: $flags.pane) { p in
+            // An advanced page opened from elsewhere stays listed while it is shown.
+            List(SettingsPage.allCases.filter { advanced || !$0.advanced || $0 == flags.pane }, selection: $flags.pane) { p in
                 Label { Text(p.title) } icon: { SettingsIcon(page: p) }
                     .padding(.vertical, 2)
                     .tag(p)
             }
             .listStyle(.sidebar)
             .scrollContentBackground(.hidden)
+            VStack(alignment: .leading, spacing: 6) {
+                Picker(tr("Réglages", "Settings"), selection: $advanced) {
+                    Text(tr("Essentiel", "Essential")).tag(false)
+                    Text(tr("Avancé", "Advanced")).tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                Text(advanced ? tr("Tous les réglages sont affichés.", "Every setting is shown.")
+                              : tr("Seulement les réglages utiles au quotidien.", "Only the settings you need day to day."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 14).padding(.bottom, 16)
         }
         .background(SidebarMaterial().ignoresSafeArea())
+    }
+
+    private var hiddenNote: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "slider.horizontal.3").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(tr("D'autres réglages sont cachés sur cette page.", "More settings are hidden on this page."))
+                .font(.callout).foregroundStyle(.secondary)
+            Button(tr("Tout afficher", "Show all")) { advanced = true }.buttonStyle(.link)
+        }
     }
 
     private func header(_ p: SettingsPage) -> some View {

@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let popover = NSPopover()
     private var dashboard: NSWindow?
     private var settings: NSWindow?
+    private var welcome: NSWindow?
     private var shown: MenuBarState?
     private var bag = Set<AnyCancellable>()
 
@@ -71,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKey.shared.start { [weak self] in self?.toggle() }
         if CommandLine.arguments.contains("--open-dashboard") { showDashboard() }
         if CommandLine.arguments.contains("--open-settings") { showSettings() }
+        let pastScan = FileManager.default.fileExists(atPath: store.lastScan.url.path)
+        if !SnapshotMode.on, CommandLine.arguments.contains("--welcome") || Welcome.isDue(hasPastScan: pastScan) { showWelcome() }
     }
 
     /// Called on every store change; only touches what actually changes,
@@ -80,8 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let new = store.menuBar, old = shown
         guard new != old else { return }
         shown = new
-        if old == nil || (new.level, new.step) != (old?.level, old?.step) || new.dimmed != old?.dimmed {
-            b.image = Self.flame(level: new.level, remaining: new.gauge, dimmed: new.dimmed)
+        if old == nil || (new.level, new.step, new.heat) != (old?.level, old?.step, old?.heat) || new.dimmed != old?.dimmed {
+            b.image = Self.flame(level: new.level, remaining: new.gauge, dimmed: new.dimmed, heat: new.heat)
         }
         if new.description != old?.description {
             b.setAccessibilityLabel(new.description)
@@ -102,8 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Menu-bar flame. `level` nil = template (follows the menu bar's appearance), otherwise
     /// green / orange / red. `remaining` (0...1) adds a small vertical gauge on the right.
     /// `dimmed` fades the whole icon: it comes from an old reading.
-    static func flame(level: Int?, remaining: Double? = nil, dimmed: Bool = false) -> NSImage? {
-        guard let icon = flame(level: level, remaining: remaining), dimmed else { return flame(level: level, remaining: remaining) }
+    /// `heat` (0...4, see `MenuBarState.heat`) sizes the flame by today's spend; nil draws the usual flame.
+    static func flame(level: Int?, remaining: Double? = nil, dimmed: Bool = false, heat: Int? = nil) -> NSImage? {
+        let icon = drawFlame(level: level, remaining: remaining, heat: heat)
+        guard let icon, dimmed else { return icon }
         let img = NSImage(size: icon.size, flipped: false) { rect in
             icon.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 0.5)
             return true
@@ -113,10 +118,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return img
     }
 
-    private static func flame(level: Int?, remaining: Double?) -> NSImage? {
-        guard let base = NSImage(systemSymbolName: "flame.fill", accessibilityDescription: "Ember") else { return nil }
+    /// Point size of the flame for each heat: embers, calm, usual, busy, unusual.
+    static let heatSizes: [CGFloat] = [10, 11.5, 13, 14.5, 16]
+
+    private static func symbol(heat: Int?) -> NSImage? {
+        guard let heat else { return NSImage(systemSymbolName: "flame.fill", accessibilityDescription: "Ember") }
+        let h = min(max(heat, 0), heatSizes.count - 1)
+        // Nothing spent yet: an outline, like embers waiting.
+        let img = NSImage(systemSymbolName: h == 0 ? "flame" : "flame.fill", accessibilityDescription: "Ember")
+        let size = img?.withSymbolConfiguration(.init(pointSize: heatSizes[h], weight: .regular))
+        // Always as wide and tall as the biggest flame, bottom aligned: the text next to it does not move.
+        guard let size, let big = NSImage(systemSymbolName: "flame.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: heatSizes.last!, weight: .regular)) else { return size }
+        let box = big.size, s = size.size
+        let out = NSImage(size: box, flipped: false) { _ in
+            size.draw(in: NSRect(x: (box.width - s.width) / 2, y: 0, width: s.width, height: s.height))
+            return true
+        }
+        out.isTemplate = true
+        out.accessibilityDescription = "Ember"
+        return out
+    }
+
+    private static func drawFlame(level: Int?, remaining: Double?, heat: Int?) -> NSImage? {
+        guard let base = symbol(heat: heat) else { return nil }
         let color: NSColor? = level.map { [NSColor.systemGreen, .systemOrange, .systemRed][min(max($0, 0), 2)] }
-        let flame = color.flatMap { base.withSymbolConfiguration(.init(paletteColors: [$0])) } ?? base
+        let flame = color.map { tinted(base, $0) } ?? base
         guard let remaining else {
             flame.isTemplate = color == nil
             return flame
@@ -137,6 +164,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         img.isTemplate = color == nil
         img.accessibilityDescription = "Ember"
         return img
+    }
+
+    /// `img` painted in `color` (palette colors do not reach an image drawn by hand).
+    private static func tinted(_ img: NSImage, _ color: NSColor) -> NSImage {
+        let out = NSImage(size: img.size, flipped: false) { rect in
+            img.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        out.isTemplate = false
+        out.accessibilityDescription = "Ember"
+        return out
     }
 
     @objc private func toggle() {
@@ -182,6 +222,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dashboard?.makeKeyAndOrderFront(nil)
     }
 
+    /// The first-launch tour (see Welcome.swift).
+    func showWelcome() {
+        popover.performClose(nil)
+        if welcome == nil {
+            let host = NSHostingController(rootView: WelcomeView { [weak self] open in
+                self?.welcome?.close()
+                if open { self?.showDashboard() }
+            }.environmentObject(store).environment(\.locale, Lang.locale))
+            let w = NSWindow(contentViewController: host)
+            w.title = tr("Bienvenue dans Ember", "Welcome to Ember")
+            w.styleMask = [.titled, .closable, .fullSizeContentView]
+            w.titlebarAppearsTransparent = true
+            w.titleVisibility = .hidden
+            w.isMovableByWindowBackground = true
+            w.isReleasedWhenClosed = false
+            w.center()
+            w.delegate = self
+            welcome = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        welcome?.makeKeyAndOrderFront(nil)
+    }
+
     /// Settings live in a window Ember owns: the popover and dashboard are AppKit-hosted, outside
     /// any SwiftUI scene, where SettingsLink/openSettings do not work reliably.
     func showSettings(_ pane: SettingsPage? = nil) {
@@ -220,6 +283,7 @@ extension AppDelegate: NSPopoverDelegate, NSWindowDelegate {
             guard let self, !w.isVisible else { return }
             if self.dashboard === w { self.dashboard = nil }
             if self.settings === w { self.settings = nil }
+            if self.welcome === w { self.welcome = nil }
             w.delegate = nil
             w.contentViewController = nil
         }

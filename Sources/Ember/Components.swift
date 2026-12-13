@@ -79,6 +79,7 @@ struct Tile: View {
                     .lineLimit(1).allowsTightening(true).minimumScaleFactor(0.8)
             }
             Text(value).font(.system(size: 24, weight: .semibold, design: .rounded)).tracking(-0.3).lineLimit(1).minimumScaleFactor(0.6)
+                .rollingNumber(value)
             if let change, !change.long.isEmpty {
                 ViewThatFits(in: .horizontal) {
                     Text(change.long).lineLimit(1)
@@ -100,11 +101,13 @@ struct Tile: View {
 struct Section_: View {
     let title: String
     var trailing: String = ""
+    /// The "?" next to the title; nil takes the one `CardHelp` has for this title.
+    var help: String? = nil
     @ViewBuilder var content: () -> AnyView
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader).withHelp(title, help)
                 Spacer()
                 if !trailing.isEmpty { Text(trailing).font(.caption).foregroundStyle(.secondary) }
             }

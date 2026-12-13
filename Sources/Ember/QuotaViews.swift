@@ -44,6 +44,36 @@ struct CardStyle: ViewModifier {
     }
 }
 
+final class AppearFlag: ObservableObject { @Published var shown = false }
+
+/// Cards fade in and rise a few points the first time they show, unless motion is reduced.
+struct CardAppear: ViewModifier {
+    @StateObject private var flag = AppearFlag()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        let hidden = !flag.shown && !reduceMotion && !SnapshotMode.on
+        content
+            .opacity(hidden ? 0 : 1)
+            .offset(y: hidden ? 6 : 0)
+            .onAppear {
+                guard !flag.shown else { return }
+                if reduceMotion { flag.shown = true } else { withAnimation(.easeOut(duration: 0.28)) { flag.shown = true } }
+            }
+    }
+}
+
+struct RollingNumber: ViewModifier {
+    let value: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(reduceMotion ? .identity : .numericText())
+            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: value)
+    }
+}
+
 extension View {
     @ViewBuilder func emberProminent() -> some View {
         if #available(macOS 26, *) { buttonStyle(.glassProminent) } else { buttonStyle(.borderedProminent) }
@@ -51,7 +81,10 @@ extension View {
     @ViewBuilder func emberGlass() -> some View {
         if #available(macOS 26, *) { buttonStyle(.glass) } else { buttonStyle(.bordered) }
     }
-    func card(radius: CGFloat = 12, tint: Color? = nil) -> some View { modifier(CardStyle(radius: radius, tint: tint)) }
+    func card(radius: CGFloat = 12, tint: Color? = nil) -> some View { modifier(CardStyle(radius: radius, tint: tint)).modifier(CardAppear()) }
+
+    /// A figure that rolls to its new value instead of jumping, unless motion is reduced.
+    func rollingNumber(_ value: String) -> some View { modifier(RollingNumber(value: value)) }
 
     /// Groups nearby glass surfaces so they blend and render in one pass.
     @ViewBuilder func glassGroup(spacing: CGFloat = 12) -> some View {
@@ -416,6 +449,7 @@ struct QuotaPanel: View {
         HStack(alignment: .firstTextBaseline) {
             Text(pct(info.remaining))
                 .font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5).lineLimit(1)
+                .rollingNumber(pct(info.remaining))
             Text(tr("restants", "left")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             if info.isStale, let r = info.readAt {

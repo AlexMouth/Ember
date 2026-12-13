@@ -49,6 +49,7 @@ struct QuotaHero: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(t.leftText)
                         .font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
+                        .rollingNumber(t.leftText)
                     Text(tr("% restant", "% left")).font(.callout).foregroundStyle(.secondary)
                     if qs.count > 1 { Text("· \(t.title)").font(.callout).foregroundStyle(.tertiary) }
                 }
