@@ -29,7 +29,7 @@ enum AlertPause: String, CaseIterable, Identifiable {
     }
 
     /// Summaries are kept for after the pause: they would be lost otherwise.
-    nonisolated static func waits(_ id: String) -> Bool { id.hasPrefix("week ") || id.hasPrefix("month ") }
+    nonisolated static func waits(_ id: String) -> Bool { id.hasPrefix("week ") || id.hasPrefix("month ") || id.hasPrefix("renew ") }
 }
 
 extension Store {

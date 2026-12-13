@@ -90,6 +90,32 @@ struct AlertsPane: View {
                 .labelsHidden().fixedSize()
             }
         }
+        SettingsGroup(tr("Conversation très longue", "Very long conversation"), footer: tr("Plus une conversation est longue, plus chaque message coûte cher : l'IA relit tout à chaque fois. Ember prévient une fois par conversation, et le rappelle dans la carte de la session en cours.", "The longer a conversation, the more each message costs: the AI rereads all of it every time. Ember warns once per conversation, and reminds you on the current session card.")) {
+            SettingsRow(symbol: "text.line.last.and.arrowtriangle.forward", title: tr("Prévenir au-delà de", "Warn above"),
+                        detail: tr("Conseille de repartir sur une conversation neuve.", "Suggests starting a fresh conversation.")) {
+                Picker(tr("Prévenir au-delà de", "Warn above"), selection: store.$longAlert) {
+                    Text(tr("Jamais", "Never")).tag(0)
+                    ForEach(LongConversation.limits, id: \.self) { Text(tr("\($0) k tokens", "\($0)k tokens")).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+        }
+        SettingsGroup(tr("Cache expiré", "Expired cache"), footer: tr("Claude garde une conversation en mémoire 5 minutes (parfois 1 heure). Après une pause plus longue, le message suivant lui fait tout relire, bien plus cher. Seulement pour les longues conversations de Claude, une fois par pause.", "Claude keeps a conversation in memory for 5 minutes (sometimes 1 hour). After a longer pause, the next message makes it reread everything, at a much higher price. Only for long Claude conversations, once per pause.")) {
+            SettingsRow(symbol: "clock.badge.exclamationmark", title: tr("Prévenir quand le cache expire", "Warn when the cache expires"),
+                        detail: tr("Dit combien coûtera le prochain message.", "Tells what the next message will cost.")) {
+                Toggle(tr("Prévenir quand le cache expire", "Warn when the cache expires"), isOn: store.$cacheAlert).labelsHidden().toggleStyle(.switch)
+            }
+        }
+        SettingsGroup(tr("Plusieurs IA en même temps", "Several AIs at once"), footer: tr("Ember additionne ce que coûtent toutes les conversations en cours, par minute. Une alerte toutes les 2 heures au plus.", "Ember adds up what all current conversations cost, per minute. One alert every 2 hours at most.")) {
+            SettingsRow(symbol: "square.stack.3d.up", title: tr("Prévenir à partir de", "Warn from"),
+                        detail: tr("Conversations en cours au même moment.", "Conversations running at the same time.")) {
+                Picker(tr("Prévenir à partir de", "Warn from"), selection: store.$parallelAlert) {
+                    Text(tr("Jamais", "Never")).tag(0)
+                    ForEach(ParallelRun.counts, id: \.self) { Text(tr("\($0) conversations", "\($0) conversations")).tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+        }
         SettingsGroup(tr("Bilan de la semaine", "Weekly summary"), footer: tr("Envoyé le lundi à partir de 8 h, ou plus tard dans la semaine si ton Mac était éteint. Une semaine sans dépense n'a pas de bilan.", "Sent on Monday from 8 AM, or later in the week if your Mac was off. A week with no spend has no summary.")) {
             SettingsRow(symbol: "calendar", title: tr("Recevoir le bilan de la semaine", "Get the weekly summary"),
                         detail: tr("Dépense du lundi au dimanche, évolution et projet principal.", "Spend from Monday to Sunday, trend and top project.")) {
@@ -125,6 +151,7 @@ struct AlertsPane: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
             }
         }
+        AlertLogList(flags: flags)
     }
 }
 
@@ -142,13 +169,22 @@ struct ClaudePane: View {
                     .onChange(of: store.liveClaude) { store.retryLive() }
             }
         }
-        SettingsGroup(tr("Abonnement", "Subscription"), footer: tr("Ember compare ce prix avec ton usage de Claude du mois, calculé aux prix de l'API, pour dire si l'abonnement est rentable. Laisse 0 pour ne pas l'afficher.", "Ember compares this price with your Claude use this month, at API prices, to tell whether the subscription pays off. Leave 0 to hide it.")) {
+        SettingsGroup(tr("Abonnement", "Subscription"), footer: tr("Ember compare ce prix avec ton usage de Claude du mois, calculé aux prix de l'API, pour dire si l'abonnement est rentable. Laisse 0 pour ne pas l'afficher. Le jour de renouvellement est sur ta page de facturation Claude.", "Ember compares this price with your Claude use this month, at API prices, to tell whether the subscription pays off. Leave 0 to hide it. The renewal day is on your Claude billing page.")) {
             SettingsRow(symbol: "creditcard", title: tr("Prix de l'abonnement Claude", "Claude subscription price"),
                         detail: store.subscriptionValue.map(\.sentence) ?? tr("Par mois, en dollars (Pro : 20 $, Max : 100 $ ou 200 $).", "Per month, in dollars (Pro: $20, Max: $100 or $200).")) {
                 TextField(tr("Aucun", "None"), value: store.$subscriptionPrice, format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(tr("Prix de l'abonnement Claude", "Claude subscription price"))
+            }
+            SettingsRow(symbol: "arrow.triangle.2.circlepath", title: tr("Jour de renouvellement", "Renewal day"),
+                        detail: store.renewalValue().map { r in tr("Prochain : \(Renewal.when(r.days)). Rentabilisé à \(Renewal.percent(r.value)) % pour l'instant.", "Next: \(Renewal.when(r.days)). \(Renewal.percent(r.value))% paid off so far.") }
+                            ?? tr("Ember te prévient 3 jours avant, avec un bilan et un conseil.", "Ember tells you 3 days before, with a summary and advice.")) {
+                Picker(tr("Jour de renouvellement", "Renewal day"), selection: store.$renewDay) {
+                    Text(tr("Aucun", "None")).tag(0)
+                    ForEach(1...31, id: \.self) { Text(tr("Le \($0)", "On the \($0)")).tag($0) }
+                }
+                .labelsHidden().fixedSize()
             }
         }
     }

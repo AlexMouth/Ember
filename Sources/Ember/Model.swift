@@ -157,6 +157,15 @@ struct SessionInfo: Codable, Equatable, Identifiable {
     var active: TimeInterval
     /// Agent that ran it.
     var provider: String = "claude"
+    /// Tokens sent with the last message: the whole conversation the AI rereads. Nil in older saved scans.
+    var context: Int? = nil
+    /// Cost of the last message, and the average of the first five, to show how much a message costs more now.
+    var lastCost: Double? = nil
+    var earlyCost: Double? = nil
+    /// True when its prompt cache is kept for one hour instead of five minutes. Nil in older saved scans.
+    var cacheHour: Bool? = nil
+    /// Cost of each message from first to last, averaged by groups in a long conversation (see `SessionCurve`).
+    var curve: [Double]? = nil
 
     /// Live while the last message is under ten minutes old.
     var isLive: Bool { Date().timeIntervalSince(last) < Self.pause }
@@ -179,13 +188,19 @@ struct SessionInfo: Codable, Equatable, Identifiable {
         Dictionary(grouping: entries.filter { $0.session != nil }, by: { $0.session! }).compactMap { id, mine in
             guard let newest = mine.max(by: { $0.ts < $1.ts }) else { return nil }
             let key = names.resolve(ProjectNames.key(dir: newest.dir, name: newest.project), provider: provider)
+            let byTime = mine.sorted { ($0.ts, $0.key) < ($1.ts, $1.key) }
+            let costs = byTime.map { Pricing.shared.cost(UsageRecord($0, provider: provider)) }
+            let early = costs.prefix(5)
             return SessionInfo(
                 id: id, projectKey: key, project: names.label(key), model: newest.model,
                 start: Date(timeIntervalSince1970: mine.map(\.ts).min() ?? newest.ts),
                 last: Date(timeIntervalSince1970: newest.ts), messages: mine.count,
                 tokens: mine.reduce(0) { $0 + $1.input + $1.output + $1.cacheRead + $1.cacheWrite },
-                cost: mine.reduce(0.0) { $0 + Pricing.shared.cost(UsageRecord($1, provider: provider)) },
-                active: activeTime(mine.map(\.ts)), provider: provider)
+                cost: costs.reduce(0, +),
+                active: activeTime(mine.map(\.ts)), provider: provider,
+                context: newest.prompt ?? (newest.input + newest.cacheRead + newest.cacheWrite),
+                lastCost: costs.last, earlyCost: early.isEmpty ? nil : early.reduce(0, +) / Double(early.count),
+                cacheHour: mine.contains { ($0.cacheWrite1h ?? 0) > 0 }, curve: SessionCurve.points(costs))
         }
         .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
     }

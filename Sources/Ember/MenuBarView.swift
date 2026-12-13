@@ -103,7 +103,7 @@ struct MenuBarView: View {
             }
             if store.popSessions {
                 let live = store.liveSessions
-                if live.count == 1, let s = live.first { SessionCard(s: s) }
+                if live.count == 1, let s = live.first { SessionCard(s: s, longLimit: store.longAlert) }
                 else if live.count > 1 { LiveSessions(sessions: live) }
             }
             if showsSpend { spend }
