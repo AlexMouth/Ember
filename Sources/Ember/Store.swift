@@ -62,6 +62,7 @@ final class Store: ObservableObject {
     @AppStorage("menuMode") var menuMode = "auto"          // auto | quota | cost | icon
     @AppStorage("menuProvider") var menuProvider = "claude"
     @AppStorage("menuTint") var menuTint = true             // flame green / orange / red by quota
+    @AppStorage("menuLive") var menuLive = true             // flame sized by today's spend, see MenuBarState.heat
     @AppStorage("menuGauge") var menuGauge = false          // small gauge of the remaining quota next to the flame
     // What the popover shows (Settings › Menu bar › Menu content).
     @AppStorage("popQuotas") var popQuotas = true
@@ -508,7 +509,18 @@ final class Store: ObservableObject {
     /// What the menu bar shows right now.
     var menuBar: MenuBarState {
         MenuBarState.make(mode: menuMode, tint: menuTint, gauge: menuGauge, provider: providerName(menuProvider),
-                          infos: quotas(for: menuProvider).map(info), cost: money(todayCost))
+                          infos: quotas(for: menuProvider).map(info), cost: money(todayCost),
+                          heat: menuLive ? MenuBarState.heat(today: todayCost, usual: usualDayCached) : nil)
+    }
+
+    /// A usual day, worked out again at most once an hour and after each scan: the menu bar asks on every change.
+    private var usualDayCached: Double? {
+        let now = Date()
+        let key = Day.string(now) + "|\(Int(now.timeIntervalSince1970 / 3600))"
+        if let hit = usualCache, hit.key == key { return hit.value }
+        let v = usualDay(now: now)
+        usualCache = (key, v)
+        return v
     }
 
     /// Writes the quota history, at most every 10 min (and on quit) instead of on every new sample.
@@ -648,7 +660,7 @@ final class Store: ObservableObject {
     }
 
     private func dropCaches() {
-        filterCache.removeAll(); byFilter.removeAll(); costCache.removeAll(); forecastCache = nil
+        filterCache.removeAll(); byFilter.removeAll(); costCache.removeAll(); forecastCache = nil; usualCache = nil
     }
 
     /// Keys embed the cutoff day, so a cached entry can never outlive midnight.
@@ -663,6 +675,7 @@ final class Store: ObservableObject {
 
     /// Kept for an hour at most: the part of today still to come changes slowly.
     private var forecastCache: (key: String, value: MonthForecast)?
+    private var usualCache: (key: String, value: Double?)?
     var monthForecast: MonthForecast {
         let now = Date()
         let key = Day.string(now) + "|\(Int(now.timeIntervalSince1970 / 3600))"

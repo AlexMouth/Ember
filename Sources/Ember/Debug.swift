@@ -90,6 +90,13 @@ extension EmberApp {
                             flags.pane = p
                             saveWindow(SettingsView(flags: flags), "settings-" + p.rawValue, w: 880, h: 1500)
                         }
+                        saveWindow(WelcomeView { _ in }, "welcome", w: 560, h: 470)
+                        for h in 0...4 {
+                            let img = AppDelegate.flame(level: MenuBarState.heatLevel(h), remaining: nil, dimmed: false, heat: h)
+                            if let t = img?.tiffRepresentation, let rep = NSBitmapImageRep(data: t) {
+                                try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: dir + "/flame-\(h).png"))
+                            }
+                        }
                         let filtered = DashState()
                         // The longest project name, and a model it uses.
                         filtered.project = store.records.max { $0.project.count < $1.project.count }?.projectKey

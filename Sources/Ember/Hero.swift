@@ -137,6 +137,7 @@ struct Hero: View {
                     Text(caption.uppercased()).font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
                     Text(value).font(.system(size: 46, weight: .bold, design: .rounded)).tracking(-1)
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                        .rollingNumber(value)
                     if let change, !change.long.isEmpty { pill(change) }
                 }
                 .accessibilityElement(children: .combine)
@@ -157,6 +158,9 @@ struct Hero: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing),
                     in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+            if let help = CardHelp.text(for: caption) { HelpButton(text: help).padding(14) }
+        }
         .card(radius: 20)
     }
 
@@ -195,6 +199,7 @@ struct Hero: View {
                 Text(f.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Text(f.value).font(.system(size: 19, weight: .semibold, design: .rounded)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
+                    .rollingNumber(f.value)
                 if let c = f.change, !c.long.isEmpty {
                     ViewThatFits(in: .horizontal) {
                         Text(c.long).lineLimit(1)
@@ -220,7 +225,7 @@ struct PageHeading: View {
     var tint: Color = .orange
     var body: some View {
         Label {
-            Text(title).font(.title3.weight(.semibold))
+            Text(title).font(.title3.weight(.semibold)).withHelp(title)
         } icon: {
             Image(systemName: symbol).foregroundStyle(tint)
         }

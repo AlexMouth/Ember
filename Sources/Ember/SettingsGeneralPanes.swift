@@ -62,6 +62,7 @@ struct GeneralPane: View {
                 }
             }
         }
+        .advancedOnly()
     }
 }
 
@@ -110,6 +111,11 @@ struct MenuBarPane: View {
             }
         }
         SettingsGroup(tr("Apparence", "Appearance")) {
+            SettingsRow(symbol: "flame", tint: .orange, title: tr("Flamme vivante", "Living flame"),
+                        detail: tr("La flamme grandit avec la dépense du jour, comparée à une journée habituelle : braises tant que rien n'est dépensé, petite un jour calme, grande un jour chargé. Orange dès 1,5 fois une journée habituelle, rouge dès 3 fois.",
+                                   "The flame grows with today's spend, next to a usual day: embers while nothing is spent, small on a calm day, big on a busy one. Orange from 1.5 times a usual day, red from 3 times.")) {
+                Toggle(tr("Flamme vivante", "Living flame"), isOn: store.$menuLive).labelsHidden().toggleStyle(.switch)
+            }
             SettingsRow(symbol: "flame.fill", tint: .green, title: tr("Flamme colorée selon le quota", "Flame colored by quota"),
                         detail: tr("Verte tant que tout va bien, orange dès 80 % utilisés, rouge dès 95 %.", "Green while all is well, orange from 80% used, red from 95%.")) {
                 Toggle(tr("Flamme colorée selon le quota", "Flame colored by quota"), isOn: store.$menuTint).labelsHidden().toggleStyle(.switch)
@@ -150,7 +156,7 @@ struct MenuBarPreview: View {
             HStack(spacing: 14) {
                 Spacer()
                 HStack(spacing: 4) {
-                    if let img = AppDelegate.flame(level: state.level, remaining: state.gauge, dimmed: state.dimmed) {
+                    if let img = AppDelegate.flame(level: state.level, remaining: state.gauge, dimmed: state.dimmed, heat: state.heat) {
                         Image(nsImage: img).renderingMode(state.level == nil ? .template : .original)
                     }
                     if !t.isEmpty { Text(t).monospacedDigit() }
