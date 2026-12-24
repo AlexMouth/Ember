@@ -26,7 +26,7 @@ struct CardStyle: ViewModifier {
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if reduceTransparency || contrast == .increased {
+        if reduceTransparency || contrast == .increased || SnapshotMode.solidCards {
             // Solid surface with a defined border: no glass, nothing shows through.
             content
                 .background((tint ?? .clear).opacity(0.12), in: shape)

@@ -48,6 +48,13 @@ import Testing
         #expect(Rewards.badges(quiet: Streak(current: 0, best: 0), budget: nil, keptMonths: nil).count == 3)
     }
 
+    @Test func theNextBadgeIsTheSmallestStillToWin() {
+        let list = Rewards.badges(quiet: Streak(current: 2, best: 7), budget: nil, keptMonths: 6)
+        #expect(Rewards.next(list.filter { $0.family == .quiet })?.id == "quiet-30")
+        #expect(Rewards.next(list.filter { $0.family == .month }) == nil)
+        #expect(Rewards.next([]) == nil)
+    }
+
     @Test func badgesWonBeforeTheFeatureAreNotAnnounced() {
         let first = Rewards.firstSeen(["quiet-3"], seen: [:], now: 100)
         #expect(first.fresh.isEmpty && first.seen["quiet-3"] == 0)

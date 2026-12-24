@@ -41,11 +41,26 @@ final class AlertLogDisk: Sendable {
         return (try? d.decode([AlertLogEntry].self, from: data)) ?? []
     }
 
-    func save(_ list: [AlertLogEntry]) {
+    /// Returns false when the file could not be written.
+    @discardableResult
+    func save(_ list: [AlertLogEntry]) -> Bool {
         let e = JSONEncoder()
         e.dateEncodingStrategy = .secondsSince1970
-        guard let data = try? e.encode(list) else { return }
-        try? data.write(to: url, options: .atomic)
+        do { try e.encode(list).write(to: url, options: .atomic) } catch { return false }
+        return true
+    }
+}
+
+/// What Ember says when it cannot write one of its files.
+enum SaveProblem {
+    static var title: String { tr("Enregistrement impossible", "Can’t save") }
+    static var alertLog: String {
+        tr("Le journal des alertes n'a pas pu être enregistré : les dernières alertes seront perdues en quittant Ember. Vérifie l'espace libre du disque. Ember réessaiera à la prochaine alerte.",
+           "The alert log could not be saved: the latest alerts will be lost when Ember quits. Check the free disk space. Ember will try again with the next alert.")
+    }
+    static var history: String {
+        tr("L'historique (quotas et consommation) n'a pas pu être enregistré : les dernières mesures peuvent être perdues en quittant Ember. Vérifie l'espace libre du disque. Ember réessaiera tout seul.",
+           "The history (quotas and usage) could not be saved: the latest readings may be lost when Ember quits. Check the free disk space. Ember will try again on its own.")
     }
 }
 
@@ -53,12 +68,12 @@ extension Store {
     /// Keeps an alert that macOS showed.
     func logAlert(_ notice: Notice, at: Date = Date()) {
         alertLog = AlertLog.adding(AlertLogEntry(at: at, title: notice.title, body: notice.body, page: notice.page), to: alertLog)
-        alertLogDisk.save(alertLog)
+        alertLogUnsaved = !alertLogDisk.save(alertLog)
     }
 
     func clearAlertLog() {
         alertLog = []
-        alertLogDisk.save([])
+        alertLogUnsaved = !alertLogDisk.save([])
     }
 }
 
@@ -70,7 +85,7 @@ struct AlertLogList: View {
     var body: some View {
         let all = store.alertLog
         let list = flags.alertLogAll ? all : Array(all.prefix(AlertLog.shown))
-        SettingsGroup(title: tr("Journal des alertes", "Alert log"),
+        SettingsGroup(title: nil,
                       footer: tr("Les \(AlertLog.keep) dernières alertes reçues, gardées sur ce Mac seulement.", "The last \(AlertLog.keep) alerts received, kept on this Mac only."),
                       accessory: {
                           if !all.isEmpty {

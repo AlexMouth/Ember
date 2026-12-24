@@ -18,6 +18,14 @@ final class SettingsFlags: ObservableObject {
     @Published var noticeTesting = false
     @Published var noticeTested = false
     @Published var alertLogAll = false
+    /// Sections of the notifications page shown open; remembered from one launch to the next.
+    @Published var openAlerts = AlertSection.load()
+
+    func toggle(_ s: AlertSection) {
+        openAlerts.formSymmetricDifference([s])
+        AlertSection.save(openAlerts)
+    }
+
     /// `--settings-pane <name>` opens a given pane (used for screenshots).
     @Published var pane: SettingsPage? = CommandLine.arguments.firstIndex(of: "--settings-pane")
         .flatMap { $0 + 1 < CommandLine.arguments.count ? SettingsPage(rawValue: CommandLine.arguments[$0 + 1]) : nil } ?? .general

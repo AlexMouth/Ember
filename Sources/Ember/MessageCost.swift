@@ -70,7 +70,7 @@ struct MessageCostCard: View {
                  trailing: tr("8 dernières semaines", "Last 8 weeks")) {
             AnyView(VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("IA")
+                    Text(tr("IA", "AI"))
                     Spacer()
                     Text(tr("Moyenne", "Average")).frame(width: 80, alignment: .trailing)
                     Text(tr("vs habitude", "vs usual")).frame(width: 70, alignment: .trailing)

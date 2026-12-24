@@ -128,20 +128,21 @@ struct OverviewPage: View {
 
     static let twoColumns = [GridItem(.flexible(), spacing: gridSpacing, alignment: .top), GridItem(.flexible(), spacing: gridSpacing, alignment: .top)]
 
-    /// Goal, quiet days, badges and budgets, two per row.
+    /// Goal, budgets, quiet days with their badges, two per row.
     @ViewBuilder var smallCards: some View {
         let rewards = store.rewards
         let goal = store.monthGoalStatus
         let quiet = store.quietDays
         let budgets = store.budgetsFollowed
         let aiBudgets = store.providerBudgetsFollowed
-        if goal != nil || quiet != nil || rewards != nil || !budgets.isEmpty || !aiBudgets.isEmpty {
-            LazyVGrid(columns: Self.twoColumns, alignment: .leading, spacing: gridSpacing) {
+        if goal != nil || quiet != nil || !budgets.isEmpty || !aiBudgets.isEmpty {
+            // A card on its own takes the whole width instead of leaving a hole next to it.
+            let count = [goal != nil, quiet != nil, !budgets.isEmpty, !aiBudgets.isEmpty].filter { $0 }.count
+            LazyVGrid(columns: count == 1 ? Array(Self.twoColumns.prefix(1)) : Self.twoColumns, alignment: .leading, spacing: gridSpacing) {
                 if let goal { MonthGoalCard(goal: goal, win: store.monthWin(rewards, goal: goal)) }
                 if !budgets.isEmpty { ProjectBudgetsCard(budgets: budgets) }
                 if !aiBudgets.isEmpty { ProjectBudgetsCard(budgets: aiBudgets, title: tr("Budgets par IA", "AI budgets")) }
-                if let quiet { QuietDaysCard(quiet: quiet) }
-                if let rewards { RewardsCard(state: rewards) }
+                if let quiet { QuietDaysCard(quiet: quiet, rewards: rewards) }
             }
         }
     }
