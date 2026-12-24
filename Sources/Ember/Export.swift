@@ -39,7 +39,7 @@ struct ExportSheet: View {
                     LabeledContent(tr("Dates", "Dates")) { PeriodDates(period: $options.period) }
                 }
                 choice(tr("Agent", "Agent"), all: tr("Tous", "All"), $options.provider, values(\.provider), store.providerName)
-                choice(tr("Modèle", "Model"), all: tr("Tous", "All"), $options.model, values(\.model)) { $0 }
+                choice(tr("Modèle", "Model"), all: tr("Tous", "All"), $options.model, values(\.model), modelName)
                 choice(tr("Projet", "Project"), all: tr("Tous", "All"), $options.project, values(\.projectKey), { projects[$0] ?? store.projectName($0) })
             }
             Text(tr("Pour Codex, la colonne « messages » compte les relevés d'usage, pas les messages.", "For Codex, the “messages” column counts usage records, not messages."))

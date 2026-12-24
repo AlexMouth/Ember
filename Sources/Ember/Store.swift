@@ -780,11 +780,11 @@ final class Store: ObservableObject {
         if budgetForecast, budgetForecastSent != month,
            Store.willExceed(budget, spent: spent, projection: monthProjection, day: Calendar.current.component(.day, from: Date())) {
             alert(Notice(title: tr("Ember — budget menacé", "Ember — budget at risk"),
-                         body: String(format: tr("Au rythme actuel, le mois finira à $%.0f pour un budget de $%.0f.", "At the current pace, the month will end at $%.0f for a budget of $%.0f."), monthProjection, budget),
+                         body: tr("Au rythme actuel, le mois finira à \(dollars(monthProjection, digits: 0)) pour un budget de \(dollars(budget, digits: 0)).", "At the current pace, the month will end at \(dollars(monthProjection, digits: 0)) for a budget of \(dollars(budget, digits: 0))."),
                          id: month + "~")) { self.budgetForecastSent = month }
         }
         guard !level.isEmpty, key != lastAlertLevel else { return }
-        alert(Notice(title: tr("Ember — budget \(level) %", "Ember — budget \(level)%"), body: String(format: tr("Dépense du mois : $%.2f sur $%.0f.", "Spend this month: $%.2f of $%.0f."), spent, budget),
+        alert(Notice(title: tr("Ember — budget \(level) %", "Ember — budget \(level)%"), body: tr("Dépense du mois : \(dollars(spent, digits: 2)) sur \(dollars(budget, digits: 0)).", "Spend this month: \(dollars(spent, digits: 2)) of \(dollars(budget, digits: 0))."),
                      id: key)) { self.lastAlertLevel = key }
     }
 

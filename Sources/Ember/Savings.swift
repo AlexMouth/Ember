@@ -62,9 +62,14 @@ struct ModelAdvice: Equatable {
         return out
     }
 
-    var sentence: String {
+    /// With a subscription, a cheaper model saves quota, not dollars: the monthly price stays the same.
+    func sentence(onPlan: Bool) -> String {
         let names = families.joined(separator: tr(" et ", " and "))
-        return tr("Avec \(Self.cheaperName) au lieu de \(names), cette dépense de \(money(spent)) aurait coûté \(money(cheaper)) (−\(pct(share * 100))).",
+        if onPlan {
+            return tr("Avec \(Self.cheaperName) au lieu \(names.hasPrefix("O") ? "d'" : "de ")\(names), ces messages auraient pesé environ \(pct(share * 100)) de moins sur ton quota.",
+                      "With \(Self.cheaperName) instead of \(names), these messages would have used about \(pct(share * 100)) less of your quota.")
+        }
+        return tr("Avec \(Self.cheaperName) au lieu \(names.hasPrefix("O") ? "d'" : "de ")\(names), cette dépense de \(money(spent)) aurait coûté \(money(cheaper)) (−\(pct(share * 100))).",
                   "With \(Self.cheaperName) instead of \(names), this \(money(spent)) of spend would have cost \(money(cheaper)) (−\(pct(share * 100)))." )
     }
 }
@@ -76,6 +81,9 @@ extension Store {
         let spent = totalCost(monthRecords.filter { $0.provider == "claude" })
         return SubscriptionValue(price: subscriptionPrice, spent: spent)
     }
+
+    /// True when Claude is paid by subscription: its price is set, or Claude reports a quota.
+    var claudeOnPlan: Bool { subscriptionPrice > 0 || quotas.contains { $0.provider == "claude" } }
 
     func modelAdvice(_ rs: [UsageRecord]) -> ModelAdvice {
         ModelAdvice.make(rs, cost: cost)
@@ -117,13 +125,14 @@ struct SubscriptionValueCard: View {
 
 /// How much a cheaper model would have saved over the period shown.
 struct ModelAdviceCard: View {
+    @EnvironmentObject var store: Store
     let advice: ModelAdvice
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: "lightbulb").foregroundStyle(.yellow).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(advice.sentence).font(.callout)
+                Text(advice.sentence(onPlan: store.claudeOnPlan)).font(.callout)
                 Text(tr("Indicatif : \(ModelAdvice.cheaperName) suffit pour beaucoup de tâches, pas pour toutes.", "Indicative: \(ModelAdvice.cheaperName) is enough for many tasks, not all."))
                     .font(.caption).foregroundStyle(.secondary)
             }

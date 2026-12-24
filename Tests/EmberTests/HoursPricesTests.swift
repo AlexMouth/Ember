@@ -43,15 +43,15 @@ import Testing
         #expect(c.spent == 2 && c.atOldPrice == 6)
         #expect(c.effect == -4)
         #expect(abs(c.outputChange + 2.0 / 3) < 1e-9)
-        Discreet.$forced.withValue(false) { #expect(signedMoney(c.effect) == "−$4.00") }
+        Discreet.$forced.withValue(false) { #expect(signedMoney(c.effect) == "−4,00\u{00A0}$") }
     }
 
     @Test func discreetHidesOnScreenButNotInFiles() {
         Discreet.$forced.withValue(true) {
             #expect(money(12.5) == Discreet.mask)
             #expect(signedMoney(-3) == Discreet.mask)
-            #expect(Discreet.plain { money(12.5) } == "$12.50")
+            #expect(Discreet.plain { money(12.5) } == "12,50\u{00A0}$")
         }
-        Discreet.$forced.withValue(false) { #expect(money(12.5) == "$12.50") }
+        Discreet.$forced.withValue(false) { #expect(money(12.5) == "12,50\u{00A0}$") }
     }
 }

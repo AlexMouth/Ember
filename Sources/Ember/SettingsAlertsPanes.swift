@@ -46,7 +46,7 @@ struct AlertsPane: View {
         }
         SettingsGroup(tr("Budget mensuel", "Monthly budget"), footer: tr("Notification à 80 % puis à 100 % du budget. Le dépassement prévu est signalé une fois par mois, à partir du 5. Laisse 0 pour désactiver ces alertes.", "Notification at 80% then at 100% of the budget. A forecast overrun is flagged once a month, from the 5th. Leave 0 to turn these alerts off.")) {
             SettingsRow(symbol: "dollarsign.circle", title: "Budget", detail: tr("En équivalent API (USD).", "As API-equivalent cost (USD).")) {
-                TextField(tr("Aucun", "None"), value: store.$monthlyBudget, format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
+                TextField(tr("Aucun", "None"), value: store.$monthlyBudget, format: .currency(code: "USD").presentation(.narrow).precision(.fractionLength(0)).locale(Lang.locale))
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(tr("Budget mensuel", "Monthly budget"))
@@ -176,7 +176,7 @@ struct ClaudePane: View {
         SettingsGroup(tr("Abonnement", "Subscription"), footer: tr("Ember compare ce prix avec ton usage de Claude du mois, calculé aux prix de l'API, pour dire si l'abonnement est rentable. Laisse 0 pour ne pas l'afficher. Le jour de renouvellement est sur ta page de facturation Claude.", "Ember compares this price with your Claude use this month, at API prices, to tell whether the subscription pays off. Leave 0 to hide it. The renewal day is on your Claude billing page.")) {
             SettingsRow(symbol: "creditcard", title: tr("Prix de l'abonnement Claude", "Claude subscription price"),
                         detail: store.subscriptionValue.map(\.sentence) ?? tr("Par mois, en dollars (Pro : 20 $, Max : 100 $ ou 200 $).", "Per month, in dollars (Pro: $20, Max: $100 or $200).")) {
-                TextField(tr("Aucun", "None"), value: store.$subscriptionPrice, format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
+                TextField(tr("Aucun", "None"), value: store.$subscriptionPrice, format: .currency(code: "USD").presentation(.narrow).precision(.fractionLength(0)).locale(Lang.locale))
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(tr("Prix de l'abonnement Claude", "Claude subscription price"))

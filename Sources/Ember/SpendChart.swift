@@ -101,7 +101,7 @@ struct SpendChart: View {
             guard let d = Day.fmt.date(from: parts[0]) else { continue }
             let b = cal.dateInterval(of: unit, for: d)?.start ?? d
             let raw = parts.count > 1 ? parts[1] : ""
-            let name = !split ? tr("Dépense", "Spend") : stacked ? store.providerName(raw) : (topModels.contains(raw) ? raw : tr("Autres", "Others"))
+            let name = !split ? tr("Dépense", "Spend") : stacked ? store.providerName(raw) : (topModels.contains(raw) ? modelName(raw) : tr("Autres", "Others"))
             let key = "\(b.timeIntervalSince1970)|\(name)"
             let c = store.totalCost(rs)
             acc[key] = Pt(date: b, source: name, cost: (acc[key]?.cost ?? 0) + c)
@@ -116,7 +116,8 @@ struct SpendChart: View {
                 .sorted { (seriesCost[$0.0] ?? 0, $1.0) > (seriesCost[$1.0] ?? 0, $0.0) }
         } else {
             let palette: [Color] = [.orange, .purple, .teal]
-            series = topModels.enumerated().map { ($0.element, palette[$0.offset % palette.count]) }
+            var seen = Set<String>()  // two dated versions of a model share a name
+            series = topModels.map(modelName).filter { seen.insert($0).inserted }.enumerated().map { ($0.element, palette[$0.offset % palette.count]) }
             if seriesCost[tr("Autres", "Others"), default: 0] > 0 { series.append((tr("Autres", "Others"), .gray)) }
         }
         // A point without a legend entry (an tr("Autres", "Others") that costs nothing) would get a color of its own.
@@ -464,7 +465,7 @@ struct SpendChart: View {
 
     @ViewBuilder var heatmapView: some View {
         let details = Dictionary(grouping: store.filtered(allDays), by: \.day).mapValues { day in
-            Dictionary(grouping: day) { stacked ? store.providerName($0.provider) : $0.model }
+            Dictionary(grouping: day) { stacked ? store.providerName($0.provider) : modelName($0.model) }
                 .map { (name: $0.key, cost: store.totalCost($0.value)) }
         }
         SpendHeatmap(details: details, selected: ui.period.onlyDay) { ui.pick($0) }

@@ -182,7 +182,7 @@ struct SessionCard: View {
                 Label("\(s.messages) msg", systemImage: "bubble.left").fixedSize()
                     .accessibilityLabel("\(s.messages) messages")
                 Spacer()
-                Text(s.model).lineLimit(1).foregroundStyle(.tertiary)
+                Text(modelName(s.model)).lineLimit(1).foregroundStyle(.tertiary).help(s.model)
             }.font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             if s.isLive && LongConversation.isLong(s, limit: longLimit) { LongConversationHint(s: s) }
         }
@@ -295,7 +295,7 @@ struct SessionHistory: View {
                         .accessibilityLabel(tr("Temps actif : ", "Active time: ") + durationText(s.active))
                     Label(compact(s.tokens), systemImage: "circle.grid.2x2").fixedSize()
                         .accessibilityLabel(compact(s.tokens) + " tokens")
-                    Text(s.model).lineLimit(1).foregroundStyle(.tertiary)
+                    Text(modelName(s.model)).lineLimit(1).foregroundStyle(.tertiary).help(s.model)
                 }
                 .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             }
@@ -413,7 +413,7 @@ struct LiveSessions: View {
                 .help(name)
             Text(s.projectTitle).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 6)
-            if showModel { Text(s.model).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+            if showModel { Text(modelName(s.model)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
             Text(durationText(s.active)).font(.caption).foregroundStyle(.tertiary).lineLimit(1).fixedSize()
                 .help(tr("Temps actif, sans les pauses de 10 min ou plus.", "Active time, without breaks of 10 min or more."))
             Text(money(s.cost)).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()

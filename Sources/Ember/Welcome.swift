@@ -132,7 +132,7 @@ struct WelcomeView: View {
             }
             HStack(spacing: 10) {
                 Text(tr("Autre montant", "Other amount")).foregroundStyle(.secondary)
-                TextField(tr("Montant", "Amount"), value: $tour.budget, format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
+                TextField(tr("Montant", "Amount"), value: $tour.budget, format: .currency(code: "USD").presentation(.narrow).precision(.fractionLength(0)).locale(Lang.locale))
                     .textFieldStyle(.roundedBorder).frame(width: 110)
             }
             choice(tr("Pas de budget", "No budget"), selected: tour.budget == nil || tour.budget == 0, wide: true) { tour.budget = nil }

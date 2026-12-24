@@ -4,7 +4,15 @@ import SwiftUI
 
 func money(_ v: Double) -> String {
     if Discreet.hides { return Discreet.mask }
-    return v >= 100 ? String(format: "$%.0f", v) : String(format: "$%.2f", v)
+    return dollars(v, digits: v >= 100 ? 0 : 2)
+}
+
+/// An amount as each language writes it: "0,95 $" in French, "$0.95" in English. Never hidden: see `money`.
+func dollars(_ v: Double, digits: Int) -> String { inDollars(String(format: "%.\(digits)f", v)) }
+
+/// Puts the dollar sign and the decimal mark where the language wants them. `number` is written with a point.
+func inDollars(_ number: String) -> String {
+    Lang.french ? number.replacingOccurrences(of: ".", with: ",") + "\u{00A0}$" : "$" + number
 }
 
 /// One decimal: "1,8" in French, "1.8" in English, "−37,0", and "+3,2" when signed.

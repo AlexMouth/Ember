@@ -30,6 +30,14 @@ struct ProjectNames: Sendable {
         }
     }
 
+    /// Key shared by every temporary folder the Claude app makes for a chat without a project.
+    static let temporary = "ember:no-project"
+
+    /// "scratch-2026-10-19-a88a25". A project created inside one keeps its own name.
+    static func isTemporary(_ key: String) -> Bool {
+        shortProject(key).range(of: #"^scratch-20\d{2}-\d{2}-\d{2}-[0-9a-f]+$"#, options: .regularExpression) != nil
+    }
+
     /// Full paths start with a slash, which a name never does.
     static func isFolder(_ key: String) -> Bool { key.hasPrefix("/") }
 
@@ -43,9 +51,13 @@ struct ProjectNames: Sendable {
     /// Usage without a folder joins the only folder of that name. Cursor and Gemini CLI use their own
     /// name when they know of no project, so it never joins anything.
     func resolve(_ key: String, provider: String) -> String {
+        if Self.isTemporary(key) { return Self.temporary }
         guard !Self.isFolder(key), key != provider, let same = folders[key], same.count == 1 else { return key }
         return same[0]
     }
 
-    func label(_ key: String) -> String { labels[key] ?? (Self.isFolder(key) ? shortProject(key) : key) }
+    func label(_ key: String) -> String {
+        if key == Self.temporary { return tr("Sessions sans projet", "Chats without a project") }
+        return labels[key] ?? (Self.isFolder(key) ? shortProject(key) : key)
+    }
 }

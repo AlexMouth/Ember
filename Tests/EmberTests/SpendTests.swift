@@ -65,9 +65,9 @@ import Testing
         func spoken(_ rows: [(name: String, cost: Double)], alone: Bool = false) -> String {
             SpendHeatmap.spoken(date, rows: rows, alone: alone)
         }
-        #expect(spoken([]) == name + ". Dépense : $0.00")
-        #expect(spoken([("a", 2), ("b", 3)]) == name + ". Total : $5.00. b : $3.00. a : $2.00")
-        #expect(spoken([("a", 2)], alone: true) == name + ". a : $2.00. Seul jour affiché")
+        #expect(spoken([]) == name + ". Dépense : 0,00\u{00A0}$")
+        #expect(spoken([("a", 2), ("b", 3)]) == name + ". Total : 5,00\u{00A0}$. b : 3,00\u{00A0}$. a : 2,00\u{00A0}$")
+        #expect(spoken([("a", 2)], alone: true) == name + ". a : 2,00\u{00A0}$. Seul jour affiché")
     }
 
     @Test func calendarDetailsAddUpToTheTotal() {

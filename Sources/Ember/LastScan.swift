@@ -4,7 +4,7 @@ import Foundation
 /// are read again. Never used for alerts or the summary for other apps: only the first real scan counts.
 struct LastScan: Codable, Equatable {
     /// Raised when the content changes meaning: an older file is then ignored.
-    static let format = 1
+    static let format = 2
     var format = LastScan.format
     var records: [UsageRecord]
     var hours: [HourBucket]

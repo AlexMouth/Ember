@@ -70,7 +70,7 @@ struct MonthPDFData: Equatable {
             month: interval.start, key: key, total: total, tokens: used.reduce(0) { $0 + $1.totalTokens }, change: change,
             days: days, ais: parts(ais, 6),
             projects: parts(Store.breakdown(used, by: \.projectKey, name: \.project, cost: cost), 6),
-            models: parts(Store.breakdown(used, by: \.model, cost: cost), 6),
+            models: parts(Store.breakdown(used, by: \.model, cost: cost).map { var b = $0; b.name = modelName(b.key); return b }, 6),
             busiest: days.max { $0.1 < $1.1 }.map { (date: $0.0, cost: $0.1) },
             subscription: subscriptionPrice > 0 && claude > 0 ? SubscriptionValue(price: subscriptionPrice, spent: claude) : nil,
             inProgress: interval.contains(now),

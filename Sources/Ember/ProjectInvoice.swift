@@ -128,7 +128,7 @@ struct ProjectInvoiceView: View {
                 Text(tr("Par modèle", "By model")).font(.system(size: 12, weight: .semibold))
                 ForEach(data.models, id: \.key) { p in
                     HStack(spacing: 8) {
-                        Text(p.name).lineLimit(1).truncationMode(.middle)
+                        Text(modelName(p.name)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 6)
                         Text(shareText(p.cost / data.total)).foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
                         Text(money(p.cost)).monospacedDigit().frame(width: 70, alignment: .trailing)

@@ -995,7 +995,7 @@ import Testing
         defer { try? FileManager.default.removeItem(at: dir) }
         let v = SubscriptionValue(price: 100, spent: 340)
         #expect(v.saved == 240 && v.multiple == 3.4 && v.paysOff)
-        #expect(v.sentence == "Ce mois-ci, ton abonnement t'a fait économiser $240.")
+        #expect(v.sentence == "Ce mois-ci, ton abonnement t'a fait économiser 240\u{00A0}$.")
         #expect(!SubscriptionValue(price: 100, spent: 40).paysOff)
         keepingPreferences {
             UserDefaults.standard.removeObject(forKey: Hidden.key)
@@ -1018,7 +1018,9 @@ import Testing
         let a = ModelAdvice.make(rs, cost: { _ in 10 }, price: { $0.model == ModelAdvice.cheaper ? 6 : 99 })
         #expect(a.spent == 20 && a.cheaper == 12 && a.families == ["Fable", "Opus"])
         #expect(abs(a.share - 0.4) < 1e-9 && a.isWorthShowing)
-        #expect(a.sentence == "Avec Sonnet au lieu de Fable et Opus, cette dépense de $20.00 aurait coûté $12.00 (−40 %).")
+        #expect(a.sentence(onPlan: false) == "Avec Sonnet au lieu de Fable et Opus, cette dépense de 20,00\u{00A0}$ aurait coûté 12,00\u{00A0}$ (−40 %).")
+        // With a subscription the price does not move: only the quota does, so no dollars.
+        #expect(!a.sentence(onPlan: true).contains("$") && a.sentence(onPlan: true).contains("40 %"))
         // Never "cheaper" at a higher price, and too little spend is not worth showing.
         #expect(ModelAdvice.make(rs, cost: { _ in 10 }, price: { _ in 12 }).spent == 0)
         #expect(!ModelAdvice.make(rs, cost: { _ in 1 }, price: { _ in 0.5 }).isWorthShowing)
