@@ -390,11 +390,11 @@ import Testing
         try FileManager.default.createDirectory(at: x.history, withIntermediateDirectories: true)
         x.prune(c)
         c.save()
-        #expect(c.isDirty)
+        #expect(c.isDirty && c.historyUnsaved)
         #expect(x.open().count == 1)   // the deleted log is still in the cache file
         try FileManager.default.removeItem(at: x.history)
         c.save()
-        #expect(!c.isDirty)
+        #expect(!c.isDirty && !c.historyUnsaved)
         let d = x.open()
         #expect(d.count == 0 && outputs(d) == ["a": 1])
     }

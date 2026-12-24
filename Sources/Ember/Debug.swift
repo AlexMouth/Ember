@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import SwiftUI
 
 /// Diagnostic entry points, triggered from the command line:
@@ -48,8 +49,11 @@ extension EmberApp {
                                 .padding(0).background(dark ? Color(white: 0.11) : Color(white: 0.96))
                                 .environment(\.colorScheme, dark ? .dark : .light).environment(\.locale, Lang.locale))
                             r.scale = 2
-                            if let img = r.nsImage, let t = img.tiffRepresentation, let b = NSBitmapImageRep(data: t),
-                               let png = b.representation(using: .png, properties: [:]) {
+                            // Glass makes the renderer produce an HDR image, which looks grey once saved: back to plain sRGB.
+                            if let raw = r.cgImage, let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
+                               let cg = CIContext().createCGImage(CIImage(cgImage: raw), from: CGRect(x: 0, y: 0, width: raw.width, height: raw.height),
+                                                                  format: .RGBA8, colorSpace: sRGB),
+                               let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
                                 try? png.write(to: URL(fileURLWithPath: dir + "/" + name + ".png"))
                             }
                         }
@@ -88,7 +92,18 @@ extension EmberApp {
                         for p in SettingsPage.allCases {
                             let flags = SettingsFlags()
                             flags.pane = p
-                            saveWindow(SettingsView(flags: flags), "settings-" + p.rawValue, w: 880, h: 1500)
+                            flags.openAlerts = []
+                            saveWindow(SettingsView(flags: flags), "settings-" + p.rawValue, w: 880, h: p == .alerts ? 760 : 1500)
+                            guard p == .alerts else { continue }
+                            flags.openAlerts = Set(AlertSection.allCases)
+                            saveWindow(SettingsView(flags: flags), "settings-alerts-open", w: 880, h: 3600)
+                        }
+                        for dark in [false, true] {
+                            let mode = dark ? "" : "-light"
+                            save(AnalysesPage(data: store.filtered(.all), ui: ui).padding(20), "analyses" + mode, w: 980, dark: dark)
+                            SnapshotMode.solidCards = true
+                            saveWindow(ComparePage().padding(20), "compare" + mode, w: 980, h: 900, dark: dark)
+                            SnapshotMode.solidCards = false
                         }
                         saveWindow(WelcomeView { _ in }, "welcome", w: 560, h: 470)
                         for h in 0...4 {

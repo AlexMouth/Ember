@@ -133,12 +133,13 @@ extension Store {
     }
 }
 
-/// Overview: the streak of quiet days and the month day by day.
+/// Overview: the streak of quiet days, the month day by day and the badges.
 struct QuietDaysCard: View {
     let quiet: QuietDays
+    let rewards: Store.RewardsState?
 
     var body: some View {
-        Section_(title: tr("Jours sans IA", "Days without AI"), trailing: tr("\(quiet.activeDays) jours actifs sur \(quiet.knownDays)", "\(quiet.activeDays) active days of \(quiet.knownDays)")) {
+        Section_(title: tr("Jours sans IA et badges", "Days without AI and badges"), trailing: tr("\(quiet.activeDays) jours actifs sur \(quiet.knownDays)", "\(quiet.activeDays) active days of \(quiet.knownDays)")) {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom, spacing: 24) {
                     ChartStat(label: tr("Sans IA d'affilée", "Quiet in a row"), value: days(quiet.streak), big: true)
@@ -161,6 +162,10 @@ struct QuietDaysCard: View {
                     legend(.active); legend(.quiet)
                 }
                 .font(.caption).foregroundStyle(.secondary)
+                if let rewards {
+                    Divider()
+                    BadgeRows(state: rewards)
+                }
             })
         }
         .accessibilityElement(children: .combine)

@@ -88,6 +88,8 @@ extension Store {
     /// Everything worth a look on the home page, gathered in one list.
     func lookout(_ data: [UsageRecord]) -> [LookoutItem] {
         var items: [LookoutItem] = []
+        if historyUnsaved { items.append(LookoutItem(id: "save-history", symbol: "externaldrive.badge.exclamationmark", title: SaveProblem.title, detail: SaveProblem.history, urgent: true)) }
+        if alertLogUnsaved { items.append(LookoutItem(id: "save-alerts", symbol: "externaldrive.badge.exclamationmark", title: SaveProblem.title, detail: SaveProblem.alertLog, urgent: true)) }
         for q in quotas {
             let info = info(q)
             if info.willRunOut {

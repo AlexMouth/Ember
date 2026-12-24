@@ -60,6 +60,37 @@ struct NewAlertsTests {
         }
     }
 
+    @Test func aFailedSaveOfTheLogIsToldThenClearsItself() throws {
+        try withStore { store in
+            // A folder where the file should be: the write cannot work.
+            let url = store.alertLogDisk.url
+            try? FileManager.default.createDirectory(at: url.appendingPathComponent("x"), withIntermediateDirectories: true)
+            store.logAlert(Notice(title: "Ember — a", body: "1", id: "a"))
+            #expect(store.alertLogUnsaved)
+            #expect(store.lookout([]).first?.id == "save-alerts")
+            try? FileManager.default.removeItem(at: url)
+            store.logAlert(Notice(title: "Ember — b", body: "2", id: "b"))
+            #expect(!store.alertLogUnsaved)
+            #expect(store.alertLogDisk.load().count == 2)  // the one that failed is not lost
+        }
+    }
+
+    // MARK: Foldable sections
+
+    @Test func openSectionsAreRemembered() throws {
+        let name = "ember-test-" + UUID().uuidString
+        let d = try #require(UserDefaults(suiteName: name))
+        defer { d.removePersistentDomain(forName: name) }
+        #expect(AlertSection.load(d).isEmpty)
+        AlertSection.save([.log, .quotas], d)
+        #expect(AlertSection.load(d) == [.log, .quotas])
+    }
+
+    @Test func aFoldedSectionSaysWhatIsOn() {
+        #expect(AlertSection.line(["sous 20 %", nil, "limite atteinte"], none: "Aucune") == "Sous 20 %, limite atteinte")
+        #expect(AlertSection.line([nil, nil], none: "Aucune") == "Aucune")
+    }
+
     // MARK: Curve
 
     @Test func longConversationsAreAveragedByGroups() {

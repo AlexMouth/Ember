@@ -71,7 +71,7 @@ struct HourHeatmapCard: View {
                 HStack(alignment: .bottom, spacing: 24) {
                     ChartStat(label: tr("Heure la plus chère", "Costliest hour"), value: hourName(grid.dearestHour), big: true)
                     ChartStat(label: tr("Jour le plus cher", "Costliest day"), value: long[grid.dearestDay].capitalized)
-                    ChartStat(label: tr("Soir et nuit (20 h – 6 h)", "Evening and night (8 pm – 6 am)"), value: "\(Int((grid.lateShare * 100).rounded())) %")
+                    ChartStat(label: tr("Soir et nuit (20 h – 6 h)", "Evening and night (8 pm – 6 am)"), value: pct(grid.lateShare * 100))
                     Spacer()
                 }
                 VStack(alignment: .leading, spacing: 3) {

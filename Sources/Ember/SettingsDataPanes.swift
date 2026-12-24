@@ -153,6 +153,9 @@ struct DataPane: View {
             SettingsRow(symbol: "folder", title: tr("Dossier de données", "Data folder"), detail: tr("Historiques de quota, de consommation et de prix, cache et prix personnalisés.", "Quota, usage and price history, cache and custom prices.")) {
                 Button(tr("Afficher dans le Finder", "Show in Finder")) { NSWorkspace.shared.open(URL(fileURLWithPath: Paths.support)) }
             }
+            if store.historyUnsaved {
+                WarningText(SaveProblem.history).padding(.horizontal, 14).padding(.vertical, 12)
+            }
             SettingsRow(symbol: "square.and.arrow.up", title: tr("Exporter la consommation", "Export usage"), detail: tr("Un fichier CSV, pour la période, l'agent, le modèle et le projet de ton choix.", "A CSV file, for the period, agent, model and project you choose.")) {
                 Button(tr("Exporter en CSV…", "Export as CSV…")) { flags.export = ExportOptions() }
             }

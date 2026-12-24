@@ -105,6 +105,7 @@ final class FileCache: @unchecked Sendable {
     private typealias History = [String: [String: Entry]]
     private var history: History = [:]
     private var historyDirty = false
+    private var historyFailed = false
     private let historyURL: URL
     private static let unreadablePrefix = "usage-history-illisible-"
 
@@ -224,6 +225,9 @@ final class FileCache: @unchecked Sendable {
         return true
     }
 
+    /// The last write of the usage of deleted logs failed. It cannot be rebuilt, unlike the cache.
+    var historyUnsaved: Bool { lock.lock(); defer { lock.unlock() }; return historyFailed }
+
     var isDirty: Bool { lock.lock(); defer { lock.unlock() }; return dirty || historyDirty }
     var count: Int { lock.lock(); defer { lock.unlock() }; return store.count }
 
@@ -244,9 +248,12 @@ final class FileCache: @unchecked Sendable {
         dirty = false
         historyDirty = false
         lock.unlock()
-        if let newHistory, !saveHistory(newHistory) {
-            lock.lock(); historyDirty = true; cachePending = cachePending || newCache != nil; lock.unlock()  // retry next refresh
-            return
+        if let newHistory {
+            let saved = saveHistory(newHistory)
+            lock.lock(); historyFailed = !saved
+            if !saved { historyDirty = true; cachePending = cachePending || newCache != nil }  // retry next refresh
+            lock.unlock()
+            if !saved { return }
         }
         guard let newCache else { return }
         do {
@@ -301,7 +308,7 @@ final class FileCache: @unchecked Sendable {
                 do { try remove(file) } catch { ok = false; continue }
             }
             if file == url { store = [:]; dirty = false; cachePending = false }
-            if file == historyURL { history = [:]; historyDirty = false }
+            if file == historyURL { history = [:]; historyDirty = false; historyFailed = false }
         }
         return ok
     }

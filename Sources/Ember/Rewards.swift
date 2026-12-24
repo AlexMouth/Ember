@@ -116,6 +116,11 @@ enum Rewards {
         }
         return list
     }
+
+    /// The first badge of a family still to win; nil when they are all won.
+    nonisolated static func next(_ family: [RewardBadge]) -> RewardBadge? {
+        family.filter { !$0.earned }.min { $0.goal < $1.goal }
+    }
 }
 
 /// Last month met the goal: shown in the goal card during the first week of the new month.
@@ -197,45 +202,52 @@ func monthName(_ d: Date) -> String {
 
 // MARK: - Views
 
-/// Overview: the badges won and the next ones.
-struct RewardsCard: View {
+/// Under the quiet days: one line per kind of badge, with the next one to win.
+struct BadgeRows: View {
     @EnvironmentObject var store: Store
     let state: Store.RewardsState
 
     var body: some View {
-        let won = state.badges.filter(\.earned).count
-        Section_(title: tr("Badges", "Badges"), trailing: tr("\(won) gagné\(won > 1 ? "s" : "") sur \(state.badges.count)", "\(won) won of \(state.badges.count)")) {
-            AnyView(VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 18) {
-                    streakLine(tr("sans IA d'affilée", "without AI in a row"), state.quiet.current, "moon.zzz.fill", .teal)
-                    if let b = state.budget { streakLine(tr("sous le budget d'affilée", "under budget in a row"), b.current, "checkmark.seal.fill", .blue) }
-                    if state.badges.contains(where: { $0.family == .month }) { streakLine(tr("réussi\(state.kept.count > 1 ? "s" : "")", "won"), state.kept.count, "flame.fill", .orange, unit: tr("mois", "months")) }
-                    Spacer()
-                }
-                VStack(spacing: 14) {
-                    ForEach([RewardBadge.Family.quiet, .budget, .month], id: \.self) { family in
-                        let row = state.badges.filter { $0.family == family }
-                        if !row.isEmpty {
-                            HStack(alignment: .top, spacing: 10) {
-                                ForEach(row) { RewardBadgeView(badge: $0, date: store.earnedDate($0.id)) }
-                            }
-                        }
-                    }
-                }
-            })
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach([RewardBadge.Family.quiet, .budget, .month], id: \.self) { family in
+                let row = state.badges.filter { $0.family == family }
+                if !row.isEmpty { line(family, row) }
+            }
         }
     }
 
-    private func streakLine(_ label: String, _ n: Int, _ symbol: String, _ tint: Color, unit: String? = nil) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).foregroundStyle(tint).symbolRenderingMode(.hierarchical)
-            Text("\(n) \(unit ?? tr(n > 1 ? "jours" : "jour", n > 1 ? "days" : "day"))").font(.callout.weight(.semibold)).monospacedDigit()
-            Text(label).font(.callout).foregroundStyle(.secondary)
+    private func line(_ family: RewardBadge.Family, _ row: [RewardBadge]) -> some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 6) {
+                ForEach(row) { BadgeDot(badge: $0, date: store.earnedDate($0.id)) }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title(family)).font(.callout.weight(.medium))
+                Text(nextText(row)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
+    }
+
+    private func title(_ family: RewardBadge.Family) -> String {
+        switch family {
+        case .quiet: tr("Jours sans IA", "Days without AI")
+        case .budget: tr("Jours sous le budget", "Days under budget")
+        case .month: tr("Mois réussis", "Months won")
+        }
+    }
+
+    private func nextText(_ row: [RewardBadge]) -> String {
+        guard let next = Rewards.next(row) else { return tr("Tous les badges sont gagnés", "Every badge is won") }
+        let unit = next.family == .month ? tr("mois", next.goal > 1 ? "months" : "month") : tr("jours d'affilée", "days in a row")
+        return tr("Prochain : \(next.goal) \(unit) (\(min(next.progress, next.goal))/\(next.goal))",
+                  "Next: \(next.goal) \(unit) (\(min(next.progress, next.goal))/\(next.goal))")
     }
 }
 
-struct RewardBadgeView: View {
+/// One badge: filled once won, a ring of progress before. Its name and date show on hover.
+struct BadgeDot: View {
     let badge: RewardBadge
     let date: Date?
 
@@ -245,28 +257,23 @@ struct RewardBadgeView: View {
 
     var body: some View {
         let f = min(Double(badge.progress) / Double(badge.goal), 1)
-        VStack(spacing: 6) {
-            ZStack {
-                Circle().fill(badge.earned ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(Color.secondary.opacity(0.1)))
-                if !badge.earned && f > 0 {
-                    Circle().trim(from: 0, to: f).stroke(tint.opacity(0.7), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                        .rotationEffect(.degrees(-90)).padding(1.5)
-                }
-                Image(systemName: badge.symbol).font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(badge.earned ? AnyShapeStyle(.white) : AnyShapeStyle(Color.secondary.opacity(0.45)))
+        ZStack {
+            Circle().fill(badge.earned ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(Color.secondary.opacity(0.1)))
+            if !badge.earned && f > 0 {
+                Circle().trim(from: 0, to: f).stroke(tint.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                    .rotationEffect(.degrees(-90)).padding(1)
             }
-            .frame(width: 48, height: 48)
-            .shadow(color: badge.earned ? tint.opacity(0.35) : .clear, radius: 6, y: 2)
-            Text(badge.title).font(.caption.weight(.medium)).multilineTextAlignment(.center)
-                .foregroundStyle(badge.earned ? .primary : .secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            Text(caption).font(.caption2).foregroundStyle(.tertiary).monospacedDigit()
+            Image(systemName: badge.symbol).font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(badge.earned ? AnyShapeStyle(.white) : AnyShapeStyle(Color.secondary.opacity(0.45)))
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .frame(width: 28, height: 28)
+        .help(badge.title + " — " + caption)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(badge.title + ", " + caption)
     }
 
     var caption: String {
-        if badge.earned { return date.map { tr("le \(shortDay($0))", "on \(shortDay($0))") } ?? tr("Gagné", "Won") }
+        if badge.earned { return date.map { tr("gagné le \(shortDay($0))", "won on \(shortDay($0))") } ?? tr("gagné", "won") }
         return "\(min(badge.progress, badge.goal))/\(badge.goal)"
     }
 }

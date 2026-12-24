@@ -146,8 +146,7 @@ struct ComparePage: View {
                       systemImage: "clock").font(.caption).foregroundStyle(.secondary)
             }
             totals(r)
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: gridSpacing), GridItem(.flexible(), spacing: gridSpacing)],
-                      alignment: .leading, spacing: gridSpacing) {
+            LazyVGrid(columns: OverviewPage.twoColumns, alignment: .leading, spacing: gridSpacing) {
                 table(tr("Par IA", "By AI"), r.ais)
                 table(tr("Par projet", "By project"), r.projects)
             }
