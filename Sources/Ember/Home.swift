@@ -9,12 +9,15 @@ enum HomeSummary {
         var out = tr("Ce mois-ci : ", "This month: ") + money(month)
         if let lastMonth, lastMonth > 0, month > 0 {
             let change = (month - lastMonth) / lastMonth
+            let times = Int((month / lastMonth).rounded())
             let points = Int((abs(change) * 100).rounded())
             let share = "\(points)" + Lang.percent
             if points < 3 {
                 out += tr(", comme le mois dernier à la même date", ", about the same as last month at this date")
             } else if change < 0 {
                 out += tr(", \(share) de moins que le mois dernier à la même date", ", \(share) less than last month at this date")
+            } else if change >= 2 {  // "988 % more" is hard to picture
+                out += tr(", \(times) fois plus que le mois dernier à la même date", ", \(times) times last month at this date")
             } else {
                 out += tr(", \(share) de plus que le mois dernier à la même date", ", \(share) more than last month at this date")
             }
@@ -108,11 +111,12 @@ extension Store {
         }
         let advice = modelAdvice(data)
         if advice.isWorthShowing {
+            let onPlan = claudeOnPlan
             items.append(LookoutItem(id: "model", symbol: "arrow.down.right.circle.fill",
                                      title: tr("Passer à \(ModelAdvice.cheaperName) quand c'est possible", "Switch to \(ModelAdvice.cheaperName) when you can"),
-                                     detail: tr("Le même travail avec \(ModelAdvice.cheaperName) aurait coûté \(money(advice.cheaper)) au lieu de \(money(advice.spent)).",
+                                     detail: onPlan ? advice.sentence(onPlan: true) : tr("Le même travail avec \(ModelAdvice.cheaperName) aurait coûté \(money(advice.cheaper)) au lieu de \(money(advice.spent)).",
                                                 "The same work with \(ModelAdvice.cheaperName) would have cost \(money(advice.cheaper)) instead of \(money(advice.spent))."),
-                                     saving: advice.saved))
+                                     saving: onPlan ? nil : advice.saved))
         }
         let cache = cacheSavings(data)
         if cache.isWorthShowing, let worst = cache.leastHelped.first {

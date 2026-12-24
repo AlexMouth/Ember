@@ -79,7 +79,7 @@ struct PriceHistoryCard: View {
             Image(systemName: up ? "arrow.up.right.circle.fill" : "arrow.down.right.circle.fill")
                 .foregroundStyle(up ? Color.red : Color.green).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(c.model).font(.callout.weight(.medium)).lineLimit(1)
+                Text(modelName(c.model)).font(.callout.weight(.medium)).lineLimit(1).help(c.model)
                 Text(detail)
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -95,7 +95,7 @@ struct PriceHistoryCard: View {
     }
 
     /// Price per million tokens, as vendors give it.
-    func rate(_ v: Double) -> String { String(format: "$%g", v) }
+    func rate(_ v: Double) -> String { inDollars(String(format: "%g", v)) }
 
     func dayText(_ day: String) -> String {
         guard let d = Day.date(day) else { return day }

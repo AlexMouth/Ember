@@ -78,7 +78,7 @@ enum Comparison {
         Result(a: totals(a, cost: cost), b: totals(b, cost: cost),
                ais: lines(a, b, key: \.provider, name: aiName, cost: cost),
                projects: lines(a, b, key: { $0.projectKey.isEmpty ? $0.project : $0.projectKey }, name: projectName, cost: cost),
-               models: lines(a, b, key: \.model, name: { $0 }, cost: cost))
+               models: lines(a, b, key: \.model, name: modelName, cost: cost))
     }
 
     /// Ready-made periods: months, weeks, and the same week a month earlier.

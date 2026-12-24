@@ -84,8 +84,8 @@ enum CardHelp {
          "Ce qu'aurait coûté ton usage payé au token, au prix public des modèles, même si tu as un abonnement. La courbe montre chaque jour de la période.",
          "What your usage would have cost paid per token, at the models' public price, even with a subscription. The curve shows each day of the period."),
         ("Conseil de modèle", "Model advice",
-         "Ce que tu aurais dépensé avec un modèle moins cher pour les mêmes messages. C'est indicatif : il ne convient pas à toutes les tâches.",
-         "What you would have spent with a cheaper model for the same messages. It is a rough guide: it does not suit every task."),
+         "Ce qu'un modèle moins cher aurait changé pour les mêmes messages : du quota épargné si tu as un abonnement, des dollars sinon. C'est indicatif : il ne convient pas à toutes les tâches.",
+         "What a cheaper model would have changed for the same messages: quota spared if you have a subscription, dollars otherwise. It is a rough guide: it does not suit every task."),
     ]
 
     /// The help of the card titled `title`, in the app's language, or nil when it has none.

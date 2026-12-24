@@ -86,7 +86,7 @@ struct RankingCard: View {
                 .frame(width: 18, alignment: .trailing)
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(r.name.isEmpty ? "—" : r.name).lineLimit(1).truncationMode(.middle)
+                    Text(r.name.isEmpty ? "—" : key == \UsageRecord.model ? modelName(r.name) : r.name).lineLimit(1).truncationMode(.middle)
                     if key == \UsageRecord.model && Pricing.shared.isApproximate(r.name) {
                         Text("≈").foregroundStyle(.orange).help(tr("Prix approché par famille", "Price approximated by family"))
                     }
@@ -108,7 +108,7 @@ struct RankingCard: View {
     }
 }
 
-/// Token types on a log scale, so the huge cache-read share doesn't flatten everything else.
+/// Token types, each bar as long as its share of the total.
 struct TokenBreakdown: View {
     let data: [UsageRecord]
     var body: some View {
@@ -117,7 +117,6 @@ struct TokenBreakdown: View {
             (tr("Cache écrit", "Cache write"), data.reduce(0) { $0 + $1.cacheWrite }, .purple), (tr("Cache lu", "Cache read"), data.reduce(0) { $0 + $1.cacheRead }, .teal),
         ].sorted { $0.1 > $1.1 }
         let total = parts.reduce(0) { $0 + $1.1 }
-        let top = log10(Double(max(parts.first?.1 ?? 1, 1)) + 1)
         return Section_(title: tr("Répartition des tokens", "Token breakdown"), trailing: compact(total)) {
             AnyView(VStack(alignment: .leading, spacing: 10) {
                 ForEach(parts, id: \.0) { p in
@@ -127,15 +126,17 @@ struct TokenBreakdown: View {
                             Text(p.0).lineLimit(1)
                         }
                         .frame(width: 110, alignment: .leading)
-                        shareBar(top > 0 ? log10(Double(p.1) + 1) / top : 0, p.2)
+                        shareBar(Double(p.1) / Double(max(total, 1)), p.2)
                         Text(compact(p.1)).font(.callout.weight(.semibold).monospacedDigit()).frame(width: 64, alignment: .trailing)
                         Text(shareText(Double(p.1) / Double(max(total, 1)))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             .frame(width: 46, alignment: .trailing)
                     }
                     .accessibilityElement(children: .combine)
                 }
-                Text(tr("Barres en échelle logarithmique : sans elle, le cache lu écraserait tout le reste.", "Bars on a log scale: without it, cache reads would dwarf everything else."))
-                    .font(.caption).foregroundStyle(.tertiary)
+                if let first = parts.first, first.0 == tr("Cache lu", "Cache read"), first.1 * 2 > total {
+                    Text(tr("Il est normal que le cache lu domine : l'IA relit toute la conversation à chaque message, à prix réduit.", "It is normal for cache reads to dominate: the AI rereads the whole conversation at each message, at a reduced price."))
+                        .font(.caption).foregroundStyle(.tertiary)
+                }
             })
         }
     }

@@ -81,7 +81,8 @@ extension SessionInfo {
         let words = query.split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else { return sessions }
         return sessions.filter { s in
-            words.allSatisfy { s.projectTitle.localizedStandardContains($0) || s.model.localizedStandardContains($0) }
+            words.allSatisfy { s.projectTitle.localizedStandardContains($0) || s.model.localizedStandardContains($0)
+                || modelName(s.model).localizedStandardContains($0) }
         }
     }
 }
@@ -145,7 +146,7 @@ struct FilterBar: View {
 
     @ViewBuilder private var chips: some View {
         if let model = ui.model {
-            chip(tr("Modèle", "Model"), model.isEmpty ? "—" : model) { ui.model = nil }
+            chip(tr("Modèle", "Model"), model.isEmpty ? "—" : modelName(model)) { ui.model = nil }
         }
         if let project = ui.project {
             chip(tr("Projet", "Project"), store.projectName(project)) { ui.project = nil }

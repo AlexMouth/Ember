@@ -47,7 +47,7 @@ extension Store {
             let state = month + " " + b.level
             guard ProjectBudgetDisk.loadSent()[b.key] != state else { continue }
             alert(Notice(title: tr("Ember — \(b.name) : budget \(b.level) %", "Ember — \(b.name): budget \(b.level)%"),
-                         body: String(format: tr("Dépense du mois : $%.2f sur $%.0f.", "Month spend: $%.2f of $%.0f."), b.spent, b.budget),
+                         body: tr("Dépense du mois : \(dollars(b.spent, digits: 2)) sur \(dollars(b.budget, digits: 0)).", "Month spend: \(dollars(b.spent, digits: 2)) of \(dollars(b.budget, digits: 0))."),
                          id: "budget \(state) \(b.key)")) {
                 var sent = ProjectBudgetDisk.loadSent().filter { $0.value.hasPrefix(month) }
                 sent[b.key] = state
@@ -109,7 +109,7 @@ struct ProjectBudgetsGroup: View {
                 SettingsRow(symbol: "folder", title: p.name, detail: detail(p.key)) {
                     HStack(spacing: 8) {
                         TextField(tr("Aucun", "None"), value: Binding { store.projectBudgets[p.key] ?? 0 } set: { store.setBudget($0, project: p.key) },
-                                  format: .currency(code: "USD").precision(.fractionLength(0)).locale(Lang.locale))
+                                  format: .currency(code: "USD").presentation(.narrow).precision(.fractionLength(0)).locale(Lang.locale))
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityLabel(tr("Budget de \(p.name)", "Budget for \(p.name)"))
