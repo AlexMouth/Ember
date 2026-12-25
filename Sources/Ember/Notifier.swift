@@ -10,6 +10,46 @@ struct Notice: Equatable, Sendable {
     var id: String
     /// Page of the dashboard opened by a click (see `DashState.sel`).
     var page = "overview"
+    /// Conversation the alert is about, nil for the others.
+    var session: String? = nil
+}
+
+/// The buttons under an alert.
+enum NoticeAction: String, CaseIterable {
+    case pause, conversation
+
+    /// What a button, or a click on the alert itself, asks for.
+    enum Request: Equatable, Sendable {
+        case page(String?), pause, conversation(id: String, page: String?)
+    }
+
+    static let alert = "alert", aboutConversation = "conversation-alert"
+    static func category(_ n: Notice) -> String { n.session == nil ? alert : aboutConversation }
+
+    static func info(_ n: Notice) -> [String: String] {
+        var info = ["page": n.page]
+        info["session"] = n.session
+        return info
+    }
+
+    /// Nil when there is nothing to do, as when the alert is dismissed.
+    static func request(action: String, info: [AnyHashable: Any]) -> Request? {
+        let page = info["page"] as? String
+        if action == UNNotificationDefaultActionIdentifier { return .page(page) }
+        switch NoticeAction(rawValue: action) {
+        case .pause: return .pause
+        case .conversation: return (info["session"] as? String).map { .conversation(id: $0, page: page) } ?? .page(page)
+        case nil: return nil
+        }
+    }
+
+    static var categories: Set<UNNotificationCategory> {
+        // Without `foreground`, macOS leaves the app in use in front.
+        let pause = UNNotificationAction(identifier: NoticeAction.pause.rawValue, title: tr("Pause 1 h", "Pause 1 h"))
+        let open = UNNotificationAction(identifier: NoticeAction.conversation.rawValue, title: tr("Voir la conversation", "See the conversation"), options: .foreground)
+        return [UNNotificationCategory(identifier: alert, actions: [pause], intentIdentifiers: []),
+                UNNotificationCategory(identifier: aboutConversation, actions: [open, pause], intentIdentifiers: [])]
+    }
 }
 
 enum NoticeResult: Equatable, Sendable {
@@ -35,7 +75,8 @@ enum Notifier {
         let c = UNMutableNotificationContent()
         c.title = notice.title
         c.body = notice.body
-        c.userInfo = ["page": notice.page]
+        c.userInfo = NoticeAction.info(notice)
+        c.categoryIdentifier = NoticeAction.category(notice)
         do {
             switch await center.notificationSettings().authorizationStatus {
             case .denied: return .refused

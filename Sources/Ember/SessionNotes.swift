@@ -6,6 +6,9 @@ struct SessionNote: Equatable, Sendable {
     var title: String? = nil
     /// Folder it was started in, the only one Claude Code can reopen it from. Nil when it can't be reopened.
     var folder: String? = nil
+    /// Automatic summaries and tool calls, in order (see `SessionMarks`).
+    var summaries: [Entry] = []
+    var tools: [Entry] = []
 }
 
 /// Titles travel with the usage as entries without tokens: they are cached, read from the added lines only,

@@ -28,9 +28,9 @@ struct ModelPriceRow: Identifiable {
 /// USD per million tokens, short: $15, $3.75, $0.30, $0.075.
 func perMillion(_ v: Double) -> String {
     if v == 0 { return inDollars("0") }
-    if v >= 1, v.rounded() == v { return dollars(v, digits: 0) }
+    if v >= 1, v.rounded() == v { return inDollars(String(format: "%.0f", v)) }
     let cents = v * 100
-    return dollars(v, digits: abs(cents - cents.rounded()) < 1e-9 ? 2 : 3)
+    return inDollars(String(format: "%.\(abs(cents - cents.rounded()) < 1e-9 ? 2 : 3)f", v))
 }
 
 /// Badge describing where a model's price comes from.

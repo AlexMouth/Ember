@@ -68,6 +68,9 @@ enum CardHelp {
         ("Sessions", "Sessions",
          "Chaque conversation avec une IA : quand, dans quel projet, combien elle a coûté. Un clic montre la courbe du prix de chaque message.",
          "Each conversation with an AI: when, in which project, what it cost. Clicking one shows the price curve of each message."),
+        ("Coût par outil", "Cost by tool",
+         "Ce que pèsent la lecture de fichiers, le terminal, le web ou les connecteurs dans tes conversations Claude Code. La réponse d'un outil reste dans la conversation : chaque message suivant paie pour la relire. C'est une estimation.",
+         "What reading files, the terminal, the web or connectors weigh in your Claude Code conversations. A tool's answer stays in the conversation: each following message pays to read it again. This is an estimate."),
         ("Ensemble", "Overall",
          "Les totaux des deux périodes côte à côte, et l'écart entre elles.",
          "Both periods' totals side by side, and the gap between them."),
@@ -81,8 +84,8 @@ enum CardHelp {
          "Ce qu'aurait coûté ton usage payé au token, au prix public des modèles, même si tu as un abonnement. La courbe montre chaque jour de la période.",
          "What your usage would have cost paid per token, at the models' public price, even with a subscription. The curve shows each day of the period."),
         ("Conseil de modèle", "Model advice",
-         "Ce qu'un modèle moins cher aurait changé pour les mêmes messages : du quota épargné si tu as un abonnement, des dollars sinon. C'est indicatif : il ne convient pas à toutes les tâches.",
-         "What a cheaper model would have changed for the same messages: quota spared if you have a subscription, dollars otherwise. It is a rough guide: it does not suit every task."),
+         "Ce qu'un modèle moins cher aurait changé pour les mêmes messages : du quota épargné si tu as un abonnement, de l'argent sinon. C'est indicatif : il ne convient pas à toutes les tâches.",
+         "What a cheaper model would have changed for the same messages: quota spared if you have a subscription, money otherwise. It is a rough guide: it does not suit every task."),
     ]
 
     /// The help of the card titled `title`, in the app's language, or nil when it has none.

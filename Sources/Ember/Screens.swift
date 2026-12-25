@@ -34,7 +34,7 @@ struct PriceNotice: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     if !gaps.missing.isEmpty {
-                        Label(gaps.shortText + tr(", compté\(gaps.missing.count > 1 ? "s" : "") 0 $ (", ", counted as $0 (") + gaps.missing.joined(separator: ", ") + ").",
+                        Label(gaps.shortText + tr(", compté\(gaps.missing.count > 1 ? "s" : "") \(Currency.current.write("0")) (", ", counted as \(Currency.current.write("0")) (") + gaps.missing.joined(separator: ", ") + ").",
                               systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
                     }
                     if !gaps.approximate.isEmpty {
@@ -168,7 +168,7 @@ struct ProviderPage: View {
                  series: store.dailyCosts(data, period: ui.period),
                  facts: [
                     HeroFact(title: "Tokens", value: compact(tok), symbol: "circle.grid.2x2.fill", sub: tr("entrée, sortie et cache", "input, output and cache"), change: changes?.tokens, tokens: TokenSplit.of(data)),
-                    HeroFact(title: "Tokens / $", value: cost > 0 ? compact(Int(Double(tok) / cost)) : "—", symbol: "scalemass.fill"),
+                    HeroFact(title: "Tokens / " + Currency.current.symbol, value: cost > 0 ? compact(Int(Double(tok) / Currency.current.shown(cost))) : "—", symbol: "scalemass.fill"),
                     HeroFact(title: tr("Modèles", "Models"), value: "\(models.count)", symbol: "cpu.fill"),
                  ])
             if infos.isEmpty {

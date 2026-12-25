@@ -63,6 +63,10 @@ Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce po
 - **Répartition des tokens :** entrée, sortie, lecture et écriture du cache, chaque barre ayant la longueur de sa part du total.
 - **Une page par agent,** avec ses propres modèles, projets et tokens.
 - **Sessions :** sur les pages de Claude, Codex et Gemini, l'historique des sessions de cet agent avec le titre de la conversation (Claude Code et Codex, quand il existe), le projet, la date, le temps actif, les tokens, le coût et le dernier modèle utilisé. Trie-les par date, coût, temps actif ou tokens, et cherche par titre, projet ou modèle. Pour Claude Code, un bouton copie la commande qui rouvre la conversation dans son dossier, tant que son journal et son dossier existent. En mode discret, les titres sont masqués. Les filtres par période et par projet s'y appliquent. Le coût et les tokens portent toujours sur toute la session. Le bouton d'export enregistre en CSV toutes les sessions trouvées, dans l'ordre affiché : identifiant, début, dernier message (heure locale), projet, modèle, messages, tokens, minutes actives et coût. Les titres et le chemin des projets n'y figurent pas. Pour Codex, « messages » compte les requêtes, et une session lue seulement dans sa base locale n'a qu'un total estimé, sans temps actif. Kiro et Cursor n'ont pas de liste de sessions : ils ne gardent qu'un total estimé par conversation.
+- **Conversations épinglées :** l'étoile garde une conversation en haut de l'historique.
+- **Prix d'une conversation :** le prix de chaque message en courbe, avec les résumés automatiques de Claude Code repérés et ce que coûtait un message juste avant et juste après, plus la part de ses sous-agents.
+- **Coût par outil (estimation) :** ce que pèsent les commandes du terminal, la lecture de fichiers, les connecteurs… dans le prix des conversations Claude Code. Les journaux ne donnent pas de prix par outil : Ember le calcule d'après la taille des échanges.
+- **Clavier :** <kbd>⌘1</kbd> à <kbd>⌘9</kbd> changent de page, dans l'ordre de la barre latérale.
 
 Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages › Général › Tableau de bord* :
 
@@ -92,12 +96,13 @@ Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage
 - **Quota :** notification au seuil de ton choix (un seul : 30, 20, 10 ou 5 % restants), quand la limite est atteinte, puis quand le quota est de nouveau disponible. Une autre, désactivée au départ, te prévient s'il risque de s'épuiser avant sa réinitialisation. Chacune se désactive séparément.
 - **Journée inhabituelle :** quand une journée coûte au moins 3 fois une journée habituelle (la médiane de tes jours avec dépense) et plus de 10 $, souvent une IA qui tourne en boucle. Une fois par jour au plus, après 7 jours d'usage, et tu peux la désactiver.
 - **Bilan de la semaine :** à partir du lundi à 8 h, ta dépense de la semaine passée, son évolution et le projet principal. Si ton Mac était éteint, il arrive plus tard dans la semaine. Il n'y en a pas après une semaine sans dépense, et tu peux le désactiver.
-- **Un clic** sur une notification ouvre la page concernée.
+- **Un clic** sur une notification ouvre la page concernée. Des boutons mettent les alertes en pause une heure ou, quand il s'agit d'une conversation, l'ouvrent.
 
 ### Réglages
 
 - Une fenêtre dans l'esprit de Réglages Système, avec un aperçu en direct de l'icône de la barre des menus.
 - **Données et prix :** pour chaque modèle utilisé, le prix appliqué, le coût total et l'origine du prix.
+- **Euros :** affiche les montants en euros, au taux que tu écris toi-même : Ember n'interroge aucun site. Les prix des modèles et les exports CSV restent en dollars.
 - **Export CSV :** choisis la période, l'agent, le modèle, le projet et l'emplacement du fichier. Depuis le tableau de bord, l'export reprend les filtres affichés. Le fichier contient le nom des projets, jamais leur chemin. Pour Codex, la colonne `messages` compte les relevés d'usage.
 - **Masquage :** dans *Sources*, masque les agents et les projets qui ne t'intéressent pas. Ils disparaissent de l'affichage, des totaux, des alertes et de l'export. Leurs données sont toujours lues et conservées : tu peux les réafficher à tout moment.
 - **Dossier de données** accessible en un clic.

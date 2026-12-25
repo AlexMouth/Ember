@@ -56,7 +56,7 @@ extension Store {
             let what = [s.project.isEmpty ? nil : tr("« \(s.project) »", "“\(s.project)”"), providerName(s.provider)].compactMap { $0 }.joined(separator: " · ")
             let body: String = what + " — " + LongConversation.detail(s) + " " + LongConversation.advice
             alert(Notice(title: tr("Ember — conversation très longue", "Ember — very long conversation"),
-                         body: body, id: "long " + s.id, page: s.provider)) {
+                         body: body, id: "long " + s.id, page: s.provider, session: s.id)) {
                 let list = self.longAlertSent.split(separator: "\n").map(String.init) + [s.id]
                 self.longAlertSent = list.suffix(LongConversation.keep).joined(separator: "\n")
             }

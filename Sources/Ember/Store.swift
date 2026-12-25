@@ -56,6 +56,9 @@ final class Store: ObservableObject {
     @Published var dayNotes = DayNoteDisk.load()
 
     @AppStorage("monthlyBudget") var monthlyBudget: Double = 0
+    @AppStorage(Currency.choiceKey) var currency = "usd"  // usd | eur: only what is shown, see Currency
+    @AppStorage(Currency.rateKey) var euroRate = 0.0       // euros for one dollar, typed by the user
+    @AppStorage("pinnedSessions") var pinnedSessions = ""  // conversations kept at the top of the history, one id a line
     @AppStorage("liveClaude") var liveClaude = true
     @AppStorage("refreshMinutes") var refreshMinutes = 5
     @AppStorage("lastAlertLevel") var lastAlertLevel = ""

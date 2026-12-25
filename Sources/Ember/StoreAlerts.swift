@@ -15,11 +15,11 @@ extension Store {
         if budgetForecast, budgetForecastSent != month,
            Store.willExceed(budget, spent: spent, projection: monthProjection, day: Calendar.current.component(.day, from: Date())) {
             alert(Notice(title: tr("Ember — budget menacé", "Ember — budget at risk"),
-                         body: tr("Au rythme actuel, le mois finira à \(dollars(monthProjection, digits: 0)) pour un budget de \(dollars(budget, digits: 0)).", "At the current pace, the month will end at \(dollars(monthProjection, digits: 0)) for a budget of \(dollars(budget, digits: 0))."),
+                         body: tr("Au rythme actuel, le mois finira à \(amount(monthProjection, digits: 0)) pour un budget de \(amount(budget, digits: 0)).", "At the current pace, the month will end at \(amount(monthProjection, digits: 0)) for a budget of \(amount(budget, digits: 0))."),
                          id: month + "~")) { self.budgetForecastSent = month }
         }
         guard !level.isEmpty, key != lastAlertLevel else { return }
-        alert(Notice(title: tr("Ember — budget \(level) %", "Ember — budget \(level)%"), body: tr("Dépense du mois : \(dollars(spent, digits: 2)) sur \(dollars(budget, digits: 0)).", "Spend this month: \(dollars(spent, digits: 2)) of \(dollars(budget, digits: 0))."),
+        alert(Notice(title: tr("Ember — budget \(level) %", "Ember — budget \(level)%"), body: tr("Dépense du mois : \(amount(spent, digits: 2)) sur \(amount(budget, digits: 0)).", "Spend this month: \(amount(spent, digits: 2)) of \(amount(budget, digits: 0))."),
                      id: key)) { self.lastAlertLevel = key }
     }
 

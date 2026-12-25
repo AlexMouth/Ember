@@ -21,6 +21,8 @@ final class DashState: ObservableObject {
     }
     @Published var mode = tr("Mois", "Month")
     @Published var export: ExportOptions?
+    /// Conversation asked for from an alert.
+    @Published var opened: OpenedSession?
     /// Not published: typing a search only redraws the list.
     let sessions = SessionListState()
 
@@ -99,19 +101,9 @@ struct DashboardView: View {
         store.filtered(ui.filter(provider: provider))
     }
 
-    var detectedOnly: [ProviderInfo] {
-        store.providers.filter { p in
-            if case .detectedNoData = p.status { return store.quotas(for: p.id).isEmpty }
-            return false
-        }
-    }
-    var withQuota: [ProviderInfo] { store.providers.filter { !store.quotas(for: $0.id).isEmpty } }
-    var agents: [ProviderInfo] {
-        store.providers.filter { p in
-            if case .active = p.status { return store.quotas(for: p.id).isEmpty }
-            return false
-        }
-    }
+    var detectedOnly: [ProviderInfo] { store.sidebar.detected }
+    var withQuota: [ProviderInfo] { store.sidebar.withQuota }
+    var agents: [ProviderInfo] { store.sidebar.agents }
 
     var title: String {
         switch sel {
@@ -215,6 +207,9 @@ struct DashboardView: View {
         .sheet(item: $ui.export) { o in
             ExportSheet(options: o) { ui.export = nil }.environmentObject(store)
         }
+        .sheet(item: $ui.opened) { o in
+            OpenedSessionView(id: o.id) { ui.opened = nil }.environmentObject(store)
+        }
     }
 
     /// Name of the app at the top of the sidebar.
@@ -249,6 +244,7 @@ struct DashboardView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+        .help(store.sidebar.shortcut(id).map { title + "  " + $0 } ?? title)
         .background(on ? tint.opacity(0.16) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .listRowSeparator(.hidden)
     }

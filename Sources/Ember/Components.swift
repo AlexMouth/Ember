@@ -205,8 +205,10 @@ struct SessionHistory: View {
 
     var body: some View {
         let period = SessionInfo.matching(store.sessions.filter { $0.provider == provider }, ui.filter(provider: provider))
-        let all = list.sort.sorted(SessionInfo.search(period, list.query))
-        let shown = all.prefix(list.count)
+        let pins = store.pins
+        let all = SessionPins.first(list.sort.sorted(SessionInfo.search(period, list.query)), pins: pins)
+        let least = max(ListLength.start, all.filter { pins.contains($0.id) }.count)  // pinned ones always show
+        let shown = all.prefix(max(list.count, least))
         if !period.isEmpty {
             Section_(title: "Sessions", trailing: list.isSearching ? tr("\(all.count) sur \(period.count)", "\(all.count) of \(period.count)") : "\(period.count)") {
                 AnyView(VStack(alignment: .leading, spacing: 10) {
@@ -219,11 +221,12 @@ struct SessionHistory: View {
                     ForEach(shown) { s in
                         HStack(spacing: 10) {
                             curveButton(s)
+                            pinButton(s, pinned: pins.contains(s.id))
                             if let command = SessionResume.command(s) { resumeButton(s, command) }
                         }
                         if s.id != shown.last?.id { Divider() }
                     }
-                    if all.count > ListLength.start {
+                    if all.count > least {
                         let more = min(all.count - shown.count, ListLength.step)
                         Button {
                             withAnimation(reduceMotion ? nil : .snappy) {
@@ -281,6 +284,14 @@ struct SessionHistory: View {
         } else {
             row(s)
         }
+    }
+
+    private func pinButton(_ s: SessionInfo, pinned: Bool) -> some View {
+        let title = pinned ? tr("Ne plus garder en haut", "Stop keeping at the top") : tr("Garder en haut de la liste", "Keep at the top of the list")
+        return Button { withAnimation(reduceMotion ? nil : .snappy) { store.togglePin(s.id) } } label: {
+            Image(systemName: pinned ? "star.fill" : "star").frame(width: 18).foregroundStyle(pinned ? Color.yellow : Color.secondary)
+        }
+        .buttonStyle(.borderless).help(title).accessibilityLabel(title)
     }
 
     /// Copies the command instead of opening a terminal: everyone keeps their own, and sees what will run.
