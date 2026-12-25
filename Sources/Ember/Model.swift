@@ -187,7 +187,7 @@ struct SessionInfo: Codable, Equatable, Identifiable {
 
     /// Agents whose logs tell each conversation apart, message by message. Kiro and Cursor only keep
     /// one estimated total per conversation, with neither length nor tokens worth listing.
-    static let providers: Set<String> = ["claude", "codex", "gemini"]
+    static let providers: Set<String> = ["claude", "codex", "gemini", "mistral"]
 
     /// Without a message for this long, the conversation is on a break.
     static let pause: TimeInterval = 600

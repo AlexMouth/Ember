@@ -34,7 +34,7 @@ enum Discovery {
         ("lmstudio", "LM Studio", "cube", ["/Applications/LM Studio.app", "~/.lmstudio"] + cli("lms")),
         ("perplexity", "Perplexity", "magnifyingglass", ["/Applications/Perplexity.app"]),
         ("grok", "Grok", "xmark.circle", ["/Applications/Grok.app"] + cli("grok")),
-        ("mistral", "Mistral / Vibe", "wind", ["~/.vibe", "/Applications/Le Chat.app"] + cli("vibe")),
+        ("lechat", "Le Chat", "wind", ["/Applications/Le Chat.app"]),
         ("qwen", "Qwen Code", "q.circle", ["~/.qwen"] + cli("qwen")),
         ("goose", "Goose", "bird", ["~/.config/goose", "~/.local/share/goose", "/Applications/Goose.app"] + cli("goose")),
         ("amp", "Amp", "bolt.circle", ["~/.amp", "~/.config/amp"] + cli("amp")),
@@ -88,7 +88,7 @@ enum Discovery {
     static var lastSearch: Date? { lock.lock(); defer { lock.unlock() }; return cached?.at }
 
     static func build() -> [UsageProvider] {
-        var list: [UsageProvider] = [ClaudeCode(), Codex(), GeminiCLI(), KiroCLI(), CursorIDE()]
+        var list: [UsageProvider] = [ClaudeCode(), Codex(), GeminiCLI(), MistralVibe(), KiroCLI(), CursorIDE()]
         var known = Set(list.map { $0.id })
         var probed = Set<String>()  // lower-cased paths already covered
         for (id, name, sym, probes) in catalog {
@@ -117,7 +117,7 @@ enum Discovery {
             let id = "auto-" + low.replacingOccurrences(of: " ", with: "-")
             if known.contains(id) || known.contains(low) { continue }
             // Skip tools Ember already reads natively.
-            let bases = ["claude", "codex", "gemini", "kiro", "cursor", "chatgpt", "kimi", "ollama", "opencode", "aider"]
+            let bases = ["claude", "codex", "gemini", "mistral", "kiro", "cursor", "chatgpt", "kimi", "ollama", "opencode", "aider"]
             if bases.contains(where: { low == $0 || low.hasPrefix($0 + " ") || low.hasPrefix($0 + "-") || low.hasPrefix($0 + "_") }) { continue }
             known.insert(id)
             list.append(Detected(id: id, name: name.prefix(1).uppercased() + name.dropFirst(), symbol: "sparkle.magnifyingglass",

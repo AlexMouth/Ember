@@ -61,6 +61,7 @@ extension EmberApp {
                         save(OverviewPage(data: store.filtered(.all), ui: ui).padding(20), "overview", w: 980)
                         save(ProviderPage(id: "claude", data: store.filtered(.all, provider: "claude"), ui: ui).padding(20), "claude", w: 980)
                         save(ProviderPage(id: "codex", data: store.filtered(.all, provider: "codex"), ui: ui).padding(20), "codex", w: 980)
+                        save(ProviderPage(id: "mistral", data: store.filtered(.all, provider: "mistral"), ui: ui).padding(20), "mistral", w: 980)
                         save(SourcesView().frame(height: 480), "sources", w: 600)
                         for s in SpendStyle.allCases {
                             save(SpendChart(data: store.filtered(.all), ui: ui, stacked: true, styleOverride: s).padding(20), "spend-" + s.rawValue, w: 980)

@@ -6,7 +6,7 @@ import UserNotifications
 extension Store {
     /// Where the AIs write what Ember reads. A change there starts a refresh; the timer stays as a fallback.
     nonisolated static let watchedFolders = [
-        "~/.claude/projects", "~/.config/claude/projects", "~/.codex", "~/.gemini/tmp",
+        "~/.claude/projects", "~/.config/claude/projects", "~/.codex", "~/.gemini/tmp", "~/.vibe/logs/session",
         "~/Library/Application Support/kiro-cli", "~/Library/Application Support/Cursor/User/globalStorage",
     ]
 

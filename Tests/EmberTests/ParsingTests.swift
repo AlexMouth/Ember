@@ -207,7 +207,7 @@ import Testing
                                     provider: "codex", names: ProjectNames(["/w/p"]))
         #expect(codex.map(\.id) == ["t1", "t2"] && codex.allSatisfy { $0.provider == "codex" && $0.projectKey == "/w/p" })
         #expect(codex[0].messages == 2 && codex[0].tokens == 300 && codex[0].active == 60)
-        #expect(SessionInfo.providers == ["claude", "codex", "gemini"])
+        #expect(SessionInfo.providers == ["claude", "codex", "gemini", "mistral"])
 
         // Gemini: the chat id, also in a log resumed from a `.json`, whose first line names the chat.
         let json = #"{"sessionId":"chat-1","messages":[\#(geminiMessage("a", output: 5))]}"#

@@ -21,7 +21,18 @@ func modelName(_ id: String) -> String {
         return (["GPT-" + words[1]] + words.dropFirst(2).map(\.capitalized)).joined(separator: " ")
     case "gemini":
         return words.map(\.capitalized).joined(separator: " ")
+    case "mistral", "devstral", "ministral", "codestral", "magistral":
+        // "mistral-5-0-nano" and "mistral-5-nano" are the same model.
+        return MistralID.short(words.joined(separator: "-")).split(separator: "-").map(\.capitalized).joined(separator: " ")
+            .replacingOccurrences(of: #"(?<= \d) (?=\d( |$))"#, with: ".", options: .regularExpression)
     default:
         return id
+    }
+}
+
+/// Vibe writes "mistral-5-0-nano" where Mistral's price list says "mistral-5-nano".
+enum MistralID {
+    static func short(_ id: String) -> String {
+        id.replacingOccurrences(of: #"(mistral-\d+)-0(?=-|$)"#, with: "$1", options: .regularExpression)
     }
 }

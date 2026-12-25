@@ -427,7 +427,7 @@ struct ResetConfirmSheet: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 item("xmark.circle.fill", .red, tr("Historique de quota (35 jours) : perdu, les courbes repartent de zéro.", "Quota history (35 days): lost, the curves start again from zero."))
-                item("xmark.circle.fill", .red, tr("Consommation des journaux supprimés (Claude Code, Codex, Gemini CLI) : perdue, totaux et coûts baissent d'autant.", "Usage from deleted logs (Claude Code, Codex, Gemini CLI): lost, totals and costs drop by that much."))
+                item("xmark.circle.fill", .red, tr("Consommation des journaux supprimés (Claude Code, Codex, Gemini CLI, Mistral Vibe) : perdue, totaux et coûts baissent d'autant.", "Usage from deleted logs (Claude Code, Codex, Gemini CLI, Mistral Vibe): lost, totals and costs drop by that much."))
                 item("arrow.clockwise.circle.fill", .orange, tr("Cache de lecture : reconstruit au prochain scan, qui sera plus long.", "Read cache: rebuilt at the next scan, which will take longer."))
                 item("checkmark.circle.fill", .green, tr("Journaux de tes IA, réglages, prix personnalisés et historique des prix : conservés.", "Your AIs’ logs, settings, custom prices and price history: kept."))
                 item("trash.circle.fill", .secondary, tr("Les fichiers (\(ByteCountFormatter.string(fromByteCount: store.resettableBytes(), countStyle: .file))) vont dans la Corbeille : tu peux encore les récupérer depuis le Finder.", "The files (\(ByteCountFormatter.string(fromByteCount: store.resettableBytes(), countStyle: .file))) go to the Trash: you can still get them back from the Finder."))
