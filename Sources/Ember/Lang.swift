@@ -68,3 +68,8 @@ func tr(_ fr: String, _ en: String) -> String { Lang.french ? fr : en }
 
 /// A whole percentage, written the way the language does.
 func pct(_ v: Double) -> String { String(format: "%.0f", v) + Lang.percent }
+
+/// Like `pct`, but a small share that would round to 0 is not shown as nothing.
+func smallPct(_ v: Double, short: Bool = false) -> String {
+    v > 0 && v < 0.5 ? (short ? "< " : tr("moins de ", "less than ")) + pct(1) : pct(v)
+}

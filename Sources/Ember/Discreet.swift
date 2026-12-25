@@ -4,7 +4,7 @@ import SwiftUI
 /// dates stay visible. Reports written to a file (PDF) keep the real amounts.
 enum Discreet {
     static let key = "discreet"
-    static var mask: String { Lang.french ? "•••\u{00A0}$" : "$ •••" }
+    static var mask: String { { Lang.french ? "•••\u{00A0}" + $0 : $0 + " •••" }(Currency.current.symbol) }
     /// True while a PDF is drawn: it is a file the user asked for, not the screen.
     @TaskLocal static var printing = false
 

@@ -63,6 +63,10 @@ A **global keyboard shortcut**, off at first, can also open this popover from an
 - **Token breakdown:** input, output, cache read and cache write, each bar as long as its share of the total.
 - **One page per agent,** with its own models, projects and tokens.
 - **Sessions:** on the Claude, Codex and Gemini pages, the history of that agent's sessions with the conversation title (Claude Code and Codex, when there is one), the project, date, active time, tokens, cost and last model used. Sort them by date, cost, active time or tokens, and search by title, project or model. For Claude Code, a button copies the command that reopens the conversation in its folder, as long as its log and folder still exist. In discreet mode, titles are hidden. The period and project filters apply. Cost and tokens always cover the whole session. The export button saves every session found to CSV, in the order shown: id, start, last message (local time), project, model, messages, tokens, active minutes and cost. Titles and project paths aren't included. For Codex, “messages” counts requests, and a session read only from its local database has only an estimated total, without active time. Kiro and Cursor have no session list: they only keep an estimated total per conversation.
+- **Pinned conversations:** the star keeps a conversation at the top of the history.
+- **Price of a conversation:** the price of each message as a curve, with Claude Code's automatic summaries marked and what a message cost just before and just after, plus the share of its sub-agents.
+- **Cost by tool (estimate):** what terminal commands, file reading, connectors… weigh in the price of Claude Code conversations. The logs give no price by tool: Ember works it out from the size of the exchanges.
+- **Keyboard:** <kbd>⌘1</kbd> to <kbd>⌘9</kbd> switch pages, in the order of the sidebar.
 
 The spend chart comes in **four styles**, to pick in *Settings › General › Dashboard*:
 
@@ -92,12 +96,13 @@ This reading uses an **experimental** Claude Code feature (`get_usage`): a Claud
 - **Quota:** notification at the threshold of your choice (just one: 30, 20, 10 or 5% left), when the limit is reached, then when the quota is available again. Another one, off at first, warns you if it may run out before it resets. Each can be turned off separately.
 - **Unusual day:** when a day costs at least 3 times a usual day (the median of your days with spend) and over $10, often an AI stuck in a loop. Once a day at most, after 7 days of use, and you can turn it off.
 - **Weekly summary:** from Monday at 8 am, last week's spend, how it changed and the top project. If your Mac was off, it arrives later in the week. There is none after a week without spend, and you can turn it off.
-- **A click** on a notification opens the matching page.
+- **A click** on a notification opens the matching page. Buttons pause the alerts for an hour or, when it is about a conversation, open it.
 
 ### Settings
 
 - A window in the spirit of System Settings, with a live preview of the menu bar icon.
 - **Data and prices:** for each model used, the price applied, the total cost and where the price comes from.
+- **Euros:** show amounts in euros, at a rate you type yourself: Ember asks no website for it. Model prices and CSV exports stay in dollars.
 - **CSV export:** pick the period, agent, model, project and where to save the file. From the dashboard, the export uses the filters shown. The file holds project names, never their paths. For Codex, the `messages` column counts usage records.
 - **Hiding:** in *Sources*, hide the agents and projects you don't care about. They disappear from the display, the totals, the alerts and the export. Their data is still read and kept: you can show them again at any time.
 - **Data folder** one click away.

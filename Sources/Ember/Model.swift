@@ -170,6 +170,17 @@ struct SessionInfo: Codable, Equatable, Identifiable {
     var title: String? = nil
     /// Folder it can be reopened from (see `SessionResume`).
     var folder: String? = nil
+    /// Sub-agents it started, their messages and what they cost, all counted in the totals above. Nil when none.
+    var agents: Int? = nil
+    var agentMessages: Int? = nil
+    var agentCost: Double? = nil
+    /// Automatic summaries, with their effect on the price of the messages. Nil when none.
+    var summaries: [AutoSummary]? = nil
+    /// Estimated cost by kind of tool (see `ToolCost`). Nil when unknown.
+    var tools: [String: Double]? = nil
+
+    /// Messages of the conversation itself: the curve only follows these.
+    var mainMessages: Int { messages - (agentMessages ?? 0) }
 
     /// Live while the last message is under ten minutes old.
     var isLive: Bool { Date().timeIntervalSince(last) < Self.pause }
@@ -194,19 +205,29 @@ struct SessionInfo: Codable, Equatable, Identifiable {
             guard let newest = mine.max(by: { $0.ts < $1.ts }) else { return nil }
             let key = names.resolve(ProjectNames.key(dir: newest.dir, name: newest.project), provider: provider)
             let byTime = mine.sorted { ($0.ts, $0.key) < ($1.ts, $1.key) }
-            let costs = byTime.map { Pricing.shared.cost(UsageRecord($0, provider: provider)) }
-            let early = costs.prefix(5)
+            let price = { (e: Entry) in Pricing.shared.cost(UsageRecord(e, provider: provider)) }
+            // A sub-agent works beside the conversation, with a memory of its own: it counts in the total only.
+            let own = byTime.filter { $0.agent == nil }, main = own.isEmpty ? byTime : own
+            let helpers = own.isEmpty ? [] : byTime.filter { $0.agent != nil }
+            let costs = main.map(price), helpersCost = helpers.reduce(0) { $0 + price($1) }
+            let early = costs.prefix(5), latest = main.last ?? newest
+            let note = notes[id]
+            let tools = ToolCost.byTool(messages: byTime, tools: note?.tools ?? [], summaries: note?.summaries ?? [], cost: price)
+            let summaries = AutoSummary.all((note?.summaries ?? []).filter { $0.agent == nil }, times: main.map(\.ts), costs: costs)
             return SessionInfo(
-                id: id, projectKey: key, project: names.label(key), model: newest.model,
+                id: id, projectKey: key, project: names.label(key), model: latest.model,
                 start: Date(timeIntervalSince1970: mine.map(\.ts).min() ?? newest.ts),
                 last: Date(timeIntervalSince1970: newest.ts), messages: mine.count,
                 tokens: mine.reduce(0) { $0 + $1.input + $1.output + $1.cacheRead + $1.cacheWrite },
-                cost: costs.reduce(0, +),
+                cost: costs.reduce(0, +) + helpersCost,
                 active: activeTime(mine.map(\.ts)), provider: provider,
-                context: newest.prompt ?? (newest.input + newest.cacheRead + newest.cacheWrite),
+                context: latest.prompt ?? (latest.input + latest.cacheRead + latest.cacheWrite),
                 lastCost: costs.last, earlyCost: early.isEmpty ? nil : early.reduce(0, +) / Double(early.count),
                 cacheHour: mine.contains { ($0.cacheWrite1h ?? 0) > 0 }, curve: SessionCurve.points(costs),
-                title: notes[id]?.title, folder: notes[id]?.folder)
+                title: note?.title, folder: note?.folder,
+                agents: helpers.isEmpty ? nil : Set(helpers.map(\.agent)).count, agentMessages: helpers.isEmpty ? nil : helpers.count,
+                agentCost: helpers.isEmpty ? nil : helpersCost,
+                summaries: summaries.isEmpty ? nil : summaries, tools: tools.isEmpty ? nil : tools)
         }
         .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
     }

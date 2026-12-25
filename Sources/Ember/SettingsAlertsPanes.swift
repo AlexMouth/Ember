@@ -75,8 +75,8 @@ struct AlertsPane: View {
             }
             FoldSection(section: .budgets, flags: flags) {
                 SettingsGroup(tr("Budget mensuel", "Monthly budget"), footer: tr("Notification à 80 % puis à 100 % du budget. Le dépassement prévu est signalé une fois par mois, à partir du 5. Laisse 0 pour désactiver ces alertes.", "Notification at 80% then at 100% of the budget. A forecast overrun is flagged once a month, from the 5th. Leave 0 to turn these alerts off.")) {
-                    SettingsRow(symbol: "dollarsign.circle", title: "Budget", detail: tr("En équivalent API (USD).", "As API-equivalent cost (USD).")) {
-                        TextField(tr("Aucun", "None"), value: store.$monthlyBudget, format: .currency(code: "USD").presentation(.narrow).precision(.fractionLength(0)).locale(Lang.locale))
+                    SettingsRow(symbol: "dollarsign.circle", title: "Budget", detail: tr("En équivalent API.", "As API-equivalent cost.")) {
+                        TextField(tr("Aucun", "None"), value: Currency.current.input(store.$monthlyBudget), format: Currency.current.field)
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityLabel(tr("Budget mensuel", "Monthly budget"))
@@ -116,7 +116,7 @@ struct AlertsPane: View {
                                 detail: tr("Repère une conversation qui s'emballe.", "Spots a conversation running away.")) {
                         Picker(tr("Prévenir au-delà de", "Warn above"), selection: store.$sessionAlert) {
                             Text(tr("Jamais", "Never")).tag(0)
-                            ForEach(SessionAlert.limits, id: \.self) { Text(tr("\($0) $ en 1 h", "$\($0) in 1 h")).tag($0) }
+                            ForEach(SessionAlert.limits, id: \.self) { Text(amount(Double($0), digits: 0) + tr(" en 1 h", " in 1 h")).tag($0) }
                         }
                         .labelsHidden().fixedSize()
                     }
@@ -309,8 +309,8 @@ struct ClaudePane: View {
         }
         SettingsGroup(tr("Abonnement", "Subscription"), footer: tr("Ember compare ce prix avec ton usage de Claude du mois, calculé aux prix de l'API, pour dire si l'abonnement est rentable. Laisse 0 pour ne pas l'afficher. Le jour de renouvellement est sur ta page de facturation Claude.", "Ember compares this price with your Claude use this month, at API prices, to tell whether the subscription pays off. Leave 0 to hide it. The renewal day is on your Claude billing page.")) {
             SettingsRow(symbol: "creditcard", title: tr("Prix de l'abonnement Claude", "Claude subscription price"),
-                        detail: store.subscriptionValue.map(\.sentence) ?? tr("Par mois, en dollars (Pro : 20 $, Max : 100 $ ou 200 $).", "Per month, in dollars (Pro: $20, Max: $100 or $200).")) {
-                TextField(tr("Aucun", "None"), value: store.$subscriptionPrice, format: .currency(code: "USD").presentation(.narrow).precision(.fractionLength(0)).locale(Lang.locale))
+                        detail: store.subscriptionValue.map(\.sentence) ?? tr("Par mois (Pro : \(amount(20, digits: 0)), Max : \(amount(100, digits: 0)) ou \(amount(200, digits: 0))).", "Per month (Pro: \(amount(20, digits: 0)), Max: \(amount(100, digits: 0)) or \(amount(200, digits: 0))).")) {
+                TextField(tr("Aucun", "None"), value: Currency.current.input(store.$subscriptionPrice), format: Currency.current.field)
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(tr("Prix de l'abonnement Claude", "Claude subscription price"))

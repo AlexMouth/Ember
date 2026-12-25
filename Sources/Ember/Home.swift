@@ -296,6 +296,7 @@ struct AnalysesPage: View {
             let advice = store.modelAdvice(data)
             let perMessage = store.messageCosts(data)
             let cache = store.cacheSavings(data)
+            let tools = ToolCost.rows(SessionInfo.matching(store.sessions, ui.filter(provider: nil)))
             let weeks = store.projectWeeks
             let priceChanges = store.priceChanges
             let groups: [ProjectGroups.Total] = store.projectGroups.isEmpty ? [] : store.groupTotals(data)
@@ -304,10 +305,11 @@ struct AnalysesPage: View {
             if hourGrid.isWorthShowing { HourHeatmapCard(grid: hourGrid) }
             if advice.isWorthShowing { ModelAdviceCard(advice: advice) }
             if !perMessage.isEmpty { MessageCostCard(rows: perMessage) }
+            if !tools.isEmpty { ToolCostCard(rows: tools) }
             if cache.isWorthShowing { CacheSavingsCard(savings: cache) }
             if !weeks.isEmpty { ProjectWeeksCard(rows: weeks) }
             if !priceChanges.isEmpty { PriceHistoryCard(changes: priceChanges) }
-            let nothing = !showGroups && !hourGrid.isWorthShowing && !advice.isWorthShowing && perMessage.isEmpty
+            let nothing = !showGroups && !hourGrid.isWorthShowing && !advice.isWorthShowing && perMessage.isEmpty && tools.isEmpty
                 && !cache.isWorthShowing && weeks.isEmpty && priceChanges.isEmpty
             if nothing {
                 Text(tr("Pas encore assez d'usage pour une analyse sur cette période.", "Not enough usage yet for an analysis over this period."))

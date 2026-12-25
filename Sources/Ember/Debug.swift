@@ -134,6 +134,13 @@ extension EmberApp {
                         if let s = store.sessions.first(where: { $0.title != nil && ($0.curve?.count ?? 0) > 1 }) {
                             saveWindow(SessionCurveView(s: s), "session-curve", w: 412, h: 320)
                         }
+                        if let s = store.sessions.filter({ $0.summaries != nil && $0.agents != nil }).max(by: { $0.cost < $1.cost }) {
+                            saveWindow(SessionCurveView(s: s), "session-curve-summaries", w: 412, h: 460)
+                            Currency.$forced.withValue(Currency(euros: 0.9)) {
+                                saveWindow(SessionCurveView(s: s), "session-curve-euros", w: 412, h: 460)
+                            }
+                        }
+                        saveWindow(ToolCostCard(rows: ToolCost.rows(store.sessions)).padding(20), "tools", w: 600, h: 560)
                         sessions.sort = .cost
                         sessions.query = "opus"
                         saveWindow(SessionHistory(ui: ui, list: sessions).padding(20), "sessions-search", w: 600, h: 520, dark: false)

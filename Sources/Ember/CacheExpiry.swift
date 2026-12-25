@@ -59,7 +59,7 @@ extension Store {
             let id = CacheExpiry.pauseID(s)
             let what: String = s.project.isEmpty ? providerName(s.provider) : tr("« \(s.project) »", "“\(s.project)”")
             alert(Notice(title: tr("Ember — cache expiré", "Ember — cache expired"),
-                         body: what + " — " + CacheExpiry.sentence(s, c), id: "cache " + id, page: s.provider)) {
+                         body: what + " — " + CacheExpiry.sentence(s, c), id: "cache " + id, page: s.provider, session: s.id)) {
                 let list = self.cacheAlertSent.split(separator: "\n").map(String.init) + [id]
                 self.cacheAlertSent = list.suffix(CacheExpiry.keep).joined(separator: "\n")
             }

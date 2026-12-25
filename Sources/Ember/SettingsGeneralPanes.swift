@@ -31,7 +31,8 @@ struct GeneralPane: View {
                 }
             }
         }
-        SettingsGroup(tr("Raccourci clavier", "Keyboard shortcut"), footer: tr("Ouvre ou ferme le menu d'Ember depuis n'importe quelle app.", "Opens or closes Ember’s menu from any app.")) {
+        CurrencySettings()
+        SettingsGroup(tr("Raccourci clavier", "Keyboard shortcut"), footer: tr("Ouvre ou ferme le menu d'Ember depuis n'importe quelle app. Dans la fenêtre, ⌘1 à ⌘9 changent de page, dans l'ordre de la barre latérale.", "Opens or closes Ember’s menu from any app. In the window, ⌘1 to ⌘9 change page, in sidebar order.")) {
             SettingsRow(symbol: "keyboard", title: tr("Raccourci", "Shortcut"),
                         detail: tr("Choisis-en un que tes autres apps n'utilisent pas.", "Pick one your other apps don’t use.")) {
                 Picker(tr("Raccourci", "Shortcut"), selection: Binding { hotKey.choice } set: { hotKey.choose($0) }) {

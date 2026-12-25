@@ -25,6 +25,8 @@ struct Entry: Codable, Hashable, Sendable {
     var region: String? = nil
     /// The requests behind one entry, when the source lists them: each one can be long on its own.
     var steps: [Step]? = nil
+    /// The sub-agent that sent it, nil for the conversation itself.
+    var agent: String? = nil
 
     struct Step: Codable, Hashable, Sendable {
         var input = 0, output = 0, cacheRead = 0, cacheWrite = 0, cacheWrite1h = 0
@@ -93,7 +95,7 @@ final class FileCache: @unchecked Sendable {
         var format: Int? = nil
     }
     /// Raised when a parser reads something new: files cached before are parsed again in full.
-    static let format = 6
+    static let format = 7
 
     private var store: [String: CachedFile] = [:]
     /// Something changed since the last `save`.
@@ -359,6 +361,33 @@ func forEachLine(in data: Data, _ body: (Substring) -> Void) {
         let end = data[start...].firstIndex(of: 0x0A) ?? data.endIndex
         if end > start { body(Substring(String(decoding: data[start..<end], as: UTF8.self))) }
         start = end < data.endIndex ? data.index(after: end) : end
+    }
+}
+
+/// A line of a log still as bytes: logs hold hundreds of megabytes, and most lines are dropped after a quick search.
+struct RawLine {
+    let bytes: UnsafeRawBufferPointer
+
+    /// `body` must not keep the line, which is only valid during the call.
+    static func each(in data: Data, _ body: (RawLine) -> Void) {
+        data.withUnsafeBytes { all in
+            guard let base = all.baseAddress else { return }
+            var start = 0
+            while start < all.count {
+                let end = memchr(base + start, 0x0A, all.count - start).map { UnsafeRawPointer($0) - base } ?? all.count
+                if end > start { autoreleasepool { body(RawLine(bytes: UnsafeRawBufferPointer(start: base + start, count: end - start))) } }
+                start = end + 1
+            }
+        }
+    }
+
+    func contains(_ text: StaticString) -> Bool {
+        memmem(bytes.baseAddress!, bytes.count, text.utf8Start, text.utf8CodeUnitCount) != nil
+    }
+
+    var json: [String: Any]? {
+        let data = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: bytes.baseAddress!), count: bytes.count, deallocator: .none)
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 }
 

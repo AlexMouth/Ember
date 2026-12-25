@@ -51,7 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.current = self
         // Must be set before launching ends, for a click on an alert that starts Ember. Crashes outside an app.
-        if Bundle.main.bundleIdentifier != nil { UNUserNotificationCenter.current().delegate = self }
+        if Bundle.main.bundleIdentifier != nil {
+            UNUserNotificationCenter.current().delegate = self
+            UNUserNotificationCenter.current().setNotificationCategories(NoticeAction.categories)
+        }
         let it = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         it.button?.target = self
         it.button?.action = #selector(toggle)
@@ -70,6 +73,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.shared.confirmStart { [weak store] in store?.lastRefresh != nil }
         Updater.shared.startAutoCheck()
         HotKey.shared.start { [weak self] in self?.toggle() }
+        // ⌘1 to ⌘9 change page. Read by position: French keyboards need Shift to write digits, which SwiftUI's shortcuts miss.
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            guard let self, let w = self.dashboard, w.isKeyWindow,
+                  let page = self.store.sidebar.page(key: e.keyCode, modifiers: e.modifierFlags) else { return e }
+            self.dashState.sel = page
+            return nil
+        }
         if CommandLine.arguments.contains("--open-dashboard") { showDashboard() }
         if CommandLine.arguments.contains("--open-settings") { showSettings() }
         let pastScan = FileManager.default.fileExists(atPath: store.lastScan.url.path)
@@ -297,12 +307,19 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
         done([.banner, .list])
     }
 
-    /// A click opens the page the alert is about.
+    /// A click opens the page the alert is about; its buttons pause the alerts or open the conversation.
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                             withCompletionHandler done: @escaping () -> Void) {
-        if response.actionIdentifier == UNNotificationDefaultActionIdentifier {
-            let page = response.notification.request.content.userInfo["page"] as? String
-            Task { @MainActor in self.showDashboard(page: page) }
+        if let asked = NoticeAction.request(action: response.actionIdentifier, info: response.notification.request.content.userInfo) {
+            Task { @MainActor in
+                switch asked {
+                case .page(let page): self.showDashboard(page: page)
+                case .pause: self.store.pauseAlerts(.hour)
+                case .conversation(let id, let page):
+                    self.showDashboard(page: page)
+                    self.dashState.opened = OpenedSession(id: id)
+                }
+            }
         }
         done()
     }

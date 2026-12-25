@@ -106,6 +106,6 @@ struct PriceHistoryCard: View {
 /// "+$1.20" or "−$0.80": money with its sign, "$0.00" when there is no effect.
 func signedMoney(_ v: Double) -> String {
     if Discreet.hides { return Discreet.mask }
-    if abs(v) < 0.005 { return money(0) }
+    if Currency.current.shown(abs(v)) < 0.005 { return money(0) }
     return (v > 0 ? "+" : "−") + money(abs(v))
 }

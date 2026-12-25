@@ -46,7 +46,7 @@ extension Store {
             alert(Notice(title: tr("Ember — conversation coûteuse", "Ember — costly conversation"),
                          body: tr("\(what) : \(money(spent)) dans la dernière heure. Une IA tourne peut-être en boucle.",
                                   "\(what): \(money(spent)) in the last hour. An AI may be stuck in a loop."),
-                         id: "session " + s.id, page: s.provider)) {
+                         id: "session " + s.id, page: s.provider, session: s.id)) {
                 let list = self.sessionAlertSent.split(separator: "\n").map(String.init) + [s.id]
                 self.sessionAlertSent = list.suffix(SessionAlert.keep).joined(separator: "\n")
             }

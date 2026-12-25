@@ -36,7 +36,7 @@ extension Store {
             let state = month + " " + b.level
             guard ProviderBudgetDisk.loadSent()[b.key] != state else { continue }
             alert(Notice(title: tr("Ember — \(b.name) : budget \(b.level) %", "Ember — \(b.name): budget \(b.level)%"),
-                         body: tr("Dépense du mois : \(dollars(b.spent, digits: 2)) sur \(dollars(b.budget, digits: 0)).", "Month spend: \(dollars(b.spent, digits: 2)) of \(dollars(b.budget, digits: 0))."),
+                         body: tr("Dépense du mois : \(amount(b.spent, digits: 2)) sur \(amount(b.budget, digits: 0)).", "Month spend: \(amount(b.spent, digits: 2)) of \(amount(b.budget, digits: 0))."),
                          id: "ai budget \(state) \(b.key)")) {
                 var sent = ProviderBudgetDisk.loadSent().filter { $0.value.hasPrefix(month) }
                 sent[b.key] = state
@@ -69,8 +69,8 @@ struct ProviderBudgetsGroup: View {
             ForEach(chosen) { p in
                 SettingsRow(symbol: p.symbol, title: p.name, detail: detail(p.id)) {
                     HStack(spacing: 8) {
-                        TextField(tr("Aucun", "None"), value: Binding { store.providerBudgets[p.id] ?? 0 } set: { store.setBudget($0, provider: p.id) },
-                                  format: .currency(code: "USD").presentation(.narrow).precision(.fractionLength(0)).locale(Lang.locale))
+                        TextField(tr("Aucun", "None"), value: Currency.current.input(Binding { store.providerBudgets[p.id] ?? 0 } set: { store.setBudget($0, provider: p.id) }),
+                                  format: Currency.current.field)
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityLabel(tr("Budget de \(p.name)", "Budget for \(p.name)"))
