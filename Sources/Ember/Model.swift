@@ -166,6 +166,10 @@ struct SessionInfo: Codable, Equatable, Identifiable {
     var cacheHour: Bool? = nil
     /// Cost of each message from first to last, averaged by groups in a long conversation (see `SessionCurve`).
     var curve: [Double]? = nil
+    /// Its title, when the AI keeps one. Show `shownTitle` instead, which discreet mode hides.
+    var title: String? = nil
+    /// Folder it can be reopened from (see `SessionResume`).
+    var folder: String? = nil
 
     /// Live while the last message is under ten minutes old.
     var isLive: Bool { Date().timeIntervalSince(last) < Self.pause }
@@ -184,7 +188,8 @@ struct SessionInfo: Codable, Equatable, Identifiable {
     }
 
     /// The conversations of one agent, most recent first.
-    static func all(from entries: [Entry], provider: String = "claude", names: ProjectNames = ProjectNames([])) -> [SessionInfo] {
+    static func all(from entries: [Entry], provider: String = "claude", names: ProjectNames = ProjectNames([]),
+                    notes: [String: SessionNote] = [:]) -> [SessionInfo] {
         Dictionary(grouping: entries.filter { $0.session != nil }, by: { $0.session! }).compactMap { id, mine in
             guard let newest = mine.max(by: { $0.ts < $1.ts }) else { return nil }
             let key = names.resolve(ProjectNames.key(dir: newest.dir, name: newest.project), provider: provider)
@@ -200,7 +205,8 @@ struct SessionInfo: Codable, Equatable, Identifiable {
                 active: activeTime(mine.map(\.ts)), provider: provider,
                 context: newest.prompt ?? (newest.input + newest.cacheRead + newest.cacheWrite),
                 lastCost: costs.last, earlyCost: early.isEmpty ? nil : early.reduce(0, +) / Double(early.count),
-                cacheHour: mine.contains { ($0.cacheWrite1h ?? 0) > 0 }, curve: SessionCurve.points(costs))
+                cacheHour: mine.contains { ($0.cacheWrite1h ?? 0) > 0 }, curve: SessionCurve.points(costs),
+                title: notes[id]?.title, folder: notes[id]?.folder)
         }
         .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
     }

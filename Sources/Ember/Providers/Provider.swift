@@ -56,6 +56,8 @@ struct ScanOutput: Sendable {
     var entries: [Entry] = []
     var quotas: [QuotaWindow] = []
     var quotaSamples: [QuotaSample] = []
+    /// Title and folder of the conversations, by id.
+    var notes: [String: SessionNote] = [:]
     /// What could not be read, shown to the user. The usage read before still counts.
     var warning: String? = nil
 }
@@ -91,7 +93,7 @@ final class FileCache: @unchecked Sendable {
         var format: Int? = nil
     }
     /// Raised when a parser reads something new: files cached before are parsed again in full.
-    static let format = 5
+    static let format = 6
 
     private var store: [String: CachedFile] = [:]
     /// Something changed since the last `save`.

@@ -42,7 +42,8 @@ struct SessionCurveView: View {
         let points = Array((s.curve ?? []).enumerated())
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(s.projectTitle).font(.headline).lineLimit(1)
+                Text(s.shownTitle ?? s.projectTitle).font(.headline).lineLimit(2).frame(maxWidth: 380, alignment: .leading)
+                if let project = s.projectBesideTitle { Text(project).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 Text(tr("\(s.messages) messages · \(money(s.cost)) · prix de chaque message", "\(s.messages) messages · \(money(s.cost)) · price of each message"))
                     .font(.caption).foregroundStyle(.secondary)
             }

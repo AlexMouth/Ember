@@ -173,8 +173,11 @@ import Testing
             p.executableURL = URL(fileURLWithPath: "/bin/sh")
             p.arguments = ["-c", Updater.swapScript, "sh", app.path, new.path, work.path, String(pid), "9.0", opener.path]
             p.standardError = FileHandle.nullDevice
-            try p.run()
-            await Task.detached { p.waitUntilExit() }.value
+            // `waitUntilExit` can miss the end of a very short process and wait forever.
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<Void, Error>) in
+                p.terminationHandler = { _ in c.resume() }
+                do { try p.run() } catch { p.terminationHandler = nil; c.resume(throwing: error) }
+            }
         }
 
         var installed: String? { try? String(contentsOf: app.appendingPathComponent("Contents/name"), encoding: .utf8) }

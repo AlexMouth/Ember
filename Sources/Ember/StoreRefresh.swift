@@ -94,7 +94,7 @@ extension Store {
             let keys = Set(recs.map(\.projectKey))
             let names = ProjectNames(keys)
             let sessions = outputs.filter { SessionInfo.providers.contains($0.0.id) }
-                .flatMap { parts.sessions($0.0.id, entries: $0.1.entries, names: names, keys: keys) }
+                .flatMap { parts.sessions($0.0.id, entries: $0.1.entries, names: names, keys: keys, notes: $0.1.notes) }
                 .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
             let infos: [ProviderInfo] = all.enumerated().map { i, p in
                 let n = recs.filter { $0.provider == p.id }.count
