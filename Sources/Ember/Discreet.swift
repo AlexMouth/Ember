@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Hides every amount on screen, for a shared screen or a presentation. Tokens, percentages and
+/// Hides every amount and every conversation title on screen, for a shared screen or a presentation. Tokens, percentages and
 /// dates stay visible. Reports written to a file (PDF) keep the real amounts.
 enum Discreet {
     static let key = "discreet"
@@ -32,7 +32,8 @@ struct DiscreetButton: View {
 
     var body: some View {
         let on = store.discreet
-        let title = on ? tr("Afficher les montants", "Show amounts") : tr("Masquer les montants", "Hide amounts")
+        let title = on ? tr("Afficher les montants et les titres", "Show amounts and titles")
+            : tr("Masquer les montants et les titres", "Hide amounts and titles")
         Button { store.toggleDiscreet() } label: { Image(systemName: on ? "eye.slash.fill" : "eye") }
             .foregroundStyle(on ? Color.orange : Color.secondary)
             .help(title).accessibilityLabel(title)

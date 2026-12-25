@@ -135,7 +135,7 @@ import Testing
         let f = dir.appendingPathComponent("s.jsonl")
         let c = FileCache(url: dir.appendingPathComponent("c.json"))
         func scan() -> Set<String> {
-            Set(c.appendedEntries(for: f.path, parse: ClaudeCode.parse(data:), merge: ClaudeCode.merge).map(\.key))
+            Set(c.appendedEntries(for: f.path, parse: { ClaudeCode.parse(data: $0) }, merge: ClaudeCode.merge).map(\.key))
         }
         try line("a").write(to: f, atomically: false, encoding: .utf8)
         #expect(scan() == ["a|r"])

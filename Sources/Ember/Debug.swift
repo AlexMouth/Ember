@@ -128,6 +128,12 @@ extension EmberApp {
                                    "export", w: 460, h: 420)
                         let sessions = SessionListState()
                         saveWindow(SessionHistory(ui: ui, list: sessions).padding(20), "sessions", w: 600, h: 520)
+                        Discreet.$forced.withValue(true) {
+                            saveWindow(SessionHistory(ui: ui, list: sessions).padding(20), "sessions-discreet", w: 600, h: 520)
+                        }
+                        if let s = store.sessions.first(where: { $0.title != nil && ($0.curve?.count ?? 0) > 1 }) {
+                            saveWindow(SessionCurveView(s: s), "session-curve", w: 412, h: 320)
+                        }
                         sessions.sort = .cost
                         sessions.query = "opus"
                         saveWindow(SessionHistory(ui: ui, list: sessions).padding(20), "sessions-search", w: 600, h: 520, dark: false)

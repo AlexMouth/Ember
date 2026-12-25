@@ -24,23 +24,46 @@ struct ClaudeCode: UsageProvider {
     func scan(cache: FileCache) -> ScanOutput {
         var out = ScanOutput()
         var seen = Set<String>()
+        var folders: [String: String] = [:]
         let roots = ["~/.claude/projects", "~/.config/claude/projects"]
         let all = roots.flatMap { files(under: $0, ext: ".jsonl") }
         let keep = Set(all)
         for r in roots { cache.prune(keeping: keep, prefix: expand(r), provider: id) }
         for f in all {
-            let es = cache.appendedEntries(for: f, parse: Self.parse(data:), merge: Self.merge)
+            let session = ((f as NSString).lastPathComponent as NSString).deletingPathExtension
+            let es = cache.appendedEntries(for: f, parse: { Self.parse(data: $0, titlesOf: session) }, merge: Self.merge)
             for e in es where seen.insert(e.key).inserted { out.entries.append(e) }
+            // Only a log that is still there can be reopened, and from a folder that still exists.
+            if UUID(uuidString: session) != nil, let dir = SessionResume.folder(log: f, dirs: Set(es.compactMap(\.dir))), exists(dir) {
+                folders[session] = dir
+            }
         }
         out.entries = cache.includingHistory(out.entries, provider: id)
+        out.notes = SessionTitle.take(from: &out.entries)
+        for (session, dir) in folders { out.notes[session, default: SessionNote()].folder = dir }
         return out
     }
 
     /// Parses a chunk of a session log; only lines that can carry usage are kept in memory.
-    static func parse(data: Data) -> [Entry] {
+    /// Titles are kept too, for the conversation `titlesOf`: a log copied from another one also holds its titles.
+    static func parse(data: Data, titlesOf session: String? = nil) -> [Entry] {
         var lines: [Substring] = []
-        forEachLine(in: data) { if $0.contains("\"usage\"") { lines.append($0) } }
-        return parse(lines: lines)
+        var titles: [String: Entry] = [:]
+        forEachLine(in: data) { line in
+            if let session, let t = title(line, of: session) { titles[t.key] = t }  // renamed: the last one wins
+            else if line.contains("\"usage\"") { lines.append(line) }
+        }
+        return parse(lines: lines) + titles.values
+    }
+
+    /// The title a line gives to `session`: chosen by hand or by the app (`custom-title`), or by Claude (`ai-title`).
+    private static func title(_ line: Substring, of session: String) -> Entry? {
+        guard line.utf8.count < 4096, line.contains("-title\""), let d = json(line), d["sessionId"] as? String == session else { return nil }
+        switch d["type"] as? String {
+        case "custom-title": return SessionTitle.entry(d["customTitle"] as? String ?? "", session: session, auto: false)
+        case "ai-title": return SessionTitle.entry(d["aiTitle"] as? String ?? "", session: session, auto: true)
+        default: return nil
+        }
     }
 
     /// Merges entries parsed from newly appended lines into the cached ones, with the same rule as `parse`:
@@ -140,8 +163,11 @@ struct Codex: UsageProvider {
         out.entries.removeAll { $0.key.hasPrefix("quota|") }
         if let q = latestQuota, Date().timeIntervalSince1970 - q.0 < 14 * 86400 { out.quotas = q.1 }
 
-        let db = cache.readDatabase(expand("~/.codex/state_5.sqlite")) { Codex.totals(expand("~/.codex/state_5.sqlite")) }
-        out.entries = Codex.mostDetailed(cache.includingHistory(out.entries + db.entries, provider: id))
+        let state = expand("~/.codex/state_5.sqlite")
+        let db = cache.readDatabase(state) { Codex.totals(state).map { $0 + Codex.titles(state) } }
+        out.entries = cache.includingHistory(out.entries + db.entries, provider: id)
+        out.notes = SessionTitle.take(from: &out.entries)
+        out.entries = Codex.mostDetailed(out.entries)
             .map { var e = $0; e.session = Codex.session(e.key); return e }
         out.warning = Codex.warning(unread: unread, database: db.ok, zstd: Codex.zstd != nil)
         return out
@@ -160,6 +186,18 @@ struct Codex: UsageProvider {
             }),
         ])
         return ok ? es : nil
+    }
+
+    /// The name of each thread, or else its title, often the start of the first message. Older versions have no name.
+    static func titles(_ path: String) -> [Entry] {
+        for columns in ["id, name, title", "id, '', title"] {
+            var es: [Entry] = []
+            if SQL.read(path, table: "threads", [("select \(columns) from threads", { st in
+                let name = SQL.text(st, 1)
+                es.append(SessionTitle.entry(name.isEmpty ? SQL.text(st, 2) : name, session: SQL.text(st, 0), auto: name.isEmpty))
+            })]) { return es }
+        }
+        return []
     }
 
     /// Keeps one version of each session: its usage event by event (`codex|<id>|<n>`) when known, otherwise

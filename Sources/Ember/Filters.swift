@@ -76,12 +76,12 @@ enum SessionSort: String, CaseIterable, Identifiable {
 extension SessionInfo {
     var projectTitle: String { project.isEmpty ? tr("Sans projet", "No project") : project }
 
-    /// Sessions whose project or model contains every word, whatever the case and the accents.
+    /// Sessions whose title, project or model contains every word, whatever the case and the accents.
     static func search(_ sessions: [SessionInfo], _ query: String) -> [SessionInfo] {
         let words = query.split(whereSeparator: \.isWhitespace)
         guard !words.isEmpty else { return sessions }
         return sessions.filter { s in
-            words.allSatisfy { s.projectTitle.localizedStandardContains($0) || s.model.localizedStandardContains($0)
+            words.allSatisfy { s.shownTitle?.localizedStandardContains($0) == true || s.projectTitle.localizedStandardContains($0) || s.model.localizedStandardContains($0)
                 || modelName(s.model).localizedStandardContains($0) }
         }
     }

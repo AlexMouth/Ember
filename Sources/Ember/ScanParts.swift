@@ -52,8 +52,8 @@ struct EntriesPrint: Equatable, Sendable {
 /// The parts of the last refresh, by AI. Only one refresh runs at a time; the lock is there for safety.
 final class ProviderParts: @unchecked Sendable {
     private var parts: [String: ProviderPart] = [:]
-    /// Conversations by AI, with the entries and project names they were built from.
-    private var sessions: [String: (print: EntriesPrint, keys: Set<String>, list: [SessionInfo])] = [:]
+    /// Conversations by AI, with the entries, project names and titles they were built from.
+    private var sessions: [String: (print: EntriesPrint, keys: Set<String>, notes: [String: SessionNote], list: [SessionInfo])] = [:]
     private let lock = NSLock()
     /// How many parts the last `update` had to compute (for the tests).
     private(set) var computed = 0
@@ -84,14 +84,15 @@ final class ProviderParts: @unchecked Sendable {
         return result
     }
 
-    /// The conversations of one AI, computed again only when its entries or the project names changed.
-    func sessions(_ provider: String, entries: [Entry], names: ProjectNames, keys: Set<String>) -> [SessionInfo] {
+    /// The conversations of one AI, computed again only when its entries, its titles or the project names changed.
+    func sessions(_ provider: String, entries: [Entry], names: ProjectNames, keys: Set<String>,
+                  notes: [String: SessionNote] = [:]) -> [SessionInfo] {
         let print = EntriesPrint(entries)
         lock.lock()
-        if let old = sessions[provider], old.print == print, old.keys == keys { lock.unlock(); return old.list }
+        if let old = sessions[provider], old.print == print, old.keys == keys, old.notes == notes { lock.unlock(); return old.list }
         lock.unlock()
-        let list = SessionInfo.all(from: entries, provider: provider, names: names)
-        lock.lock(); sessions[provider] = (print, keys, list); lock.unlock()
+        let list = SessionInfo.all(from: entries, provider: provider, names: names, notes: notes)
+        lock.lock(); sessions[provider] = (print, keys, notes, list); lock.unlock()
         return list
     }
 }

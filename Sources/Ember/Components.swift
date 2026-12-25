@@ -217,7 +217,10 @@ struct SessionHistory: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(shown) { s in
-                        curveButton(s)
+                        HStack(spacing: 10) {
+                            curveButton(s)
+                            if let command = SessionResume.command(s) { resumeButton(s, command) }
+                        }
                         if s.id != shown.last?.id { Divider() }
                     }
                     if all.count > ListLength.start {
@@ -243,7 +246,8 @@ struct SessionHistory: View {
     private func controls(search: Bool, export: [SessionInfo]) -> some View {
         HStack(spacing: 8) {
             if search {
-                TextField(tr("Rechercher dans les sessions", "Search sessions"), text: $list.query, prompt: Text(tr("Projet ou modèle", "Project or model")))
+                TextField(tr("Rechercher dans les sessions", "Search sessions"), text: $list.query, prompt: Text(Discreet.hides ? tr("Projet ou modèle", "Project or model")
+                    : tr("Titre, projet ou modèle", "Title, project or model")))
                     .textFieldStyle(.roundedBorder).labelsHidden().frame(maxWidth: 260)
                 if list.isSearching {
                     Button(tr("Effacer", "Clear")) { list.query = "" }.buttonStyle(.borderless).fixedSize()
@@ -279,6 +283,22 @@ struct SessionHistory: View {
         }
     }
 
+    /// Copies the command instead of opening a terminal: everyone keeps their own, and sees what will run.
+    private func resumeButton(_ s: SessionInfo, _ command: String) -> some View {
+        let copied = list.copied == s.id
+        return Button {
+            SessionResume.copy(command)
+            list.showCopied(s.id)
+        } label: {
+            Image(systemName: copied ? "checkmark" : "arrow.uturn.forward.circle").frame(width: 18)
+                .foregroundStyle(copied ? Color.green : Color.secondary)
+        }
+        .buttonStyle(.borderless)
+        .help(copied ? tr("Commande copiée : colle-la dans un terminal", "Command copied: paste it in a terminal")
+              : tr("Copier la commande qui rouvre cette conversation dans Claude Code", "Copy the command that reopens this conversation in Claude Code"))
+        .accessibilityLabel(copied ? tr("Commande copiée", "Command copied") : tr("Copier la commande de reprise", "Copy the resume command"))
+    }
+
     private func row(_ s: SessionInfo) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
@@ -286,7 +306,10 @@ struct SessionHistory: View {
                     if s.isLive {
                         Circle().fill(Color.green).frame(width: 7, height: 7).accessibilityLabel(tr("En cours", "In progress"))
                     }
-                    Text(s.projectTitle).font(.callout.weight(.medium)).lineLimit(1)
+                    Text(s.shownTitle ?? s.projectTitle).font(.callout.weight(.medium)).lineLimit(1).help(s.shownTitle ?? "")
+                    if let project = s.projectBesideTitle {
+                        Text(project).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160, alignment: .leading).fixedSize()
+                    }
                 }
                 HStack(spacing: 10) {
                     Text(s.start.formatted(Date.FormatStyle(locale: Lang.locale).day().month().year().hour().minute())).fixedSize()
@@ -299,8 +322,8 @@ struct SessionHistory: View {
                 }
                 .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             }
-            Spacer(minLength: 8)
-            Text(money(s.cost)).font(.callout.weight(.semibold)).monospacedDigit()
+            .frame(maxWidth: .infinity, alignment: .leading)  // a Spacer would take half of the width from the title
+            Text(money(s.cost)).fixedSize().font(.callout.weight(.semibold)).monospacedDigit()
         }
         .accessibilityElement(children: .combine)
     }
@@ -323,6 +346,19 @@ final class SessionListState: ObservableObject {
     @Published var query = "" { didSet { if query != oldValue { count = ListLength.start } } }
     /// Conversation whose price curve is open.
     @Published var curveOf: String?
+    /// Conversation whose resume command was just copied.
+    @Published private(set) var copied: String?
+    private var copiedEnd: Task<Void, Never>?
+
+    /// Confirms the copy for two seconds.
+    @MainActor func showCopied(_ id: String) {
+        copied = id
+        copiedEnd?.cancel()
+        copiedEnd = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { self?.copied = nil }
+        }
+    }
 
     var isSearching: Bool { query.contains { !$0.isWhitespace } }
 }
@@ -334,13 +370,15 @@ enum ClaudeLink {
 
     /// Uses the same `claude` as the readings: nvm and others only add theirs to the PATH of interactive shells.
     static func script(login: Bool, path: String?) -> String {
-        func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
         var lines = ["#!/bin/zsh -l", "clear"]
         if let path { lines.append("export PATH=\(quoted((path as NSString).deletingLastPathComponent)):\"$PATH\"") }
         if login { lines.append("echo \"" + tr("Connexion de Claude Code…", "Signing in to Claude Code…") + "\"") }
         lines.append((path.map(quoted) ?? "claude") + (login ? " /login" : ""))
         return lines.joined(separator: "\n") + "\n"
     }
+
+    /// `s` as a single word for the shell, whatever it contains.
+    static func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 
     static func open(login: Bool) {
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("ember-claude.command")
