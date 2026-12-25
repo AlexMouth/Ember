@@ -11,6 +11,8 @@ enum IconCache {
         "chatgpt": ["/Applications/ChatGPT.app"],
         "gemini": ["/Applications/Gemini.app"],
         "gemini-app": ["/Applications/Gemini.app"],
+        "mistral": ["/Applications/Vibe.app"],
+        "lechat": ["/Applications/Le Chat.app"],
         "kiro": ["/Applications/Kiro CLI.app", "/Applications/Kiro.app"],
         "cursor": ["/Applications/Cursor.app"],
         "copilot": ["/Applications/Visual Studio Code.app"],

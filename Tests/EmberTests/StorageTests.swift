@@ -449,6 +449,6 @@ import Testing
     }
 
     @Test func onlyLogBasedSourcesKeepAHistory() {
-        #expect(Set(Discovery.providers().filter(\.keepsHistory).map(\.id)) == ["claude", "codex", "gemini"])
+        #expect(Set(Discovery.providers().filter(\.keepsHistory).map(\.id)) == ["claude", "codex", "gemini", "mistral"])
     }
 }

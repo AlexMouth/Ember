@@ -43,7 +43,7 @@ A discreet flame, **green** while all is well, **orange** from 80% of the quota,
 A click opens the popover:
 
 - one card per quota, with the percentage left and the 5-hour and weekly bars;
-- the sessions in progress, from Claude, Codex and Gemini: one detailed card (project, active time without breaks of 10 min or more, cost and model), or one row each when several run at once;
+- the sessions in progress, from Claude, Codex, Gemini and Mistral: one detailed card (project, active time without breaks of 10 min or more, cost and model), or one row each when several run at once;
 - today's spend compared with a usual day (the median of your days with spend), in orange when the day is unusual, the last 30 days', and the most active sources;
 - a mini chart of the last 7 days, today included, with a dashed line for a usual day. Hover over a day to see its spend.
 
@@ -62,7 +62,7 @@ A **global keyboard shortcut**, off at first, can also open this popover from an
 - **Comparison:** spend and tokens are compared with the same length of time just before, with the same filters (except for “All”). If the period includes today, the comparison stops at the same time on the last day. That last hour is estimated. If an agent's history is too short, Ember doesn't compare and names that agent on hover.
 - **Token breakdown:** input, output, cache read and cache write, each bar as long as its share of the total.
 - **One page per agent,** with its own models, projects and tokens.
-- **Sessions:** on the Claude, Codex and Gemini pages, the history of that agent's sessions with the conversation title (Claude Code and Codex, when there is one), the project, date, active time, tokens, cost and last model used. Sort them by date, cost, active time or tokens, and search by title, project or model. For Claude Code, a button copies the command that reopens the conversation in its folder, as long as its log and folder still exist. In discreet mode, titles are hidden. The period and project filters apply. Cost and tokens always cover the whole session. The export button saves every session found to CSV, in the order shown: id, start, last message (local time), project, model, messages, tokens, active minutes and cost. Titles and project paths aren't included. For Codex, “messages” counts requests, and a session read only from its local database has only an estimated total, without active time. Kiro and Cursor have no session list: they only keep an estimated total per conversation.
+- **Sessions:** on the Claude, Codex, Gemini and Mistral pages, the history of that agent's sessions with the conversation title (Claude Code, Codex and Mistral Vibe, when there is one), the project, date, active time, tokens, cost and last model used. Sort them by date, cost, active time or tokens, and search by title, project or model. For Claude Code, a button copies the command that reopens the conversation in its folder, as long as its log and folder still exist. In discreet mode, titles are hidden. The period and project filters apply. Cost and tokens always cover the whole session. The export button saves every session found to CSV, in the order shown: id, start, last message (local time), project, model, messages, tokens, active minutes and cost. Titles and project paths aren't included. For Codex, “messages” counts requests, and a session read only from its local database has only an estimated total, without active time. Kiro and Cursor have no session list: they only keep an estimated total per conversation.
 - **Pinned conversations:** the star keeps a conversation at the top of the history.
 - **Price of a conversation:** the price of each message as a curve, with Claude Code's automatic summaries marked and what a message cost just before and just after, plus the share of its sub-agents.
 - **Cost by tool (estimate):** what terminal commands, file reading, connectors… weigh in the price of Claude Code conversations. The logs give no price by tool: Ember works it out from the size of the exchanges.
@@ -123,6 +123,7 @@ Ember keeps the old version until the new one has run for 10 seconds and finishe
 | **Claude Code** | ✓ | ✓ live | `~/.claude/projects/**/*.jsonl` |
 | **Codex** | ✓ | ✓ | `~/.codex/sessions/**/*.jsonl` and `.jsonl.zst` |
 | **Gemini CLI** | ✓ | — | `~/.gemini/tmp/*/chats/**/*.jsonl` and, for older versions, `~/.gemini/tmp/*/chats/*.json` |
+| **Mistral Vibe** (app and command line) | ✓ | — | `~/.vibe/logs/session/**/meta.json` and `~/.vibe/logs/session/unified/*/journal/*.jsonl` |
 | **Kiro CLI** | ✓ | — | Kiro's local SQLite database |
 | **Cursor** | ✓ when available | — | `state.vscdb` |
 
@@ -151,7 +152,8 @@ Ember also spots the other AI tools installed or running on the Mac (Copilot, Ch
 > **Everything is computed on your Mac.** Ember has no account and no server, collects nothing and sends no usage statistics.
 
 - **Files:** agent logs are opened read-only. The cache (which includes conversation titles), the quota history (35 days), the usage history and the price history stay in `~/Library/Application Support/Ember`. So does `summary.json`, a short summary (spend, last 7 days, quotas) that other apps on your Mac can read; Ember sends it nowhere.
-- **Deleted logs:** when a Claude Code, Codex or Gemini CLI log disappears, the usage Ember had already read from it is kept, with no time limit and without being counted twice. Only dates, models, projects (folder name and path), tokens, ids and fast-mode use are saved, never the content of conversations. A log deleted before Ember read it can't be recovered. To erase everything, open the *Danger zone* in the settings.
+- **Mistral Vibe:** Vibe drops its old journals but keeps each conversation's total. Ember counts the requests it could read on their own date, and puts the rest at the start of the conversation.
+- **Deleted logs:** when a Claude Code, Codex, Gemini CLI or Mistral Vibe log disappears, the usage Ember had already read from it is kept, with no time limit and without being counted twice. Only dates, models, projects (folder name and path), tokens, ids and fast-mode use are saved, never the content of conversations. A log deleted before Ember read it can't be recovered. To erase everything, open the *Danger zone* in the settings.
 - **Network:** Ember only contacts GitHub, for its updates and its price rules, and models.dev, once a day, to download the public price list. No usage data is sent. The price download can be turned off in *Settings › Data and prices*.
 - **Claude Code:** to read the quota, Ember starts Claude Code. It talks to Anthropic and may update its own files and sign-in. This reading can be turned off in *Settings › Claude account*.
 

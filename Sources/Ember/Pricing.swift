@@ -269,10 +269,11 @@ final class Pricing: @unchecked Sendable {
             return r
         }
         let dotted = m.replacingOccurrences(of: "-", with: ".")
-        let candidates = [m, "anthropic/\(m)", "openai/\(m)", "google/\(m)", "anthropic-\(m)", "openrouter/\(m)", dotted]
+        let candidates = [m, "anthropic/\(m)", "openai/\(m)", "google/\(m)", "anthropic-\(m)", "openrouter/\(m)", dotted, "mistral/" + MistralID.short(m)]
         for c in candidates where t.prices[c] != nil { return hit(c) }
         // Same name after the vendor prefix (sorted so the pick is deterministic).
         if let k = t.prices.keys.filter({ $0.hasSuffix("/" + m) || $0.hasSuffix("--" + m) }).min() { return hit(k) }
+        if m.contains("mistral") { return nil }  // "flash" would lend it a Gemini price
         for f in t.families where m.contains(f.match) {
             if let k = t.prices[f.ref] != nil ? f.ref : t.prices.keys.filter({ $0.contains(f.match) }).min() {
                 return hit(k, approximate: true)
