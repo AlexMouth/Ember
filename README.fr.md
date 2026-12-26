@@ -327,49 +327,31 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 
 <br>
 
+Un dossier par sujet. [ARCHITECTURE.md](ARCHITECTURE.md) (en anglais) explique comment ils fonctionnent ensemble et où changer quoi.
+
 | Chemin | Rôle |
 | --- | --- |
+| `Sources/Ember/App/` | démarrage, menus, fenêtres, icône du Dock, raccourci clavier, accueil, commandes de débogage |
+| `Sources/Ember/MenuBar/` | flamme de la barre des menus et petite fenêtre |
+| `Sources/Ember/Dashboard/` | fenêtre principale : accueil, page de chaque IA, comparaison |
+| `Sources/Ember/Settings/` | fenêtre Réglages, un fichier par page |
+| `Sources/Ember/Search/` | recherche partout (⌘K) |
+| `Sources/Ember/Sessions/` | conversations : cartes, historique, titres, courbe du coût |
+| `Sources/Ember/Projects/` | noms, groupes et budgets des projets |
+| `Sources/Ember/Analyses/` | économies du cache, coût par message et par outil, valeur de l'abonnement |
+| `Sources/Ember/Charts/` | graphiques de dépense |
+| `Sources/Ember/Quota/` | relevés, projections et courbes de quota |
+| `Sources/Ember/Alerts/` | notifications : règles, envoi, journal, pause |
+| `Sources/Ember/Reports/` | bilans, PDF, export CSV, `summary.json` |
+| `Sources/Ember/Updates/` | mise à jour intégrée (signature Ed25519, retour arrière) |
+| `Sources/Ember/Store/` | état partagé et rafraîchissement |
+| `Sources/Ember/Models/` | valeurs simples utilisées partout |
 | `Sources/Ember/Providers/` | lecteurs par agent et découverte automatique |
-| `Sources/Ember/Store.swift` | état, rafraîchissement, alertes |
-| `Sources/Ember/Notifier.swift` | envoi des notifications et petits types utilisés par le Store |
-| `Sources/Ember/MenuBarState.swift` | contenu de la barre des menus |
-| `Sources/Ember/Filters.swift` | période et filtres des pages et de l'export, tri et recherche des sessions |
-| `Sources/Ember/SessionNotes.swift` | titres des conversations et commande pour en reprendre une |
-| `Sources/Ember/SavedView.swift` | page et période gardées à la fermeture |
-| `Sources/Ember/Compare.swift` | comparaison avec la période précédente |
-| `Sources/Ember/Projects.swift` | noms des projets, distingués par leur dossier |
-| `Sources/Ember/ProjectBudgets.swift` | budgets mensuels par projet |
-| `Sources/Ember/WeekReport.swift` | bilan de la semaine |
-| `Sources/Ember/UnusualDay.swift` | alerte de journée inhabituelle |
-| `Sources/Ember/Hidden.swift` | agents et projets masqués |
-| `Sources/Ember/Export.swift` | export CSV |
-| `Sources/Ember/HotKey.swift` | raccourci clavier global |
-| `Sources/Ember/Forecast.swift` | projection du mois par jour de semaine et fourchette |
-| `Sources/Ember/Quota.swift` | modèle et calculs de quota (rythme, projection) |
-| `Sources/Ember/LiveClaude.swift` | lecture du quota Claude en direct, avec Claude Code |
-| `Sources/Ember/Design/` | couleurs, espacements, cartes, sections repliables, infobulle des graphiques |
-| `Sources/Ember/QuotaViews.swift` | courbes, cartes, infobulles |
-| `Sources/Ember/SpendChart.swift` | graphique de dépense (4 styles) |
-| `Sources/Ember/SpendHeatmap.swift` | calendrier de la dépense et détail de chaque jour |
-| `Sources/Ember/Rankings.swift` | classements des modèles et des projets, répartition des tokens |
-| `Sources/Ember/WeekChart.swift` | mini-graphique des 7 derniers jours |
-| `Sources/Ember/Components.swift` | tuiles, sections, sessions et autres éléments communs |
-| `Sources/Ember/MenuBarView.swift` | fenêtre de la barre des menus |
-| `Sources/Ember/DashboardView.swift` | tableau de bord et navigation |
-| `Sources/Ember/Screens.swift` | vue d'ensemble et pages par agent |
-| `Sources/Ember/SettingsView.swift` | fenêtre des Réglages et ses éléments communs |
-| `Sources/Ember/SettingsGeneralPanes.swift` | Réglages › Général et Barre des menus |
-| `Sources/Ember/SettingsAlertsPanes.swift` | Réglages › Alertes et Compte Claude |
-| `Sources/Ember/SettingsDataPanes.swift` | Réglages › Données et prix, Sources, À propos |
-| `Sources/Ember/Pricing.swift` | résolution des prix (personnalisé, models.dev, intégré, famille) |
-| `Sources/Ember/SpecialPrice.swift` | prix des requêtes longues, du mode rapide, des suppléments et des modèles redirigés |
-| `Sources/Ember/PriceRules.swift` | règles de prix signées : lecture, vérification et téléchargement |
-| `Sources/Ember/PriceBook.swift` | historique des prix et téléchargement depuis models.dev |
-| `Sources/Ember/Updater.swift` | mise à jour intégrée (signature Ed25519, retour arrière) |
-| `Sources/Ember/ReleaseNotes.swift` | notes de version affichées avant une mise à jour |
-| `Sources/Ember/Lang.swift` | langue de l'app (français ou anglais) |
-| `Sources/Ember/Debug.swift` | `--dump`, `--live` et `--snapshot` |
-| `Tests/EmberTests/` | tests swift-testing, un fichier par domaine (prix, quota, lecture, stockage, mises à jour…) |
+| `Sources/Ember/Pricing/` | choix des prix, historique et règles signées |
+| `Sources/Ember/Design/` | couleurs, espacements, cartes, infobulle des graphiques |
+| `Sources/Ember/Support/` | langue, monnaie, dates, formats |
+| `Sources/Ember/Resources/` | prix intégrés et règles de prix |
+| `Tests/EmberTests/` | tests swift-testing, dans les mêmes dossiers que les sources |
 
 </details>
 
