@@ -19,7 +19,7 @@ struct DetectedRow: View {
             ProviderIcon(id: p.id, symbol: p.symbol, size: 16)
             Text(p.name).font(.callout)
             Spacer()
-            if isRunning(p) { Circle().fill(.green).frame(width: 7, height: 7); Text(tr("ouvert", "open")).font(.caption).foregroundStyle(.secondary) }
+            if isRunning(p) { Circle().fill(EmberTokens.Colors.success).frame(width: 7, height: 7); Text(tr("ouvert", "open")).font(.caption).foregroundStyle(.secondary) }
             else { Text(tr("installé", "installed")).font(.caption).foregroundStyle(.tertiary) }
         }
     }
@@ -33,7 +33,7 @@ struct ReadingPage: View {
             Text(tr("Lecture des journaux en cours…", "Reading logs…")).font(.callout).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading).card()
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).emberCard()
     }
 }
 
@@ -46,7 +46,7 @@ struct DetectedPage: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.name).font(.title2.weight(.semibold))
                     HStack(spacing: 6) {
-                        Circle().fill(isRunning(p) ? Color.green : Color.gray).frame(width: 7, height: 7)
+                        Circle().fill(isRunning(p) ? EmberTokens.Colors.success : Color.gray).frame(width: 7, height: 7)
                         Text(isRunning(p) ? tr("En cours d'utilisation", "In use") : tr("Installé", "Installed")).font(.callout).foregroundStyle(.secondary)
                     }
                 }
@@ -67,7 +67,7 @@ struct DetectedPage: View {
 struct Tile: View {
     let title: String, value: String
     var sub: String = ""
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
     /// Replaces `sub` when there is something to compare with.
     var change: ChangeText?
     var body: some View {
@@ -86,13 +86,13 @@ struct Tile: View {
                     Text(change.short).lineLimit(1).accessibilityLabel(change.long)
                 }
                 .font(.caption2.weight(change.rising == nil ? .regular : .medium))
-                .foregroundStyle(change.rising.map { $0 ? Color.red : Color.green } ?? Color.secondary)
+                .foregroundStyle(change.rising.map { $0 ? EmberTokens.Colors.danger : EmberTokens.Colors.success } ?? Color.secondary)
             } else {
                 Text(sub.isEmpty ? " " : sub).font(.caption2).foregroundStyle(.tertiary)
             }
         }
         .padding(14).frame(maxWidth: .infinity, minHeight: 86, alignment: .topLeading)
-        .card(tint: tint)
+        .emberCard(tint: tint)
         .accessibilityElement(children: .combine)
         .help(change?.help ?? "")
     }
@@ -103,18 +103,23 @@ struct Section_: View {
     var trailing: String = ""
     /// The "?" next to the title; nil takes the one `CardHelp` has for this title.
     var help: String? = nil
+    /// Name under which the folded state is remembered; nil for a card that never folds.
+    var fold: String? = nil
     @ViewBuilder var content: () -> AnyView
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(title).font(.headline).accessibilityAddTraits(.isHeader).withHelp(title, help)
-                Spacer()
-                if !trailing.isEmpty { Text(trailing).font(.caption).foregroundStyle(.secondary) }
-            }
-            content()
+        if let fold {
+            CollapsibleSection(id: fold, title: title) { header } content: { content() }
+        } else {
+            header.emberSection { content() }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+    }
+
+    private var header: some View {
+        HStack {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader).withHelp(title, help)
+            Spacer()
+            if !trailing.isEmpty { Text(trailing).emberCaption() }
+        }
     }
 }
 
@@ -148,8 +153,8 @@ struct QuotaMissing: View {
                 Text(tr("Aucun relevé de quota local récent pour cette source.", "No recent local quota reading for this source.")).font(.callout).foregroundStyle(.secondary)
             }
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
+        .emberCard()
     }
 }
 
@@ -161,7 +166,7 @@ struct SessionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Circle().fill(s.isLive ? Color.green : Color.gray).frame(width: 7, height: 7)
+                Circle().fill(s.isLive ? EmberTokens.Colors.success : Color.gray).frame(width: 7, height: 7)
                 if s.provider != "claude" { ProviderIcon(id: s.provider, size: 12) }
                 Text(s.isLive ? tr("Session en cours", "Current session") : tr("Dernière session", "Last session")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
@@ -186,7 +191,7 @@ struct SessionCard: View {
             }.font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
             if s.isLive && LongConversation.isLong(s, limit: longLimit) { LongConversationHint(s: s) }
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12)
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).emberCard(radius: EmberTokens.cornerRadius)
     }
 }
 
@@ -210,7 +215,7 @@ struct SessionHistory: View {
         let least = max(ListLength.start, all.filter { pins.contains($0.id) }.count)  // pinned ones always show
         let shown = all.prefix(max(list.count, least))
         if !period.isEmpty {
-            Section_(title: "Sessions", trailing: list.isSearching ? tr("\(all.count) sur \(period.count)", "\(all.count) of \(period.count)") : "\(period.count)") {
+            Section_(title: "Sessions", trailing: list.isSearching ? tr("\(all.count) sur \(period.count)", "\(all.count) of \(period.count)") : "\(period.count)", fold: "sessions") {
                 AnyView(VStack(alignment: .leading, spacing: 10) {
                     controls(search: period.count > 1 || list.isSearching, export: all)
                     if all.isEmpty {
@@ -302,7 +307,7 @@ struct SessionHistory: View {
             list.showCopied(s.id)
         } label: {
             Image(systemName: copied ? "checkmark" : "arrow.uturn.forward.circle").frame(width: 18)
-                .foregroundStyle(copied ? Color.green : Color.secondary)
+                .foregroundStyle(copied ? EmberTokens.Colors.success : Color.secondary)
         }
         .buttonStyle(.borderless)
         .help(copied ? tr("Commande copiée : colle-la dans un terminal", "Command copied: paste it in a terminal")
@@ -315,7 +320,7 @@ struct SessionHistory: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     if s.isLive {
-                        Circle().fill(Color.green).frame(width: 7, height: 7).accessibilityLabel(tr("En cours", "In progress"))
+                        Circle().fill(EmberTokens.Colors.success).frame(width: 7, height: 7).accessibilityLabel(tr("En cours", "In progress"))
                     }
                     Text(s.shownTitle ?? s.projectTitle).font(.callout.weight(.medium)).lineLimit(1).help(s.shownTitle ?? "")
                     if let project = s.projectBesideTitle {
@@ -432,12 +437,12 @@ struct LiveSessions: View {
         let rate = perMinute ?? store.parallelRate(sessions)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Circle().fill(Color.green).frame(width: 7, height: 7)
+                Circle().fill(EmberTokens.Colors.success).frame(width: 7, height: 7)
                 Text(tr("Sessions en cours", "Current sessions")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer()
                 if let rate, rate > 0 {
                     Label(cents(rate) + tr(" /min", "/min"), systemImage: "speedometer").labelStyle(.titleAndIcon)
-                        .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.orange)
+                        .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(EmberTokens.Colors.warning)
                         .help(tr("Ce que coûtent ces sessions ensemble, par minute, sur les 10 dernières minutes.", "What these sessions cost together, per minute, over the last 10 minutes."))
                 }
                 Text(money(sessions.reduce(0) { $0 + $1.cost })).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
@@ -452,7 +457,7 @@ struct LiveSessions: View {
                     .font(.caption).foregroundStyle(.tertiary)
             }
         }
-        .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12)
+        .padding(12).frame(maxWidth: .infinity, alignment: .leading).emberCard(radius: EmberTokens.cornerRadius)
     }
 
     func row(_ s: SessionInfo) -> some View {

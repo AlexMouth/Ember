@@ -42,7 +42,7 @@ A discreet flame, **green** while all is well, **orange** from 80% of the quota,
 
 A click opens the popover:
 
-- one card per quota, with the percentage left and the 5-hour and weekly bars;
+- the AI closest to its limit in large, with the percentage left and a bar for each window (5-hour, weekly…); the others take one row each. At most three AIs are visible, “…” opens the dashboard for the rest;
 - the sessions in progress, from Claude, Codex, Gemini and Mistral: one detailed card (project, active time without breaks of 10 min or more, cost and model), or one row each when several run at once;
 - today's spend compared with a usual day (the median of your days with spend), in orange when the day is unusual, the last 30 days', and the most active sources;
 - a mini chart of the last 7 days, today included, with a dashed line for a usual day. Hover over a day to see its spend.
@@ -57,6 +57,8 @@ A **global keyboard shortcut**, off at first, can also open this popover from an
 
 - **Overview:** spend, tokens, pace and month projection, with a likely range. Models without a price or with an approximate price are flagged under the totals.
 - **Quota curves:** actual usage against the ideal pace, ahead and behind zones, projection at the current pace and a tooltip on hover.
+- **Collapsible sections:** click a title to fold or unfold sessions, rankings and the Analysis cards. Ember remembers your choice.
+- **Tooltips:** on the spend charts, the details follow the pointer (they stay at the top of the chart when macOS reduces motion).
 - **Rankings:** models and projects sorted by cost, with a proportional bar and share of the total. Projects with the same name are told apart by their parent folder. Click a row to see only that model or project on every page.
 - **Periods:** today, 7 or 30 days, everything, or two dates of your choice. Ember brings back the page, the period, the filters and the order of the sessions when it reopens, but not a day picked in the calendar nor a search.
 - **Comparison:** spend and tokens are compared with the same length of time just before, with the same filters (except for “All”). If the period includes today, the comparison stops at the same time on the last day. That last hour is estimated. If an agent's history is too short, Ember doesn't compare and names that agent on hover.
@@ -338,6 +340,7 @@ The logo is regenerated with `swift scripts/make_icon.swift && ./scripts/make_ic
 | `Sources/Ember/Forecast.swift` | month projection by weekday and range |
 | `Sources/Ember/Quota.swift` | quota model and math (pace, projection) |
 | `Sources/Ember/LiveClaude.swift` | live Claude quota reading, with Claude Code |
+| `Sources/Ember/Design/` | colors, spacing, cards, collapsible sections, chart tooltip |
 | `Sources/Ember/QuotaViews.swift` | curves, cards, tooltips |
 | `Sources/Ember/SpendChart.swift` | spend chart (4 styles) |
 | `Sources/Ember/SpendHeatmap.swift` | spend calendar and each day's details |

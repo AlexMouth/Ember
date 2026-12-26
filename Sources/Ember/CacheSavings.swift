@@ -74,11 +74,11 @@ extension Store {
 /// How much the cache saved, how much of the input it served, and which projects it helps least.
 struct CacheSavingsCard: View {
     let savings: CacheSavings
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
 
     var body: some View {
         Section_(title: tr("Économies du cache", "Cache savings"),
-                 trailing: tr("période choisie", "selected period")) {
+                 trailing: tr("période choisie", "selected period"), fold: "cache") {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 24) {
                     fact(money(savings.saved), tr("économisés", "saved"))

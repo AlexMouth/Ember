@@ -60,13 +60,13 @@ func hourName(_ h: Int) -> String { Lang.french ? "\(h) h" : (h == 0 ? "12 am" :
 /// Heat map of the week: one row a day, one square an hour. The darker, the dearer.
 struct HourHeatmapCard: View {
     let grid: HourGrid
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
 
     var body: some View {
         let days = weekdayNames(short: true), long = weekdayNames(short: false)
         Section_(title: tr("Heures chères", "Costly hours"),
                  trailing: tr("Pic : \(long[grid.dearestDay]) vers \(hourName(grid.dearestHour))",
-                              "Peak: \(long[grid.dearestDay]) around \(hourName(grid.dearestHour))")) {
+                              "Peak: \(long[grid.dearestDay]) around \(hourName(grid.dearestHour))"), fold: "hours") {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom, spacing: 24) {
                     ChartStat(label: tr("Heure la plus chère", "Costliest hour"), value: hourName(grid.dearestHour), big: true)

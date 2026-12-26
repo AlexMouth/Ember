@@ -60,9 +60,9 @@ struct SourcesView: View {
                             Text(p.name).font(.callout.weight(.semibold))
                             switch p.status {
                             case .active(let n):
-                                HStack(spacing: 5) { Circle().fill(p.installed ? Color.green : .secondary).frame(width: 6, height: 6); Text(p.installed ? tr("Suivi actif · \(n) série\(n > 1 ? "s" : "")", "Tracking · \(n) series")
+                                HStack(spacing: 5) { Circle().fill(p.installed ? EmberTokens.Colors.success : .secondary).frame(width: 6, height: 6); Text(p.installed ? tr("Suivi actif · \(n) série\(n > 1 ? "s" : "")", "Tracking · \(n) series")
                                                                                                                                                          : tr("Historique conservé · \(n) série\(n > 1 ? "s" : "")", "History kept · \(n) series")) }
-                                    .font(.caption).foregroundStyle(p.installed ? Color.green : .secondary)
+                                    .font(.caption).foregroundStyle(p.installed ? EmberTokens.Colors.success : .secondary)
                             case .detectedNoData(let r): Text(r).font(.caption).foregroundStyle(.secondary)
                             case .notInstalled: EmptyView()
                             }
@@ -80,7 +80,7 @@ struct SourcesView: View {
                             Text(money(costs[p.id] ?? 0)).font(.callout.weight(.semibold)).monospacedDigit()
                         }
                     }
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 12)
+                    .padding(12).frame(maxWidth: .infinity, alignment: .leading).emberCard(radius: EmberTokens.cornerRadius)
                 }
         }
         // In the window, the page already scrolls, is padded and has its background.
@@ -95,7 +95,7 @@ struct WarningText: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.caption).foregroundStyle(.orange)
+            .font(.caption).foregroundStyle(EmberTokens.Colors.warning)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

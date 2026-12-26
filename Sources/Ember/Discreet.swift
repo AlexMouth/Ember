@@ -35,7 +35,7 @@ struct DiscreetButton: View {
         let title = on ? tr("Afficher les montants et les titres", "Show amounts and titles")
             : tr("Masquer les montants et les titres", "Hide amounts and titles")
         Button { store.toggleDiscreet() } label: { Image(systemName: on ? "eye.slash.fill" : "eye") }
-            .foregroundStyle(on ? Color.orange : Color.secondary)
+            .foregroundStyle(on ? EmberTokens.Colors.accent : Color.secondary)
             .help(title).accessibilityLabel(title)
     }
 }

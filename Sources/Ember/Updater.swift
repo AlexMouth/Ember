@@ -389,17 +389,17 @@ struct UpdateRow: View {
             case .checking:
                 ProgressView().controlSize(.small); Text(tr("Recherche…", "Checking…")).foregroundStyle(.secondary); Spacer()
             case .available(let v, _):
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(EmberTokens.Colors.accent).accessibilityHidden(true)
                 Text(tr("Version \(v) disponible", "Version \(v) available")).fontWeight(.medium)
                 Spacer()
-                Button(up.failed == v ? tr("Réessayer", "Try again") : tr("Mettre à jour", "Update")) { up.install() }.emberProminent().tint(.orange)
+                Button(up.failed == v ? tr("Réessayer", "Try again") : tr("Mettre à jour", "Update")) { up.install() }.emberProminent().tint(EmberTokens.Colors.accent)
             case .downloading(let f):
                 ProgressView(value: f).frame(width: 90)
                 Text(tr("Téléchargement \(Int(f * 100)) %", "Downloading \(Int(f * 100))%")).foregroundStyle(.secondary).monospacedDigit(); Spacer()
             case .installing:
                 ProgressView().controlSize(.small); Text(tr("Installation, redémarrage…", "Installing, restarting…")).foregroundStyle(.secondary); Spacer()
             case .failed(let m):
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red).accessibilityHidden(true)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(EmberTokens.Colors.danger).accessibilityHidden(true)
                 Text(m).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 Spacer()
                 Button(tr("Réessayer", "Try again")) { up.state = .idle; up.check() }
@@ -414,8 +414,8 @@ struct UpdateBanner: View {
     var openNotes: () -> Void
     var body: some View {
         switch up.state {
-        case .available, .downloading, .installing: UpdateRow(openNotes: openNotes).padding(10).card(radius: 10)
-        default: if up.warning != nil { UpdateRow(openNotes: openNotes).padding(10).card(radius: 10) }
+        case .available, .downloading, .installing: UpdateRow(openNotes: openNotes).padding(10).emberCard(radius: 10)
+        default: if up.warning != nil { UpdateRow(openNotes: openNotes).padding(10).emberCard(radius: 10) }
         }
     }
 }

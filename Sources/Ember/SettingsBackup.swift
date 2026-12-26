@@ -16,7 +16,7 @@ enum SettingsBackup {
         "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack",
         "spendStyle", HotKey.preference, Hidden.key, ProjectBudgetDisk.budgets, ProviderBudgetDisk.budgets,
         ProjectGroupDisk.key, DayNoteDisk.key, "monthGoal", "eveningReport", "eveningHour", "homeLayout",
-        Currency.choiceKey, Currency.rateKey, "pinnedSessions",
+        Currency.choiceKey, Currency.rateKey, "pinnedSessions", CollapsedSections.key,
     ]
 
     enum Failure: LocalizedError {

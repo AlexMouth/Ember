@@ -11,7 +11,7 @@ struct ProjectBudget: Identifiable, Equatable {
     var ratio: Double { budget > 0 ? spent / budget : 0 }
     /// Alert reached: "100", "80", or none.
     var level: String { budget <= 0 ? "" : ratio >= 1 ? "100" : ratio >= 0.8 ? "80" : "" }
-    var tint: Color { ratio >= 1 ? .red : ratio >= 0.8 ? .orange : .green }
+    var tint: Color { ratio >= 1 ? EmberTokens.Colors.danger : ratio >= 0.8 ? EmberTokens.Colors.warning : EmberTokens.Colors.success }
 }
 
 /// Budgets by project key, and the last alert sent for each ("yyyy-MM" and its level).

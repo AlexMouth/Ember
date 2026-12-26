@@ -42,7 +42,7 @@ Une flamme discrète, **verte** tant que tout va bien, **orange** à partir de 8
 
 Un clic ouvre le popover :
 
-- une carte par quota, avec le pourcentage restant et les barres 5 h et hebdomadaire ;
+- en grand, l'IA la plus proche de sa limite, avec le pourcentage restant et les barres de chaque fenêtre (5 h, hebdomadaire…) ; les autres tiennent sur une ligne chacune. Trois IA au plus sont visibles, « … » ouvre le tableau de bord pour le reste ;
 - les sessions en cours, de Claude, Codex, Gemini et Mistral : une carte détaillée (projet, temps actif sans les pauses de 10 min ou plus, coût et modèle), ou une ligne chacune quand plusieurs tournent en même temps ;
 - la dépense du jour comparée à une journée habituelle (la médiane de tes jours avec dépense), en orange quand la journée est inhabituelle, celle des 30 derniers jours, et les sources les plus actives ;
 - un mini-graphique des 7 derniers jours, aujourd'hui compris, avec une ligne pointillée pour une journée habituelle. Survole un jour pour voir sa dépense.
@@ -57,6 +57,8 @@ Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce po
 
 - **Vue d'ensemble :** dépense, tokens, rythme et projection du mois, avec une fourchette probable. Les modèles sans prix ou à prix approché sont signalés sous les totaux.
 - **Courbes de quota :** consommation réelle face au rythme idéal, zones d'avance et de retard, projection au rythme actuel et infobulle au survol.
+- **Sections repliables :** un clic sur le titre replie ou déplie sessions, classements et cartes d'Analyses. Ember retient ton choix.
+- **Infobulles :** sur les graphiques de dépense, le détail suit la souris (il reste en haut du graphique si les animations sont réduites dans macOS).
 - **Classements :** modèles et projets triés par coût, avec barre proportionnelle et part du total. Les projets du même nom sont distingués par leur dossier parent. Clique sur une ligne pour ne voir que ce modèle ou ce projet dans toutes les pages.
 - **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix. Ember retrouve la page, la période, les filtres et l'ordre des sessions à sa réouverture, mais pas un jour choisi dans le calendrier ni une recherche.
 - **Comparaison :** la dépense et les tokens sont comparés avec la même durée juste avant, avec les mêmes filtres (sauf pour « Tout »). Si la période comprend aujourd'hui, la comparaison s'arrête à la même heure le dernier jour. Cette dernière heure est estimée. Si l'historique d'un agent est trop court, Ember ne compare pas et nomme cet agent au survol.
@@ -338,6 +340,7 @@ Le logo se régénère avec `swift scripts/make_icon.swift && ./scripts/make_icn
 | `Sources/Ember/Forecast.swift` | projection du mois par jour de semaine et fourchette |
 | `Sources/Ember/Quota.swift` | modèle et calculs de quota (rythme, projection) |
 | `Sources/Ember/LiveClaude.swift` | lecture du quota Claude en direct, avec Claude Code |
+| `Sources/Ember/Design/` | couleurs, espacements, cartes, sections repliables, infobulle des graphiques |
 | `Sources/Ember/QuotaViews.swift` | courbes, cartes, infobulles |
 | `Sources/Ember/SpendChart.swift` | graphique de dépense (4 styles) |
 | `Sources/Ember/SpendHeatmap.swift` | calendrier de la dépense et détail de chaque jour |

@@ -40,7 +40,7 @@ struct RankingCard: View {
     var name: KeyPath<UsageRecord, String>? = nil
     /// Key of the row the page is filtered on.
     let selection: Binding<String?>
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
     var limit = 5
     @StateObject private var ex = ExpandState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -52,7 +52,7 @@ struct RankingCard: View {
         // The picked row stays in sight, with its real rank.
         let shown = rows.enumerated().filter { ex.open || $0.offset < limit || $0.element.key == selection.wrappedValue }
             .map { (rank: $0.offset + 1, row: $0.element) }
-        return Section_(title: title, trailing: rows.isEmpty ? "" : "\(rows.count)") {
+        return Section_(title: title, trailing: rows.isEmpty ? "" : "\(rows.count)", fold: name == nil ? "models" : "projects") {
             AnyView(VStack(alignment: .leading, spacing: 3) {
                 if rows.isEmpty { Text(tr("Aucune donnée.", "No data.")).foregroundStyle(.secondary) }
                 ForEach(shown, id: \.row.key) { item in
@@ -88,7 +88,7 @@ struct RankingCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(r.name.isEmpty ? "—" : key == \UsageRecord.model ? modelName(r.name) : r.name).lineLimit(1).truncationMode(.middle)
                     if key == \UsageRecord.model && Pricing.shared.isApproximate(r.name) {
-                        Text("≈").foregroundStyle(.orange).help(tr("Prix approché par famille", "Price approximated by family"))
+                        Text("≈").foregroundStyle(EmberTokens.Colors.warning).help(tr("Prix approché par famille", "Price approximated by family"))
                     }
                     Spacer(minLength: 8)
                     Text(compact(r.tokens)).font(.caption.monospacedDigit()).foregroundStyle(.tertiary)

@@ -193,7 +193,7 @@ struct ComparePage: View {
     /// "+12 %" in red when spending rises, green when it falls; "nouveau" when A had nothing.
     func gap(_ a: Double, _ b: Double, costly: Bool = true) -> some View {
         let text = a > 0 ? ChangeText.amount(b, a) : b > 0 ? tr("nouveau", "new") : "—"
-        let color: Color = !costly || a <= 0 || abs(b / a - 1) < 0.05 ? .secondary : b > a ? .red : .green
+        let color: Color = !costly || a <= 0 || abs(b / a - 1) < 0.05 ? .secondary : b > a ? EmberTokens.Colors.danger : EmberTokens.Colors.success
         return Text(text).monospacedDigit().foregroundStyle(color)
     }
 
@@ -236,7 +236,7 @@ struct SpanPicker: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(title).font(.headline).frame(width: 22, height: 22)
-                    .background(Color.orange.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .background(EmberTokens.Colors.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                 Menu(span.label) {
                     ForEach(Comparison.presets(), id: \.self) { p in Button(p.name) { span = p } }
                 }
@@ -251,8 +251,8 @@ struct SpanPicker: View {
             .labelsHidden().datePickerStyle(.compact)
             Text(tr("\(span.length) jours", "\(span.length) days")).font(.caption).foregroundStyle(.secondary)
         }
-        .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-        .card()
+        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
+        .emberCard()
     }
 
     /// Changing a date by hand drops the ready-made name.

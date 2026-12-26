@@ -56,7 +56,7 @@ struct PriceHistoryCard: View {
     var body: some View {
         let net = changes.reduce(0) { $0 + $1.effect }
         Section_(title: tr("Historique des prix", "Price history"),
-                 trailing: tr("Effet total : ", "Total effect: ") + signedMoney(net)) {
+                 trailing: tr("Effet total : ", "Total effect: ") + signedMoney(net), fold: "prices") {
             AnyView(VStack(alignment: .leading, spacing: 10) {
                 ForEach(all ? changes : Array(changes.prefix(Self.shown))) { row($0) }
                 if changes.count > Self.shown {
@@ -77,7 +77,7 @@ struct PriceHistoryCard: View {
         let detail: String = [dayText(c.day), input, output].joined(separator: " · ")
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: up ? "arrow.up.right.circle.fill" : "arrow.down.right.circle.fill")
-                .foregroundStyle(up ? Color.red : Color.green).accessibilityHidden(true)
+                .foregroundStyle(up ? EmberTokens.Colors.danger : EmberTokens.Colors.success).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(modelName(c.model)).font(.callout.weight(.medium)).lineLimit(1).help(c.model)
                 Text(detail)
@@ -86,7 +86,7 @@ struct PriceHistoryCard: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(c.spent > 0 ? signedMoney(c.effect) : "—").font(.callout.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(c.spent > 0 ? (up ? Color.red : Color.green) : Color.secondary)
+                    .foregroundStyle(c.spent > 0 ? (up ? EmberTokens.Colors.danger : EmberTokens.Colors.success) : Color.secondary)
                 Text(c.spent > 0 ? tr("sur \(money(c.spent)) dépensés depuis", "on \(money(c.spent)) spent since") : tr("pas utilisé depuis", "not used since"))
                     .font(.caption).foregroundStyle(.secondary)
             }

@@ -60,7 +60,7 @@ struct WeekChart: View {
             Group {
                 if d.cost > 0 {
                     UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
-                        .fill(.orange).frame(width: 24, height: Self.barHeight(d.cost, top: top))
+                        .fill(EmberTokens.Colors.accent).frame(width: 24, height: Self.barHeight(d.cost, top: top))
                         .opacity(hover.index == nil || hover.index == i ? 1 : 0.4)
                 } else {
                     Rectangle().fill(Color.primary.opacity(0.2)).frame(width: 24, height: 1)

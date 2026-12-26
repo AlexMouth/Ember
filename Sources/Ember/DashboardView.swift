@@ -119,7 +119,7 @@ struct DashboardView: View {
         NavigationSplitView {
             List {
                 brand
-                row("overview", tr("Aperçu", "Overview"), "square.grid.2x2.fill", money(store.totalCost(store.filtered(ui.period.filter()))), .orange)
+                row("overview", tr("Aperçu", "Overview"), "square.grid.2x2.fill", money(store.totalCost(store.filtered(ui.period.filter()))), EmberTokens.Colors.accent)
                 row("analyses", tr("Analyses", "Analyses"), "chart.xyaxis.line", "", .gray)
                 row("compare", tr("Comparer", "Compare"), "arrow.left.arrow.right", "", .gray)
                 if !withQuota.isEmpty {
@@ -144,8 +144,8 @@ struct DashboardView: View {
                         // Opens the page of the agent that wrote last, where its sessions are listed.
                         Button { ui.sel = live[0].provider } label: {
                             HStack {
-                                Circle().fill(Color.green).frame(width: 8, height: 8)
-                                    .frame(width: 26, height: 26).background(Color.green.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                Circle().fill(EmberTokens.Colors.success).frame(width: 8, height: 8)
+                                    .frame(width: 26, height: 26).background(EmberTokens.Colors.success.opacity(0.16), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                                 Text(live.count == 1 ? tr("1 session en cours", "1 current session") : tr("\(live.count) sessions en cours", "\(live.count) current sessions")).lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text(money(live.reduce(0) { $0 + $1.cost })).font(.caption.monospacedDigit()).foregroundStyle(.secondary)

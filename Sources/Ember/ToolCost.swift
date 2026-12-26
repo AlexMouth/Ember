@@ -202,7 +202,7 @@ struct ToolCostCard: View {
 
     var body: some View {
         let share = rows.reduce(0) { $0 + $1.share }
-        Section_(title: tr("Coût par outil", "Cost by tool"), trailing: tr("estimation", "estimate")) {
+        Section_(title: tr("Coût par outil", "Cost by tool"), trailing: tr("estimation", "estimate"), fold: "tools") {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 Text(tr("Les outils pèsent environ \(pct(share * 100)) du prix de tes conversations Claude Code. Le reste, ce sont tes messages, les réponses et les consignes de Claude Code.",
                         "Tools weigh about \(pct(share * 100)) of the price of your Claude Code conversations. The rest is your messages, the answers and Claude Code's own instructions."))
@@ -217,7 +217,7 @@ struct ToolCostCard: View {
                             Text("≈ " + money(r.cost)).monospacedDigit()
                             Text(smallPct(r.share * 100, short: true)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
                         }
-                        shareBar(r.share, .orange)
+                        shareBar(r.share, EmberTokens.Colors.accent)
                     }
                     .accessibilityElement(children: .combine)
                 }

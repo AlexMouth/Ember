@@ -35,7 +35,7 @@ struct PriceNotice: View {
                 VStack(alignment: .leading, spacing: 4) {
                     if !gaps.missing.isEmpty {
                         Label(gaps.shortText + tr(", compté\(gaps.missing.count > 1 ? "s" : "") \(Currency.current.write("0")) (", ", counted as \(Currency.current.write("0")) (") + gaps.missing.joined(separator: ", ") + ").",
-                              systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                              systemImage: "exclamationmark.triangle.fill").foregroundStyle(EmberTokens.Colors.warning)
                     }
                     if !gaps.approximate.isEmpty {
                         Label(tr("Prix approchés, d'après un modèle de la même famille : ", "Approximate prices, based on a model from the same family: ") + gaps.approximate.joined(separator: ", ") + ".",
@@ -46,7 +46,7 @@ struct PriceNotice: View {
                 Spacer(minLength: 0)
                 Button(tr("Voir les prix", "See prices")) { AppDelegate.current?.showSettings(.data) }.emberGlass()
             }
-            .padding(14).card(radius: 14)
+            .padding(14).emberCard(radius: 14)
         }
     }
 }
@@ -73,12 +73,12 @@ struct OverviewPage: View {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
             HomeSummaryLine(text: summary)
             Hero(caption: tr("Dépense équiv. API · ", "Spend, API equiv. · ") + ui.period.heroName,
-                 value: money(store.totalCost(data)), change: changes?.cost, tint: .orange,
+                 value: money(store.totalCost(data)), amount: store.totalCost(data), change: changes?.cost, tint: EmberTokens.Colors.accent,
                  series: store.dailyCosts(data, period: ui.period),
                  facts: [
-                    HeroFact(title: "Tokens", value: compact(store.totalTokens(data)), symbol: "circle.grid.2x2.fill", change: changes?.tokens, tokens: TokenSplit.of(data)),
-                    HeroFact(title: tr("Rythme", "Pace"), value: money(store.burnRate) + "/h", symbol: "speedometer", sub: tr("3 dernières heures", "last 3 hours")),
-                    HeroFact(title: tr("Projection du mois", "Month projection"), value: money(store.monthProjection), symbol: "calendar", sub: forecastSub),
+                    HeroFact(title: "Tokens", value: compact(store.totalTokens(data)), symbol: "circle.grid.2x2.fill", amount: Double(store.totalTokens(data)), change: changes?.tokens, tokens: TokenSplit.of(data)),
+                    HeroFact(title: tr("Rythme", "Pace"), value: money(store.burnRate) + "/h", symbol: "speedometer", amount: store.burnRate, sub: tr("3 dernières heures", "last 3 hours")),
+                    HeroFact(title: tr("Projection du mois", "Month projection"), value: money(store.monthProjection), symbol: "calendar", amount: store.monthProjection, sub: forecastSub),
                  ])
             PriceNotice(data: data)
             ForEach(layout.visible) { card in
@@ -119,7 +119,7 @@ struct OverviewPage: View {
             VStack(alignment: .leading, spacing: gridSpacing) {
                 PageHeading(title: tr("Où part l'argent", "Where the money goes"), symbol: "chart.bar.xaxis")
                 SpendChart(data: data, ui: ui, stacked: true)
-                Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: .orange)
+                Rankings(ui: ui, provider: nil, models: tr("Par modèle", "By model"), projects: tr("Par projet", "By project"), tint: EmberTokens.Colors.accent)
             }
         case .analyses:
             AnalysesLinkCard { ui.sel = "analyses" }
@@ -164,10 +164,10 @@ struct ProviderPage: View {
         return VStack(alignment: .leading, spacing: gridSpacing) {
             FilterBar(ui: ui, isEmpty: data.isEmpty)
             Hero(caption: store.providerName(id) + tr(" · dépense équiv. API · ", " · spend, API equiv. · ") + ui.period.heroName,
-                 value: money(cost), change: changes?.cost, tint: color(for: id),
+                 value: money(cost), amount: cost, change: changes?.cost, tint: color(for: id),
                  series: store.dailyCosts(data, period: ui.period),
                  facts: [
-                    HeroFact(title: "Tokens", value: compact(tok), symbol: "circle.grid.2x2.fill", sub: tr("entrée, sortie et cache", "input, output and cache"), change: changes?.tokens, tokens: TokenSplit.of(data)),
+                    HeroFact(title: "Tokens", value: compact(tok), symbol: "circle.grid.2x2.fill", amount: Double(tok), sub: tr("entrée, sortie et cache", "input, output and cache"), change: changes?.tokens, tokens: TokenSplit.of(data)),
                     HeroFact(title: "Tokens / " + Currency.current.symbol, value: cost > 0 ? compact(Int(Double(tok) / Currency.current.shown(cost))) : "—", symbol: "scalemass.fill"),
                     HeroFact(title: tr("Modèles", "Models"), value: "\(models.count)", symbol: "cpu.fill"),
                  ])
@@ -185,7 +185,7 @@ struct ProviderPage: View {
                                 Label(tr("Relevé ancien : impossible de dire si les limites tiendront jusqu'au reset.", "Old reading: can't tell if the limits will last until the reset.")
                                       + (problem == nil ? "" : " " + store.liveStatus),
                                       systemImage: "clock.badge.exclamationmark")
-                                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                                    .font(.callout).foregroundStyle(EmberTokens.Colors.warning).fixedSize(horizontal: false, vertical: true)
                                 Spacer()
                                 if let problem {
                                     if problem == .failed {
@@ -199,7 +199,7 @@ struct ProviderPage: View {
                             Label(run == nil ? tr("Dans les clous. Au rythme actuel, les limites tiennent jusqu'au reset.", "On track. At the current pace, the limits will last until the reset.")
                                              : tr("Attention : au rythme actuel, « \(run!.q.title) » sera épuisée avant le reset.", "Warning: at the current pace, “\(run!.q.title)” will run out before the reset."),
                                   systemImage: run == nil ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .font(.callout).foregroundStyle(run == nil ? Color.green : Color.red)
+                                .font(.callout).foregroundStyle(run == nil ? EmberTokens.Colors.success : EmberTokens.Colors.danger)
                         }
                         LazyVGrid(columns: [GridItem(.flexible(), spacing: gridSpacing), GridItem(.flexible(), spacing: gridSpacing)], spacing: gridSpacing) {
                             if let estimate { SessionEstimatePanel(e: estimate) }

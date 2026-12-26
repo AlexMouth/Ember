@@ -115,10 +115,10 @@ struct SessionCurveView: View {
             Chart {
                 ForEach(points, id: \.offset) { p in
                     AreaMark(x: .value(tr("Message", "Message"), SessionCurve.message(p.offset, of: s)), y: .value(tr("Coût", "Cost"), p.element))
-                    .foregroundStyle(LinearGradient(colors: [Color.orange.opacity(0.28), Color.orange.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(LinearGradient(colors: [EmberTokens.Colors.accent.opacity(0.28), EmberTokens.Colors.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
                 LineMark(x: .value(tr("Message", "Message"), SessionCurve.message(p.offset, of: s)), y: .value(tr("Coût", "Cost"), p.element))
-                    .foregroundStyle(Color.orange).lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
+                    .foregroundStyle(EmberTokens.Colors.accent).lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
                 }
                 ForEach(Array((s.summaries ?? []).enumerated()), id: \.offset) { m in
                     // Many full-height lines would hide the curve: they become ticks at the bottom.

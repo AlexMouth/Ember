@@ -101,7 +101,7 @@ struct SubscriptionValueCard: View {
             AnyView(VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: value.paysOff ? "checkmark.seal.fill" : "info.circle")
-                        .foregroundStyle(value.paysOff ? Color.green : Color.secondary).accessibilityHidden(true)
+                        .foregroundStyle(value.paysOff ? EmberTokens.Colors.success : Color.secondary).accessibilityHidden(true)
                     Text(value.sentence).font(.callout).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -129,17 +129,18 @@ struct ModelAdviceCard: View {
     let advice: ModelAdvice
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "lightbulb").foregroundStyle(.yellow).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(advice.sentence(onPlan: store.claudeOnPlan)).font(.callout)
-                Text(tr("Indicatif : \(ModelAdvice.cheaperName) suffit pour beaucoup de tâches, pas pour toutes.", "Indicative: \(ModelAdvice.cheaperName) is enough for many tasks, not all."))
-                    .font(.caption).foregroundStyle(.secondary)
+        Section_(title: tr("Conseil de modèle", "Model tip"), fold: "advice") {
+            AnyView(HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: "lightbulb").foregroundStyle(.yellow).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(advice.sentence(onPlan: store.claudeOnPlan)).font(.callout)
+                    Text(tr("Indicatif : \(ModelAdvice.cheaperName) suffit pour beaucoup de tâches, pas pour toutes.", "Indicative: \(ModelAdvice.cheaperName) is enough for many tasks, not all."))
+                        .emberCaption()
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            .accessibilityElement(children: .combine))
         }
-        .padding(14).card(radius: 14)
-        .accessibilityElement(children: .combine)
     }
 }
