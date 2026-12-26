@@ -55,6 +55,9 @@ import Testing
 
     @Test func newSettingsAreBackedUp() {
         #expect(SettingsBackup.keys.contains("menuLive"))
+        #expect(SettingsBackup.keys.contains("dockIcon"))
+        #expect(AppDelegate.activationPolicy(dockIcon: true) == .regular)
+        #expect(AppDelegate.activationPolicy(dockIcon: false) == .accessory)
         #expect(SettingsBackup.keys.contains(SettingsLevel.preference))
     }
 }

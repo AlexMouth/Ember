@@ -65,6 +65,7 @@ final class Store: ObservableObject {
     @AppStorage("menuMode") var menuMode = "auto"          // auto | quota | cost | icon
     @AppStorage("menuProvider") var menuProvider = "claude"
     @AppStorage("menuTint") var menuTint = true             // flame green / orange / red by quota
+    @AppStorage("dockIcon") var dockIcon = true             // icon in the Dock, see AppDelegate.updateDock
     @AppStorage("menuLive") var menuLive = true             // flame sized by today's spend, see MenuBarState.heat
     @AppStorage("menuGauge") var menuGauge = false          // small gauge of the remaining quota next to the flame
     // What the popover shows (Settings › Menu bar › Menu content).

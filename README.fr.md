@@ -53,6 +53,8 @@ Choisis ce que montre le popover dans *Réglages › Barre des menus › Contenu
 
 Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce popover depuis n'importe quelle app. Choisis-le dans *Réglages › Général*.
 
+Ember a aussi une **icône dans le Dock** : un clic ouvre le tableau de bord. Tu peux la masquer dans *Réglages › Général*.
+
 ### Tableau de bord
 
 - **Vue d'ensemble :** dépense, tokens, rythme et projection du mois, avec une fourchette probable. Les modèles sans prix ou à prix approché sont signalés sous les totaux.

@@ -53,6 +53,8 @@ Choose what the popover shows in *Settings › Menu bar › Menu content*.
 
 A **global keyboard shortcut**, off at first, can also open this popover from any app. Pick it in *Settings › General*.
 
+Ember also has a **Dock icon**: click it to open the dashboard. You can hide it in *Settings › General*.
+
 ### Dashboard
 
 - **Overview:** spend, tokens, pace and month projection, with a likely range. Models without a price or with an approximate price are flagged under the totals.

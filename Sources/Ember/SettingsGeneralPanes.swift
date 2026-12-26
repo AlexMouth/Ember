@@ -15,6 +15,10 @@ struct GeneralPane: View {
                         detail: tr("Ember se lance discrètement dans la barre des menus, sans fenêtre.", "Ember starts quietly in the menu bar, with no window.")) {
                 Toggle(tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"), isOn: $login.enabled).labelsHidden().toggleStyle(.switch)
             }
+            SettingsRow(symbol: "dock.rectangle", title: tr("Afficher Ember dans le Dock", "Show Ember in the Dock"),
+                        detail: tr("Un clic sur l'icône ouvre le tableau de bord. La flamme reste dans la barre des menus.", "Click the icon to open the dashboard. The flame stays in the menu bar.")) {
+                Toggle(tr("Afficher Ember dans le Dock", "Show Ember in the Dock"), isOn: store.$dockIcon).labelsHidden().toggleStyle(.switch)
+            }
         }
         SettingsGroup(tr("Langue", "Language"), footer: tr("« Langue du Mac » suit la langue de ton Mac, en français ou en anglais.", "“Mac language” follows your Mac's language, English or French.")) {
             SettingsRow(symbol: "globe", title: tr("Langue d'Ember", "Ember's language"),
