@@ -19,8 +19,14 @@ struct EmberApp: App {
     }
 
     var body: some Scene {
-        Settings {
-            SettingsView(flags: delegate.settingsState).environmentObject(delegate.store)
+        // Never shown: every window and the menu-bar item belong to AppDelegate, but SwiftUI wants a scene to build
+        // the app's menus. A `Settings` scene here was opened by macOS at each launch.
+        MenuBarExtra("Ember", isInserted: .constant(false)) { EmptyView() }
+        .commands {
+            // The app menu shows with the Dock icon: ⌘, opens the window Ember owns, not a second one.
+            CommandGroup(replacing: .appSettings) {
+                Button(tr("Réglages…", "Settings…")) { delegate.showSettings() }.keyboardShortcut(",")
+            }
         }
     }
 }
@@ -66,9 +72,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         popover.delegate = self
 
         store.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.updateLabel() }
+            DispatchQueue.main.async { self?.updateLabel(); self?.updateDock() }
         }.store(in: &bag)
         updateLabel()
+        updateDock()
         Updater.shared.readFailure()
         Updater.shared.confirmStart { [weak store] in store?.lastRefresh != nil }
         Updater.shared.startAutoCheck()
@@ -84,6 +91,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if CommandLine.arguments.contains("--open-settings") { showSettings() }
         let pastScan = FileManager.default.fileExists(atPath: store.lastScan.url.path)
         if !SnapshotMode.on, CommandLine.arguments.contains("--welcome") || Welcome.isDue(hasPastScan: pastScan) { showWelcome() }
+    }
+
+    /// The app starts without a Dock icon (LSUIElement), then shows it unless the setting is off.
+    nonisolated static func activationPolicy(dockIcon: Bool) -> NSApplication.ActivationPolicy { dockIcon ? .regular : .accessory }
+
+    private func updateDock() {
+        let want = Self.activationPolicy(dockIcon: store.dockIcon)
+        guard !SnapshotMode.on, NSApp.activationPolicy() != want else { return }
+        let front = NSApp.keyWindow
+        NSApp.setActivationPolicy(want)
+        // macOS sends the windows to the back when the icon goes away.
+        if let front {
+            NSApp.activate(ignoringOtherApps: true)
+            front.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// A click on the Dock icon (or opening Ember again) shows the dashboard, unless a window is already there.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        let windows = [dashboard, settings, welcome].compactMap { $0 }
+        if windows.contains(where: \.isVisible) { return true }
+        if let small = windows.first(where: \.isMiniaturized) { small.deminiaturize(nil) } else { showDashboard() }
+        return false
     }
 
     /// Called on every store change; only touches what actually changes,
