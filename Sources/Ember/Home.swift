@@ -141,7 +141,7 @@ struct LookoutCard: View {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 ForEach(items) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: item.symbol).foregroundStyle(item.urgent ? Color.orange : Color.secondary)
+                        Image(systemName: item.symbol).foregroundStyle(item.urgent ? EmberTokens.Colors.warning : Color.secondary)
                             .frame(width: 18)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title).font(.callout.weight(.semibold))
@@ -149,7 +149,7 @@ struct LookoutCard: View {
                         }
                         Spacer(minLength: 8)
                         if let s = item.saving, s > 0 {
-                            Text("−" + money(s)).font(.callout.monospacedDigit().weight(.semibold)).foregroundStyle(.green)
+                            Text("−" + money(s)).font(.callout.monospacedDigit().weight(.semibold)).foregroundStyle(EmberTokens.Colors.success)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -278,7 +278,7 @@ struct AnalysesLinkCard: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .card()
+        .emberCard()
     }
 }
 

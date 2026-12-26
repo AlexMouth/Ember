@@ -126,13 +126,13 @@ struct FilterBar: View {
                 if ui.isFiltered {
                     Text(isEmpty ? tr("Aucun usage ne correspond sur cette page et cette période.", "No usage matches on this page and period.")
                                  : tr("Les filtres ne changent ni les quotas, ni le rythme, ni la projection du mois, ni la barre latérale.", "Filters don't change the quotas, the pace, the month projection or the sidebar."))
-                        .font(.caption).foregroundStyle(isEmpty ? Color.orange : Color.secondary)
+                        .font(.caption).foregroundStyle(isEmpty ? EmberTokens.Colors.warning : Color.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if isEmpty {
-                    Text(ui.period.onlyDay == nil ? tr("Aucun usage entre ces deux dates.", "No usage between these two dates.") : tr("Aucun usage ce jour-là.", "No usage that day.")).font(.caption).foregroundStyle(.orange)
+                    Text(ui.period.onlyDay == nil ? tr("Aucun usage entre ces deux dates.", "No usage between these two dates.") : tr("Aucun usage ce jour-là.", "No usage that day.")).font(.caption).foregroundStyle(EmberTokens.Colors.accent)
                 }
             }
-            .padding(12).frame(maxWidth: .infinity, alignment: .leading).card(radius: 14)
+            .padding(12).frame(maxWidth: .infinity, alignment: .leading).emberCard(radius: 14)
         }
     }
 

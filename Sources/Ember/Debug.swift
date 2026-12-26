@@ -120,7 +120,7 @@ extension EmberApp {
                         filtered.period.range = .custom
                         for (w, dark) in [(600.0, false), (900.0, true)] {
                             saveWindow(FilterBar(ui: filtered, isEmpty: !dark).padding(20), "filters-\(Int(w))", w: w, h: 160, dark: dark)
-                            save(Rankings(ui: filtered, provider: nil, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: .orange).padding(20),
+                            save(Rankings(ui: filtered, provider: nil, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: EmberTokens.Colors.accent).padding(20),
                                  "rankings-\(Int(w))", w: w, dark: dark)
                         }
                         save(OverviewPage(data: store.filtered(filtered.filter(provider: nil)), ui: filtered).padding(20),

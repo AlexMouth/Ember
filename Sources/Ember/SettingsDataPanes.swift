@@ -47,9 +47,9 @@ struct PriceOrigin: View {
 
     var body: some View {
         let (c, s, t): (Color, String, String) = {
-            guard let r = result else { return (.red, "questionmark.circle.fill", tr("Sans prix : compté 0 $", "No price: counted as $0")) }
+            guard let r = result else { return (EmberTokens.Colors.danger, "questionmark.circle.fill", tr("Sans prix : compté 0 $", "No price: counted as $0")) }
             let short = r.key.split(separator: "/").last.map(String.init) ?? r.key
-            if r.approximate { return (.orange, "equal.circle", tr("Approché : prix de \(short)", "Approximate: price of \(short)")) }
+            if r.approximate { return (EmberTokens.Colors.warning, "equal.circle", tr("Approché : prix de \(short)", "Approximate: price of \(short)")) }
             if let other = r.billedAs?.split(separator: "/").last {
                 return (.blue, "arrow.triangle.branch", tr("Prix de \(other)", "Price of \(other)"))
             }
@@ -80,7 +80,7 @@ struct DataPane: View {
             tile(money(rows.reduce(0) { $0 + $1.cost }), allTime ? tr("Dépense totale", "Total spend") : tr("Dépense sur 30 jours", "Spend over 30 days"), .green)
             tile(compact(rows.reduce(0) { $0 + $1.tokens }), "Tokens", .blue)
             tile("\(rows.count)", rows.count > 1 ? tr("Modèles utilisés", "Models used") : tr("Modèle utilisé", "Model used"), .indigo)
-            tile("\(unpriced.count + approx.count)", tr("Prix à vérifier", "Prices to check"), unpriced.isEmpty && approx.isEmpty ? .secondary : .orange)
+            tile("\(unpriced.count + approx.count)", tr("Prix à vérifier", "Prices to check"), unpriced.isEmpty && approx.isEmpty ? .secondary : EmberTokens.Colors.warning)
         }
 
         SettingsGroup(title: tr("Prix des modèles utilisés", "Prices of models used"),
@@ -277,9 +277,9 @@ struct SourcesPane: View {
                         HStack(spacing: 6) {
                             Text(p.name).font(.body.weight(.medium))
                             if store.isNewAI(p.id) {
-                                Text(tr("Nouvelle", "New")).font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                                Text(tr("Nouvelle", "New")).font(.caption2.weight(.semibold)).foregroundStyle(EmberTokens.Colors.accent)
                                     .padding(.horizontal, 6).padding(.vertical, 1)
-                                    .background(.orange.opacity(0.14), in: Capsule())
+                                    .background(EmberTokens.Colors.accent.opacity(0.14), in: Capsule())
                             }
                         }
                         if case .detectedNoData(let r) = p.status {
@@ -294,7 +294,7 @@ struct SourcesPane: View {
                     Spacer(minLength: 12)
                     switch p.status {
                     case .active(let n):
-                        badge(tr("\(p.installed ? "Suivie" : "Historique conservé") · \(n) série\(n > 1 ? "s" : "")", "\(p.installed ? "Tracking" : "History kept") · \(n) series"), p.installed ? .green : .secondary)
+                        badge(tr("\(p.installed ? "Suivie" : "Historique conservé") · \(n) série\(n > 1 ? "s" : "")", "\(p.installed ? "Tracking" : "History kept") · \(n) series"), p.installed ? EmberTokens.Colors.success : .secondary)
                     case .detectedNoData:
                         badge(tr("Sans données", "No data"), .secondary)
                     case .notInstalled: EmptyView()
@@ -363,11 +363,11 @@ struct DangerZone: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Label(tr("Zone de danger", "Danger zone"), systemImage: "exclamationmark.triangle.fill")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(EmberTokens.Colors.danger)
                 .padding(.horizontal, 4)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
-                    Image(systemName: "trash.fill").font(.system(size: 14)).foregroundStyle(.red).frame(width: 20)
+                    Image(systemName: "trash.fill").font(.system(size: 14)).foregroundStyle(EmberTokens.Colors.danger).frame(width: 20)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tr("Effacer les historiques et le cache", "Erase history and cache")).fontWeight(.medium)
@@ -376,7 +376,7 @@ struct DangerZone: View {
                     }
                     Spacer(minLength: 16)
                     Button(role: .destructive) { flags.resetTyped = ""; flags.confirmReset = true } label: {
-                        Text(tr("Effacer…", "Erase…")).foregroundStyle(.red)
+                        Text(tr("Effacer…", "Erase…")).foregroundStyle(EmberTokens.Colors.danger)
                     }
                     .accessibilityHint(tr("Ouvre une confirmation avant d'effacer", "Opens a confirmation before erasing"))
                 }
@@ -386,12 +386,12 @@ struct DangerZone: View {
                     Label(done ? tr("Effacé. Les fichiers sont dans la Corbeille si tu changes d'avis.", "Erased. The files are in the Trash if you change your mind.")
                                : tr("Certains fichiers n'ont pas pu être déplacés dans la Corbeille.", "Some files couldn’t be moved to the Trash."),
                           systemImage: done ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                        .font(.caption).foregroundStyle(done ? Color.secondary : Color.red)
+                        .font(.caption).foregroundStyle(done ? Color.secondary : EmberTokens.Colors.danger)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                 }
             }
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.red.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.red.opacity(0.45), lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(EmberTokens.Colors.danger.opacity(0.06)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(EmberTokens.Colors.danger.opacity(0.45), lineWidth: 1))
             Text(tr("Les journaux de tes IA ne sont jamais touchés : la consommation et les coûts de ceux qui existent encore se recalculent au prochain scan.", "Your AIs’ logs are never touched: usage and costs from the ones that still exist are recalculated at the next scan."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)
@@ -416,7 +416,7 @@ struct ResetConfirmSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 14) {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 30)).foregroundStyle(.red)
+                    .font(.system(size: 30)).foregroundStyle(EmberTokens.Colors.danger)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(tr("Effacer les historiques ?", "Erase history?")).font(.title3.weight(.semibold))
@@ -426,10 +426,10 @@ struct ResetConfirmSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                item("xmark.circle.fill", .red, tr("Historique de quota (35 jours) : perdu, les courbes repartent de zéro.", "Quota history (35 days): lost, the curves start again from zero."))
-                item("xmark.circle.fill", .red, tr("Consommation des journaux supprimés (Claude Code, Codex, Gemini CLI, Mistral Vibe) : perdue, totaux et coûts baissent d'autant.", "Usage from deleted logs (Claude Code, Codex, Gemini CLI, Mistral Vibe): lost, totals and costs drop by that much."))
-                item("arrow.clockwise.circle.fill", .orange, tr("Cache de lecture : reconstruit au prochain scan, qui sera plus long.", "Read cache: rebuilt at the next scan, which will take longer."))
-                item("checkmark.circle.fill", .green, tr("Journaux de tes IA, réglages, prix personnalisés et historique des prix : conservés.", "Your AIs’ logs, settings, custom prices and price history: kept."))
+                item("xmark.circle.fill", EmberTokens.Colors.danger, tr("Historique de quota (35 jours) : perdu, les courbes repartent de zéro.", "Quota history (35 days): lost, the curves start again from zero."))
+                item("xmark.circle.fill", EmberTokens.Colors.danger, tr("Consommation des journaux supprimés (Claude Code, Codex, Gemini CLI, Mistral Vibe) : perdue, totaux et coûts baissent d'autant.", "Usage from deleted logs (Claude Code, Codex, Gemini CLI, Mistral Vibe): lost, totals and costs drop by that much."))
+                item("arrow.clockwise.circle.fill", EmberTokens.Colors.warning, tr("Cache de lecture : reconstruit au prochain scan, qui sera plus long.", "Read cache: rebuilt at the next scan, which will take longer."))
+                item("checkmark.circle.fill", EmberTokens.Colors.success, tr("Journaux de tes IA, réglages, prix personnalisés et historique des prix : conservés.", "Your AIs’ logs, settings, custom prices and price history: kept."))
                 item("trash.circle.fill", .secondary, tr("Les fichiers (\(ByteCountFormatter.string(fromByteCount: store.resettableBytes(), countStyle: .file))) vont dans la Corbeille : tu peux encore les récupérer depuis le Finder.", "The files (\(ByteCountFormatter.string(fromByteCount: store.resettableBytes(), countStyle: .file))) go to the Trash: you can still get them back from the Finder."))
             }
             .padding(12)
@@ -452,7 +452,7 @@ struct ResetConfirmSheet: View {
                 Button(role: .destructive) { erase() } label: {
                     Text(tr("Effacer définitivement", "Erase for good"))
                 }
-                .buttonStyle(.borderedProminent).tint(.red)
+                .buttonStyle(.borderedProminent).tint(EmberTokens.Colors.danger)
                 .disabled(!matches)
             }
         }

@@ -90,7 +90,7 @@ struct AlertsPane: View {
                         }
                         if budget > 0 {
                             let f = min(spent / budget, 1)
-                            ProgressView(value: f).tint(f >= 1 ? .red : f >= 0.8 ? .orange : .green)
+                            ProgressView(value: f).tint(f >= 1 ? EmberTokens.Colors.danger : f >= 0.8 ? EmberTokens.Colors.warning : EmberTokens.Colors.success)
                         }
                         Text(tr("Projection en fin de mois : \(money(store.monthProjection))", "Month-end projection: \(money(store.monthProjection))") + forecastRange).font(.caption).foregroundStyle(.secondary)
                     }
@@ -330,16 +330,16 @@ struct ClaudePane: View {
     private var statusCard: some View {
         let (color, symbol, title, detail): (Color, String, String, String) = switch store.liveProblem {
         case nil where store.liveStatus == "OK":
-            (.green, "checkmark", tr("Connecté", "Connected"), tr("Le quota affiché est celui de ton compte, lu en direct.", "The quota shown is your account’s, read live."))
+            (EmberTokens.Colors.success, "checkmark", tr("Connecté", "Connected"), tr("Le quota affiché est celui de ton compte, lu en direct.", "The quota shown is your account’s, read live."))
         case nil:
             (.gray, "hourglass", tr("En attente", "Waiting"), tr("Première lecture en cours…", "First reading in progress…"))
         case .notInstalled:
-            (.orange, "arrow.down.circle", tr("Claude Code introuvable", "Claude Code not found"),
+            (EmberTokens.Colors.warning, "arrow.down.circle", tr("Claude Code introuvable", "Claude Code not found"),
              tr("Ember lit le quota avec Claude Code, la version du Terminal. Installe-le, puis connecte-toi avec ton abonnement Claude.", "Ember reads the quota with Claude Code, the Terminal version. Install it, then sign in with your Claude subscription."))
         case .unavailable:
-            (.red, "xmark", tr("Pas de quota", "No quota"), store.liveStatus)
+            (EmberTokens.Colors.danger, "xmark", tr("Pas de quota", "No quota"), store.liveStatus)
         case .failed:
-            (.orange, "exclamationmark.triangle", tr("Lecture impossible", "Can’t read"),
+            (EmberTokens.Colors.warning, "exclamationmark.triangle", tr("Lecture impossible", "Can’t read"),
              store.liveStatus + tr(" Ember réessaiera tout seul. Si cela dure, ouvre Claude Code pour vérifier ta connexion.", " Ember will try again on its own. If it lasts, open Claude Code to check your sign-in."))
         }
         return HStack(alignment: .top, spacing: 14) {
@@ -353,7 +353,7 @@ struct ClaudePane: View {
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let problem = store.liveProblem {
                     HStack {
-                        Button(problem.fixTitle) { problem.fix() }.emberProminent().tint(.orange)
+                        Button(problem.fixTitle) { problem.fix() }.emberProminent().tint(EmberTokens.Colors.accent)
                         Button(tr("Réessayer", "Try again")) { store.retryLive() }.disabled(store.liveRetrying)
                         if store.liveRetrying { ProgressView().controlSize(.small) }
                     }
@@ -363,8 +363,8 @@ struct ClaudePane: View {
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(color.opacity(0.1)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(color.opacity(0.3)))
+        .background(RoundedRectangle(cornerRadius: EmberTokens.cornerRadius, style: .continuous).fill(color.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: EmberTokens.cornerRadius, style: .continuous).strokeBorder(color.opacity(0.3)))
     }
 }
 
@@ -373,10 +373,10 @@ struct ClaudeLinkStatus: View {
     @EnvironmentObject var store: Store
     var body: some View {
         let (c, t): (Color, String) = switch store.liveProblem {
-        case nil: store.liveStatus == "OK" ? (.green, tr("Connecté", "Connected")) : (.gray, tr("En attente", "Waiting"))
-        case .notInstalled: (.orange, tr("Introuvable", "Not found"))
-        case .unavailable: (.red, tr("Pas de quota", "No quota"))
-        case .failed: (.orange, tr("Lecture impossible", "Can’t read"))
+        case nil: store.liveStatus == "OK" ? (EmberTokens.Colors.success, tr("Connecté", "Connected")) : (.gray, tr("En attente", "Waiting"))
+        case .notInstalled: (EmberTokens.Colors.warning, tr("Introuvable", "Not found"))
+        case .unavailable: (EmberTokens.Colors.danger, tr("Pas de quota", "No quota"))
+        case .failed: (EmberTokens.Colors.warning, tr("Lecture impossible", "Can’t read"))
         }
         HStack(spacing: 6) {
             Circle().fill(c).frame(width: 8, height: 8)

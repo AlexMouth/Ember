@@ -70,7 +70,7 @@ struct LongConversationHint: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "text.line.last.and.arrowtriangle.forward").foregroundStyle(.orange)
+            Image(systemName: "text.line.last.and.arrowtriangle.forward").foregroundStyle(EmberTokens.Colors.warning)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(tr("Conversation très longue", "Very long conversation")).font(.caption.weight(.semibold))
@@ -79,7 +79,7 @@ struct LongConversationHint: View {
             }
         }
         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(EmberTokens.Colors.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

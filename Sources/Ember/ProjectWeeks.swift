@@ -67,12 +67,12 @@ extension Store {
 /// One line per main project: its last eight weeks as small bars, last week and how it compares.
 struct ProjectWeeksCard: View {
     let rows: [ProjectWeeks.Row]
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
 
     var body: some View {
         let top = rows.flatMap(\.costs).max() ?? 0
         Section_(title: tr("Projets, semaine après semaine", "Projects, week by week"),
-                 trailing: tr("8 dernières semaines", "Last 8 weeks")) {
+                 trailing: tr("8 dernières semaines", "Last 8 weeks"), fold: "weeks") {
             AnyView(VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(tr("Projet", "Project"))
@@ -107,7 +107,7 @@ struct ProjectWeeksCard: View {
     func tint(_ row: ProjectWeeks.Row) -> Color {
         guard let usual = row.usual else { return .secondary }
         let r = row.lastWeek / usual
-        return r >= 1.25 ? .red : r <= 0.75 ? .green : .secondary
+        return r >= 1.25 ? EmberTokens.Colors.danger : r <= 0.75 ? EmberTokens.Colors.success : .secondary
     }
 
     func bars(_ row: ProjectWeeks.Row, top: Double) -> some View {

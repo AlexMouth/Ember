@@ -6,6 +6,8 @@ import SwiftUI
 /// One key figure under the big number.
 struct HeroFact {
     let title: String, value: String, symbol: String
+    /// The figure behind `value`: its digits roll up or down with it.
+    var amount: Double? = nil
     var sub: String = ""
     var change: ChangeText? = nil
     /// Exact split shown in a bubble while the pointer is over the figure, behind a rounded « 1,2G ».
@@ -124,8 +126,9 @@ private struct FactHover<Content: View>: View {
 struct Hero: View {
     let caption: String
     let value: String
+    var amount: Double?
     var change: ChangeText?
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
     /// Spend of each day of the period, oldest first.
     var series: [Double] = []
     var facts: [HeroFact] = []
@@ -137,7 +140,7 @@ struct Hero: View {
                     Text(caption.uppercased()).font(.caption.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
                     Text(value).font(.system(size: 46, weight: .bold, design: .rounded)).tracking(-1)
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                        .rollingNumber(value)
+                        .rollingNumber(value, amount: amount)
                     if let change, !change.long.isEmpty { pill(change) }
                 }
                 .accessibilityElement(children: .combine)
@@ -156,17 +159,15 @@ struct Hero: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(alignment: .topTrailing) {
             if let help = CardHelp.text(for: caption) { HelpButton(text: help).padding(14) }
         }
-        .card(radius: 20)
+        .emberHero(tint: tint)
     }
 
     /// Up in red, down in green: spending more is the bad direction.
     private func pill(_ c: ChangeText) -> some View {
-        let col = c.rising.map { $0 ? Color.red : Color.green } ?? Color.secondary
+        let col = c.rising.map { $0 ? EmberTokens.Colors.danger : EmberTokens.Colors.success } ?? Color.secondary
         return HStack(spacing: 4) {
             if let r = c.rising { Image(systemName: r ? "arrow.up.right" : "arrow.down.right") }
             Text(c.long).lineLimit(1)
@@ -199,14 +200,14 @@ struct Hero: View {
                 Text(f.title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Text(f.value).font(.system(size: 19, weight: .semibold, design: .rounded)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
-                    .rollingNumber(f.value)
+                    .rollingNumber(f.value, amount: f.amount)
                 if let c = f.change, !c.long.isEmpty {
                     ViewThatFits(in: .horizontal) {
                         Text(c.long).lineLimit(1)
                         Text(c.short).lineLimit(1).accessibilityLabel(c.long)
                     }
                     .font(.caption2.weight(.medium))
-                    .foregroundStyle(c.rising.map { $0 ? Color.red : Color.green } ?? Color.secondary)
+                    .foregroundStyle(c.rising.map { $0 ? EmberTokens.Colors.danger : EmberTokens.Colors.success } ?? Color.secondary)
                     .help(c.help)
                 } else if !f.sub.isEmpty {
                     Text(f.sub).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
@@ -222,7 +223,7 @@ struct Hero: View {
 struct PageHeading: View {
     let title: String
     let symbol: String
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
     var body: some View {
         Label {
             Text(title).font(.title3.weight(.semibold)).withHelp(title)

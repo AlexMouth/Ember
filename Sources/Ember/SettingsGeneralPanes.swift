@@ -128,7 +128,7 @@ struct MenuBarPane: View {
         }
         SettingsGroup(tr("Contenu du menu", "Menu content"),
                       footer: tr("Ce qui s'affiche quand tu cliques sur la flamme. Le tableau de bord montre toujours tout.", "What shows when you click the flame. The dashboard always shows everything.")) {
-            popRow("gauge.with.dots.needle.50percent", tr("Quotas", "Quotas"), tr("Le quota restant de chaque IA et sa remise à zéro.", "Each AI's quota left and its reset."), store.$popQuotas)
+            popRow("gauge.with.dots.needle.50percent", tr("Quotas", "Quotas"), tr("L'IA la plus proche de sa limite en grand, les autres en une ligne.", "The AI closest to its limit in large, the others on one line."), store.$popQuotas)
             popRow("bubble.left.and.bubble.right", tr("Sessions en cours", "Current sessions"), tr("Toutes les conversations actives, de toutes les IA.", "Every active conversation, from every AI."), store.$popSessions)
             popRow("dollarsign.circle", tr("Dépense", "Spend"), tr("Aujourd'hui, 30 jours et tokens.", "Today, 30 days and tokens."), store.$popSpend)
             popRow("chart.bar.xaxis", tr("Graphique 7 jours", "7-day chart"), tr("Avec la ligne d'une journée habituelle.", "With the line of a usual day."), store.$popWeek)

@@ -94,7 +94,7 @@ struct ProjectInvoiceView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
-                Image(systemName: "flame.fill").foregroundStyle(.orange)
+                Image(systemName: "flame.fill").foregroundStyle(EmberTokens.Colors.accent)
                 Text(tr("Relevé Ember", "Ember statement")).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Text(tr("Créé le ", "Made on ") + Date().formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Lang.locale)))

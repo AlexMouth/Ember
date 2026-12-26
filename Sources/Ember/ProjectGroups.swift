@@ -70,11 +70,11 @@ extension Store {
 /// Overview: the period's spend, group by group.
 struct ProjectGroupsCard: View {
     let totals: [ProjectGroups.Total]
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
 
     var body: some View {
         let all = totals.reduce(0) { $0 + $1.cost }
-        Section_(title: tr("Par groupe de projets", "By project group"), trailing: tr("Période affichée", "Period shown")) {
+        Section_(title: tr("Par groupe de projets", "By project group"), trailing: tr("Période affichée", "Period shown"), fold: "groups") {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 ForEach(totals) { t in
                     VStack(alignment: .leading, spacing: 5) {

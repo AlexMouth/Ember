@@ -175,8 +175,8 @@ struct QuietDaysCard: View {
 
     func color(_ s: QuietDays.State) -> Color {
         switch s {
-        case .active: return .orange
-        case .quiet: return .green
+        case .active: return EmberTokens.Colors.warning
+        case .quiet: return EmberTokens.Colors.success
         case .future: return .clear
         case .unknown: return Color.secondary.opacity(0.15)
         }

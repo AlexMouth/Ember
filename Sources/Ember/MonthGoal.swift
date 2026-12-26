@@ -80,7 +80,7 @@ struct MonthGoalCard: View {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Color.secondary.opacity(0.15))
-                        Capsule().fill(goal.onTrack ? Color.green : Color.orange).frame(width: g.size.width * min(ratio, 1))
+                        Capsule().fill(goal.onTrack ? EmberTokens.Colors.success : EmberTokens.Colors.warning).frame(width: g.size.width * min(ratio, 1))
                         Rectangle().fill(Color.primary.opacity(0.6)).frame(width: 2, height: 14)
                             .offset(x: g.size.width * min(mark, 1) - 1)
                     }
@@ -89,7 +89,7 @@ struct MonthGoalCard: View {
                 .frame(height: 14)
                 .accessibilityHidden(true)
                 Label(status, systemImage: goal.onTrack ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                    .font(.callout).foregroundStyle(goal.onTrack ? Color.green : Color.orange)
+                    .font(.callout).foregroundStyle(goal.onTrack ? EmberTokens.Colors.success : EmberTokens.Colors.warning)
                     .symbolRenderingMode(.hierarchical)
             })
         }

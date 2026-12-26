@@ -3,55 +3,108 @@ import SwiftUI
 
 // MARK: - Menu bar popover
 
-/// One provider's quota windows: the big number is the window that runs out first.
+/// Which AIs the popover shows: the most critical one large, a few compact lines, the rest behind "…".
+struct PopoverQuotas: Equatable {
+    /// Hero included.
+    static let maxVisible = 3
+    var hero: String?
+    var lines: [String] = []
+    var hidden: [String] = []
+
+    /// `levels` holds, per AI, the used percentage of its tightest window; nil when no level is known.
+    /// Most used first; at the same level the AI chosen for the menu bar wins, then the alphabet.
+    init(levels: [String: Double?], preferred: String) {
+        let ids = levels.keys.sorted { a, b in
+            let ua = levels[a].flatMap { $0 } ?? -1, ub = levels[b].flatMap { $0 } ?? -1
+            if ua != ub { return ua > ub }
+            if (a == preferred) != (b == preferred) { return a == preferred }
+            return a < b
+        }
+        hero = ids.first
+        lines = Array(ids.dropFirst().prefix(Self.maxVisible - 1))
+        hidden = Array(ids.dropFirst(Self.maxVisible))
+    }
+}
+
+/// One quota window as the popover shows it. `used` is nil when the level is unknown.
+struct QuotaRow: Identifiable {
+    let id: String
+    let title: String
+    var used: Double?
+    let reset: String
+    var estimated = false
+    var left: Double? { used.map { max(0, 100 - $0) } }
+    var leftText: String { left.map { (estimated ? "≈ " : "") + String(format: "%.0f", $0) } ?? "—" }
+    var percentText: String { left == nil ? "—" : leftText + Lang.percent }
+    /// Spoken by VoiceOver: level, whether it is a guess, reset.
+    var spoken: String {
+        (left.map { String(format: tr("%.0f %% restants", "%.0f%% left"), $0) } ?? tr("niveau inconnu", "unknown level"))
+            + (estimated && left != nil ? tr(" (estimation), ", " (estimate), ") : ", ") + reset
+    }
+
+    /// The window that runs out first.
+    static func tightest(_ rows: [QuotaRow]) -> QuotaRow? {
+        rows.filter { $0.used != nil }.max { $0.used! < $1.used! }
+    }
+}
+
+extension Store {
+    /// Quota windows of one AI, shortest first, with the estimated Claude session when there is one.
+    func quotaRows(_ pid: String) -> [QuotaRow] {
+        let real = quotas(for: pid).sorted { ($0.windowMinutes, $0.label) < ($1.windowMinutes, $1.label) }
+            .map { QuotaRow(id: $0.id, title: $0.title, used: $0.usedPercent, reset: resetText($0.resetsAt)) }
+        guard pid == "claude", let e = sessionEstimate else { return real }
+        return [QuotaRow(id: e.window.id, title: e.window.title, used: e.used, reset: e.resetLabel, estimated: e.isEstimated)] + real
+    }
+
+    /// Every AI with a quota, ranked for the popover.
+    var popoverQuotas: PopoverQuotas {
+        let ids = Set(quotas.map(\.provider))
+        return PopoverQuotas(levels: Dictionary(uniqueKeysWithValues: ids.map { ($0, QuotaRow.tightest(quotaRows($0))?.used) }), preferred: menuProvider)
+    }
+}
+
+/// Shown when the live Claude reading fails: the level is then a guess, and a click fixes it or tries again.
+struct QuotaProblemButton: View {
+    @EnvironmentObject var store: Store
+    let pid: String
+    var compact = false
+    var body: some View {
+        if pid == "claude", store.liveClaude, let problem = store.liveProblem {
+            // A failed reading is usually temporary: ask again. The other problems need the user.
+            Button { if problem == .failed { store.retryLive() } else { problem.fix() } } label: {
+                let label = Label(tr("Estimation", "Estimate"), systemImage: "exclamationmark.triangle.fill")
+                if compact { label.labelStyle(.iconOnly) } else { label }
+            }
+            .buttonStyle(.plain).font(.caption.weight(.medium)).foregroundStyle(EmberTokens.Colors.warning)
+            .disabled(store.liveRetrying)
+            .help(store.liveStatus + tr("\nCliquer pour : ", "\nClick to: ") + (problem == .failed ? tr("Réessayer", "Retry") : problem.fixTitle))
+        }
+    }
+}
+
+/// The most critical AI, large: the big number is the window that runs out first.
 struct QuotaHero: View {
     @EnvironmentObject var store: Store
     let pid: String
 
-    /// One line of the card. `used` is nil when the level is unknown.
-    struct Row: Identifiable {
-        let id: String
-        let title: String
-        var used: Double?
-        let reset: String
-        var estimated = false
-        var left: Double? { used.map { max(0, 100 - $0) } }
-        var leftText: String { left.map { (estimated ? "≈ " : "") + String(format: "%.0f", $0) } ?? "—" }
-    }
-
-    var rows: [Row] {
-        let real = store.quotas(for: pid).sorted { ($0.windowMinutes, $0.label) < ($1.windowMinutes, $1.label) }
-            .map { Row(id: $0.id, title: $0.title, used: $0.usedPercent, reset: resetText($0.resetsAt)) }
-        guard pid == "claude", let e = store.sessionEstimate else { return real }
-        return [Row(id: e.window.id, title: e.window.title, used: e.used, reset: e.resetLabel, estimated: e.isEstimated)] + real
-    }
-
     var body: some View {
-        let qs = rows
-        let tight = qs.filter { $0.used != nil }.max { $0.used! < $1.used! }
-        let problem = pid == "claude" && store.liveClaude ? store.liveProblem : nil
+        let qs = store.quotaRows(pid)
+        let tight = QuotaRow.tightest(qs)
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
                 ProviderIcon(id: pid, symbol: store.providers.first { $0.id == pid }?.symbol ?? "sparkles", size: 16)
-                Text(store.providerName(pid)).font(.callout.weight(.semibold))
+                Text(store.providerName(pid)).font(EmberTokens.Typography.cardTitle)
                 Spacer()
-                if let problem {
-                    // A failed reading is usually temporary: ask again. The other problems need the user.
-                    Button { if problem == .failed { store.retryLive() } else { problem.fix() } } label: {
-                        Label(tr("Estimation", "Estimate"), systemImage: "exclamationmark.triangle.fill")
-                    }
-                    .buttonStyle(.plain).font(.caption.weight(.medium)).foregroundStyle(.orange)
-                    .disabled(store.liveRetrying)
-                    .help(store.liveStatus + tr("\nCliquer pour : ", "\nClick to: ") + (problem == .failed ? tr("Réessayer", "Retry") : problem.fixTitle))
-                }
+                QuotaProblemButton(pid: pid)
             }
             if let t = tight {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(t.leftText)
-                        .font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
-                        .rollingNumber(t.leftText)
-                    Text(tr("% restant", "% left")).font(.callout).foregroundStyle(.secondary)
-                    if qs.count > 1 { Text("· \(t.title)").font(.callout).foregroundStyle(.tertiary) }
+                        .font(EmberTokens.Typography.heroNumber).monospacedDigit()
+                        .rollingNumber(t.leftText, amount: t.left)
+                    Text(tr("% restant", "% left")).font(EmberTokens.Typography.body).foregroundStyle(.secondary)
+                    if qs.count > 1 { Text("· \(t.title)").font(EmberTokens.Typography.body).foregroundStyle(.tertiary) }
                 }
             }
             ForEach(qs) { q in
@@ -60,25 +113,80 @@ struct QuotaHero: View {
                         Text(q.title).font(.caption)
                         Spacer()
                         Text(q.reset).font(.caption).foregroundStyle(.tertiary)
-                        Text(q.left == nil ? "—" : q.leftText + Lang.percent).font(.caption.weight(.semibold)).monospacedDigit()
-                            .frame(minWidth: 34, alignment: .trailing)
+                        // With a single window, the big figure above already says it.
+                        if qs.count > 1 {
+                            Text(q.percentText).font(.caption.weight(.semibold)).monospacedDigit()
+                                .frame(minWidth: 34, alignment: .trailing)
+                        }
                     }
                     shareBar((q.left ?? 0) / 100, q.used.map(quotaColor) ?? .clear)
                 }
                 .help(q.estimated ? SessionEstimate.note : "")
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(store.providerName(pid)), \(q.title)")
-                .accessibilityValue((q.left.map { String(format: tr("%.0f %% restants", "%.0f%% left"), $0) } ?? tr("niveau inconnu", "unknown level"))
-                    + (q.estimated && q.left != nil ? tr(" (estimation), ", " (estimate), ") : ", ") + q.reset)
+                .accessibilityValue(q.spoken)
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .card(radius: 14)
+        .padding(EmberTokens.cardPadding)
+        .emberHero(tint: tight?.used.map(quotaColor) ?? .gray, radius: EmberTokens.cardRadius)
+    }
+}
+
+/// The other AIs, one line each: icon, name, small bar, what is left. Details are in the tooltip.
+struct QuotaLines: View {
+    @EnvironmentObject var store: Store
+    let quotas: PopoverQuotas
+    var openDashboard: () -> Void = {}
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(quotas.lines, id: \.self) { line($0) }
+            if !quotas.hidden.isEmpty { more }
+        }
+        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
+        .emberCard()
+    }
+
+    private func line(_ pid: String) -> some View {
+        let rows = store.quotaRows(pid)
+        let tight = QuotaRow.tightest(rows)
+        return HStack(spacing: 8) {
+            HStack(spacing: 8) {
+                ProviderIcon(id: pid, symbol: store.providers.first { $0.id == pid }?.symbol ?? "sparkles", size: 14)
+                Text(store.providerName(pid)).font(.caption).lineLimit(1).frame(width: 92, alignment: .leading)
+                shareBar((tight?.left ?? 0) / 100, tight?.used.map(quotaColor) ?? .clear)
+                Text(tight?.percentText ?? "—").font(.caption.weight(.semibold)).monospacedDigit()
+                    .frame(minWidth: 40, alignment: .trailing)
+                    .rollingNumber(tight?.percentText ?? "—", amount: tight?.left)
+            }
+            .contentShape(Rectangle())
+            .help(rows.map { "\($0.title) : \($0.percentText) · \($0.reset)" }.joined(separator: "\n")
+                + (rows.contains(where: \.estimated) ? "\n" + SessionEstimate.note : ""))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([store.providerName(pid), tight?.title].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityValue(tight?.spoken ?? tr("niveau inconnu", "unknown level"))
+            QuotaProblemButton(pid: pid, compact: true)
+        }
+    }
+
+    private var more: some View {
+        let n = quotas.hidden.count, names = quotas.hidden.map(store.providerName).joined(separator: ", ")
+        return Button(action: openDashboard) {
+            HStack(spacing: 8) {
+                Text("…").font(.caption.weight(.bold)).frame(width: 14)
+                Text(tr("\(n) autre\(n > 1 ? "s" : "") IA", "\(n) more")).font(.caption)
+                Spacer()
+            }
+            .foregroundStyle(.secondary).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help(names)
+        .accessibilityLabel(tr("\(n) autre\(n > 1 ? "s" : "") IA : \(names)", "\(n) more: \(names)"))
+        .accessibilityHint(tr("Ouvre le tableau de bord", "Opens the dashboard"))
     }
 }
 
 func quotaColor(used: Double) -> Color {
-    [Color.green, .orange, .red][AppDelegate.alertLevel(used: used)]
+    [EmberTokens.Colors.success, EmberTokens.Colors.warning, EmberTokens.Colors.danger][AppDelegate.alertLevel(used: used)]
 }
 
 struct MenuBarView: View {
@@ -86,19 +194,15 @@ struct MenuBarView: View {
     var openDashboard: () -> Void = {}
     var openSettings: (SettingsPage?) -> Void = { _ in }
 
-    var quotaIDs: [String] {
-        let ids = Set(store.quotas.map(\.provider))
-        // The provider shown in the menu bar comes first.
-        return ids.sorted { a, b in a == store.menuProvider ? true : b == store.menuProvider ? false : a < b }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
             UpdateBanner { openSettings(.about) }
             if store.popQuotas {
-                ForEach(quotaIDs, id: \.self) { QuotaHero(pid: $0) }
-                if quotaIDs.isEmpty, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.installed }) {
+                let quotas = store.popoverQuotas
+                if let hero = quotas.hero { QuotaHero(pid: hero) }
+                if !quotas.lines.isEmpty { QuotaLines(quotas: quotas, openDashboard: openDashboard) }
+                if quotas.hero == nil, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.installed }) {
                     QuotaMissing(provider: "claude")
                 }
             }
@@ -117,7 +221,7 @@ struct MenuBarView: View {
 
     var header: some View {
         HStack(spacing: 8) {
-            Image(systemName: "flame.fill").foregroundStyle(.orange).font(.title3).accessibilityHidden(true)
+            Image(systemName: "flame.fill").foregroundStyle(EmberTokens.Colors.accent).font(.title3).accessibilityHidden(true)
             Text("Ember").font(.headline)
             Spacer()
             if store.refreshing { ProgressView().controlSize(.small) }
@@ -130,10 +234,7 @@ struct MenuBarView: View {
                 .keyboardShortcut("r")
             DiscreetButton().buttonStyle(.borderless)
             PauseMenu(compact: true).buttonStyle(.borderless)
-                .foregroundStyle(store.pausedUntil() == nil ? Color.secondary : Color.orange)
-            Button { openSettings(nil) } label: { Image(systemName: "gearshape") }
-                .buttonStyle(.borderless).help(tr("Réglages", "Settings")).accessibilityLabel(tr("Réglages", "Settings"))
-                .keyboardShortcut(",")
+                .foregroundStyle(store.pausedUntil() == nil ? Color.secondary : EmberTokens.Colors.warning)
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 4)
@@ -170,7 +271,7 @@ struct MenuBarView: View {
                 if !gaps.missing.isEmpty {
                     Button { openSettings(.data) } label: {
                         Label(gaps.shortText, systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.caption).foregroundStyle(EmberTokens.Colors.warning)
                             .fixedSize(horizontal: false, vertical: true).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).help(gaps.missing.joined(separator: ", "))
@@ -192,19 +293,19 @@ struct MenuBarView: View {
                 }
             }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .card(radius: 14)
+        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
+        .emberCard()
     }
 
     /// `note` sits under the value, in orange when `alarm` is set.
     func stat(_ title: String, _ value: String, note: String? = nil, alarm: Bool = false, help: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit()
+            Text(value).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit().rollingNumber(value)
             if let note {
                 Label { Text(note) } icon: { if alarm { Image(systemName: "exclamationmark.triangle.fill") } }
                     .labelStyle(.titleAndIcon).font(.caption2.weight(alarm ? .semibold : .regular)).monospacedDigit()
-                    .foregroundStyle(alarm ? AnyShapeStyle(.orange) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(alarm ? AnyShapeStyle(EmberTokens.Colors.warning) : AnyShapeStyle(.tertiary))
             }
         }
         .help(help ?? "")
@@ -216,7 +317,11 @@ struct MenuBarView: View {
             Button { openDashboard() } label: {
                 Label(tr("Tableau de bord", "Dashboard"), systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity)
             }
-            .emberProminent().tint(.orange).controlSize(.large).keyboardShortcut("d")
+            .emberProminent().tint(EmberTokens.Colors.accent).controlSize(.large).keyboardShortcut("d")
+            Button { openSettings(nil) } label: {
+                Label(tr("Réglages", "Settings"), systemImage: "gearshape")
+            }
+            .emberGlass().controlSize(.large).keyboardShortcut(",")
             Button { NSApplication.shared.terminate(nil) } label: { Image(systemName: "power") }
                 .emberGlass().controlSize(.large)
                 .help(tr("Quitter Ember", "Quit Ember")).accessibilityLabel(tr("Quitter Ember", "Quit Ember")).keyboardShortcut("q")

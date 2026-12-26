@@ -154,7 +154,7 @@ struct MonthPDFView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .firstTextBaseline) {
-                Image(systemName: "flame.fill").foregroundStyle(.orange)
+                Image(systemName: "flame.fill").foregroundStyle(EmberTokens.Colors.accent)
                 Text(tr("Rapport Ember", "Ember report")).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 Text(tr("Créé le ", "Made on ") + Date().formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Lang.locale)))
@@ -181,20 +181,20 @@ struct MonthPDFView: View {
             }
             if let s = data.subscription {
                 HStack(spacing: 8) {
-                    Image(systemName: s.paysOff ? "checkmark.seal.fill" : "info.circle").foregroundStyle(s.paysOff ? .green : .secondary)
+                    Image(systemName: s.paysOff ? "checkmark.seal.fill" : "info.circle").foregroundStyle(s.paysOff ? EmberTokens.Colors.success : .secondary)
                     Text(s.paysOff ? tr("Abonnement Claude : \(money(s.spent)) d'usage pour \(money(s.price)), soit \(money(s.saved)) économisés.", "Claude subscription: \(money(s.spent)) of use for \(money(s.price)), so \(money(s.saved)) saved.")
                                    : tr("Abonnement Claude : \(money(s.spent)) d'usage pour \(money(s.price)).", "Claude subscription: \(money(s.spent)) of use for \(money(s.price))."))
                         .font(.system(size: 11))
                 }
                 .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.green.opacity(s.paysOff ? 0.08 : 0)).stroke(Color.black.opacity(0.08)))
+                .background(RoundedRectangle(cornerRadius: 8).fill(EmberTokens.Colors.success.opacity(s.paysOff ? 0.08 : 0)).stroke(Color.black.opacity(0.08)))
             }
             VStack(alignment: .leading, spacing: 6) {
                 heading(tr("Dépense par jour", "Spend per day"))
                 Chart {
                     ForEach(data.days, id: \.date) { d in
                         BarMark(x: .value("Jour", d.date, unit: .day), y: .value("USD", d.cost))
-                            .foregroundStyle(Color.orange).clipShape(UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2))
+                            .foregroundStyle(EmberTokens.Colors.accent).clipShape(UnevenRoundedRectangle(topLeadingRadius: 2, topTrailingRadius: 2))
                     }
                 }
                 .chartXAxis {
@@ -262,7 +262,7 @@ struct MonthPDFView: View {
                     Text(money(p.cost)).monospacedDigit().frame(width: 64, alignment: .trailing)
                 }
                 .font(.system(size: 10))
-                shareBar(p.cost / data.total, .orange).opacity(0.8)
+                shareBar(p.cost / data.total, EmberTokens.Colors.accent).opacity(0.8)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)

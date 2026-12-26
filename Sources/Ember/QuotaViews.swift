@@ -8,87 +8,11 @@ let providerColors: [String: Color] = [
 ]
 func color(for provider: String) -> Color { providerColors[provider] ?? .gray }
 
-
-/// Native-feeling grouped surface: system control background, hairline border, continuous corners.
 struct InPopoverKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var inPopover: Bool {
         get { self[InPopoverKey.self] }
         set { self[InPopoverKey.self] = newValue }
-    }
-}
-
-struct CardStyle: ViewModifier {
-    var radius: CGFloat = 12
-    var tint: Color? = nil
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if reduceTransparency || contrast == .increased || SnapshotMode.solidCards {
-            // Solid surface with a defined border: no glass, nothing shows through.
-            content
-                .background((tint ?? .clear).opacity(0.12), in: shape)
-                .background(Color(nsColor: .controlBackgroundColor), in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.15), lineWidth: contrast == .increased ? 1 : 0.5))
-        } else if #available(macOS 26, *) {
-            // Liquid Glass surface, lightly tinted so it refracts the ambient backdrop.
-            content.glassEffect(tint.map { .regular.tint($0.opacity(0.16)) } ?? .regular, in: shape)
-        } else {
-            content
-                .background((tint ?? .primary).opacity(tint == nil ? 0.06 : 0.1), in: shape)
-                .background(.thinMaterial, in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
-        }
-    }
-}
-
-final class AppearFlag: ObservableObject { @Published var shown = false }
-
-/// Cards fade in and rise a few points the first time they show, unless motion is reduced.
-struct CardAppear: ViewModifier {
-    @StateObject private var flag = AppearFlag()
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        let hidden = !flag.shown && !reduceMotion && !SnapshotMode.on
-        content
-            .opacity(hidden ? 0 : 1)
-            .offset(y: hidden ? 6 : 0)
-            .onAppear {
-                guard !flag.shown else { return }
-                if reduceMotion { flag.shown = true } else { withAnimation(.easeOut(duration: 0.28)) { flag.shown = true } }
-            }
-    }
-}
-
-struct RollingNumber: ViewModifier {
-    let value: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func body(content: Content) -> some View {
-        content
-            .contentTransition(reduceMotion ? .identity : .numericText())
-            .animation(reduceMotion ? nil : .snappy(duration: 0.35), value: value)
-    }
-}
-
-extension View {
-    @ViewBuilder func emberProminent() -> some View {
-        if #available(macOS 26, *) { buttonStyle(.glassProminent) } else { buttonStyle(.borderedProminent) }
-    }
-    @ViewBuilder func emberGlass() -> some View {
-        if #available(macOS 26, *) { buttonStyle(.glass) } else { buttonStyle(.bordered) }
-    }
-    func card(radius: CGFloat = 12, tint: Color? = nil) -> some View { modifier(CardStyle(radius: radius, tint: tint)).modifier(CardAppear()) }
-
-    /// A figure that rolls to its new value instead of jumping, unless motion is reduced.
-    func rollingNumber(_ value: String) -> some View { modifier(RollingNumber(value: value)) }
-
-    /// Groups nearby glass surfaces so they blend and render in one pass.
-    @ViewBuilder func glassGroup(spacing: CGFloat = 12) -> some View {
-        if #available(macOS 26, *) { GlassEffectContainer(spacing: spacing) { self } } else { self }
     }
 }
 
@@ -118,8 +42,7 @@ private func blob(_ c: Color, _ o: Double, _ d: CGFloat, x: CGFloat, y: CGFloat)
 }
 
 let pagePadding: CGFloat = 28
-let gridSpacing: CGFloat = 18
-
+let gridSpacing: CGFloat = EmberTokens.sectionSpacing
 
 final class HoverState: ObservableObject { @Published var date: Date? }
 
@@ -165,11 +88,11 @@ struct Badge: View {
     var spoken: String? = nil  // full wording, when `text` is shortened
     var body: some View {
         HStack(spacing: 4) {
-            Circle().fill(good ? Color.green : Color.red).frame(width: 6, height: 6)
-            Text(text).font(.caption.weight(.semibold)).foregroundStyle(good ? Color.green : Color.red).lineLimit(1)
+            Circle().fill(good ? EmberTokens.Colors.success : EmberTokens.Colors.danger).frame(width: 6, height: 6)
+            Text(text).font(.caption.weight(.semibold)).foregroundStyle(good ? EmberTokens.Colors.success : EmberTokens.Colors.danger).lineLimit(1)
         }
         .padding(.horizontal, 8).padding(.vertical, 3)
-        .background((good ? Color.green : Color.red).opacity(0.14), in: Capsule())
+        .background((good ? EmberTokens.Colors.success : EmberTokens.Colors.danger).opacity(0.14), in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken ?? text)
     }
@@ -308,7 +231,7 @@ struct QuotaChart: View {
                 let plot = geo[frame]
                 if let x = proxy.position(forX: e.0) {
                     Text(tr("vide ", "empty ") + quotaTime(e.0, week: info.isWeek))
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(.red)
+                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(EmberTokens.Colors.danger)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(.regularMaterial, in: Capsule())
                         .fixedSize()
@@ -324,9 +247,9 @@ struct QuotaChart: View {
         Chart {
             ForEach(points(info.seriesAndCrossings)) { p in
                 AreaMark(x: .value("t", p.t), yStart: .value("a", p.pace), yEnd: .value("b", max(p.v, p.pace)), series: .value("s", "ahead"))
-                    .foregroundStyle(Color.green.opacity(0.28))
+                    .foregroundStyle(EmberTokens.Colors.success.opacity(0.28))
                 AreaMark(x: .value("t", p.t), yStart: .value("a", min(p.v, p.pace)), yEnd: .value("b", p.pace), series: .value("s", "behind"))
-                    .foregroundStyle(Color.red.opacity(0.25))
+                    .foregroundStyle(EmberTokens.Colors.danger.opacity(0.25))
             }
             LineMark(x: .value("t", info.start), y: .value("v", 100), series: .value("s", "pace"))
                 .foregroundStyle(Color.secondary.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
@@ -334,7 +257,7 @@ struct QuotaChart: View {
                 .foregroundStyle(Color.secondary.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
             ForEach(pts) { p in
                 LineMark(x: .value("t", p.t), y: .value("v", p.v), series: .value("s", "actual"))
-                    .foregroundStyle(Color.orange).lineStyle(StrokeStyle(lineWidth: 2))
+                    .foregroundStyle(EmberTokens.Colors.accent).lineStyle(StrokeStyle(lineWidth: 2))
             }
             if let e = projEnd {
                 // Between the forecast and the even pace: red while it falls behind, green while it stays ahead.
@@ -342,21 +265,21 @@ struct QuotaChart: View {
                 ForEach(Array([(info.now, info.remaining), e].enumerated()), id: \.offset) { _, p in
                     AreaMark(x: .value("t", p.0), yStart: .value("a", min(p.1, info.pace(at: p.0))), yEnd: .value("b", max(p.1, info.pace(at: p.0))),
                              series: .value("s", "forecast"))
-                        .foregroundStyle((behind ? Color.red : Color.green).opacity(0.13))
+                        .foregroundStyle((behind ? EmberTokens.Colors.danger : EmberTokens.Colors.success).opacity(0.13))
                 }
                 LineMark(x: .value("t", info.now), y: .value("v", info.remaining), series: .value("s", "proj"))
-                    .foregroundStyle(Color.orange.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                    .foregroundStyle(EmberTokens.Colors.accent.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 LineMark(x: .value("t", e.0), y: .value("v", e.1), series: .value("s", "proj"))
-                    .foregroundStyle(Color.orange.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                    .foregroundStyle(EmberTokens.Colors.accent.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
             }
             if let e = projEnd, e.1 <= 0, e.0 < info.end {
-                PointMark(x: .value("t", e.0), y: .value("v", 0)).foregroundStyle(Color.red).symbolSize(40)
+                PointMark(x: .value("t", e.0), y: .value("v", 0)).foregroundStyle(EmberTokens.Colors.danger).symbolSize(40)
             }
-            RuleMark(x: .value("now", info.now)).foregroundStyle(Color.orange.opacity(0.45))
+            RuleMark(x: .value("now", info.now)).foregroundStyle(EmberTokens.Colors.accent.opacity(0.45))
                 .annotation(position: .top, alignment: .center, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
                     Text(tr("Maintenant", "Now")).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
                 }
-            PointMark(x: .value("t", info.isStale ? info.readAt ?? info.now : info.now), y: .value("v", info.remaining)).foregroundStyle(Color.orange).symbolSize(40)
+            PointMark(x: .value("t", info.isStale ? info.readAt ?? info.now : info.now), y: .value("v", info.remaining)).foregroundStyle(EmberTokens.Colors.accent).symbolSize(40)
             if let h = hover.date, let s = hoverSample(h) {
                 RuleMark(x: .value("t", s.t)).foregroundStyle(Color.primary.opacity(0.35))
                     .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
@@ -365,7 +288,7 @@ struct QuotaChart: View {
                                          (tr("Écart", "Gap"), decimal(s.v - s.pace, signed: true) + " pts")],
                                  title: s.t.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Lang.locale)) + (s.future ? " · projection" : ""))
                     }
-                PointMark(x: .value("t", s.t), y: .value("v", s.v)).foregroundStyle(s.future ? Color.orange.opacity(0.8) : Color.primary).symbolSize(36)
+                PointMark(x: .value("t", s.t), y: .value("v", s.v)).foregroundStyle(s.future ? EmberTokens.Colors.accent.opacity(0.8) : Color.primary).symbolSize(36)
             }
         }
         .chartOverlay { proxy in
@@ -432,30 +355,30 @@ struct QuotaPanel: View {
                 .padding(.top, 8)  // keeps tr("Maintenant", "Now") clear of the badge
             if let alert = info.emptyAlert {
                 Label(alert, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.red)
+                    .font(.caption.weight(.semibold)).foregroundStyle(EmberTokens.Colors.danger)
                     .padding(.horizontal, 8).padding(.vertical, 5)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .background(EmberTokens.Colors.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
             Text(info.advice ?? " ").font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .card()
+        .emberCard()
     }
 
     private func level(short: Bool) -> some View {
         HStack(alignment: .firstTextBaseline) {
             Text(pct(info.remaining))
-                .font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5).lineLimit(1)
-                .rollingNumber(pct(info.remaining))
+                .font(EmberTokens.Typography.heroNumber).tracking(-0.5).lineLimit(1)
+                .rollingNumber(pct(info.remaining), amount: info.remaining)
             Text(tr("restants", "left")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             if info.isStale, let r = info.readAt {
                 let text = readingText(r)
                 Label(short ? text.replacingOccurrences(of: tr("relevé du ", "read on "), with: "") : text, systemImage: "clock.badge.exclamationmark")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.orange).lineLimit(1)
+                    .font(.caption.weight(.semibold)).foregroundStyle(EmberTokens.Colors.warning).lineLimit(1)
                     .help(tr("Ce relevé n'est plus à jour.", "This reading is out of date.") + (info.q.provider == "claude" && store.liveProblem != nil ? " " + store.liveStatus : ""))
                     .accessibilityLabel(text)
             } else {
@@ -476,11 +399,11 @@ struct SessionEstimatePanel: View {
                         title: e.window.title, reset: e.resetLabel)
             HStack(alignment: .firstTextBaseline) {
                 Text(e.left.map { (e.isEstimated ? "≈ " : "") + pct($0) } ?? "—")
-                    .font(.system(size: 34, weight: .semibold, design: .rounded)).tracking(-0.5)
+                    .font(EmberTokens.Typography.heroNumber).tracking(-0.5)
                 Text(e.left == nil ? tr("niveau inconnu", "unknown level") : tr("restants", "left")).font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 if e.isEstimated, e.left != nil {
-                    Text(tr("Estimation", "Estimate")).font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                    Text(tr("Estimation", "Estimate")).font(.caption.weight(.semibold)).foregroundStyle(EmberTokens.Colors.warning)
                 }
             }
             shareBar((e.left ?? 0) / 100, e.used.map(quotaColor) ?? .clear)
@@ -491,7 +414,7 @@ struct SessionEstimatePanel: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .combine)
-        .card()
+        .emberCard()
     }
 }
 

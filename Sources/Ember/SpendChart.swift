@@ -109,7 +109,7 @@ struct SpendChart: View {
         }
         var series: [(String, Color)]
         if !split {
-            series = [(tr("Dépense", "Spend"), .orange)]
+            series = [(tr("Dépense", "Spend"), EmberTokens.Colors.accent)]
         } else if stacked {
             let ids = Dictionary(grouping: data, by: \.provider).keys
             series = ids.map { (store.providerName($0), color(for: $0)) }
@@ -142,7 +142,7 @@ struct SpendChart: View {
     func deltaText(_ cur: Double, _ avg: Double) -> (String, Color) {
         guard avg > 0 else { return ("—", .secondary) }
         let d = (cur - avg) / avg * 100
-        return ((String(format: "%@%.0f", d >= 0 ? "+" : "−", abs(d)) + Lang.percent), d > 25 ? .red : d < -25 ? .green : .primary)
+        return ((String(format: "%@%.0f", d >= 0 ? "+" : "−", abs(d)) + Lang.percent), d > 25 ? EmberTokens.Colors.danger : d < -25 ? EmberTokens.Colors.success : .primary)
     }
 
     // MARK: body
@@ -241,11 +241,13 @@ struct SpendChart: View {
                         .accessibilityLabel(tr("Note", "Note") + ", " + bucketText(n.date))
                         .accessibilityValue(n.texts.joined(separator: ", "))
                 }
-                hoverRule(pts)
+                hoverRule()
             }
             .chartForegroundStyleScale(domain: series.map(\.0), range: series.map(\.1))
             .chartLegend(position: .bottom, alignment: .leading)
-            .chartOverlay { hoverLayer($0, hover) }
+            .chartOverlay { proxy in
+                ChartTipLayer(proxy: proxy, picked: $hover.date, snap: { bucket($0, in: pts) }, tip: { bucketTip($0, pts) })
+            }
             .frame(height: 220)
         }
     }
@@ -268,19 +270,24 @@ struct SpendChart: View {
         return (unit == .weekOfYear ? tr("Semaine du ", "Week of ") : "") + d.formatted(fmt)
     }
 
-    @ChartContentBuilder func hoverRule(_ pts: [Pt]) -> some ChartContent {
-        if let h = hover.date {
-            let b = Calendar.current.dateInterval(of: unit, for: h)?.start ?? h
-            let rows = pts.filter { $0.date == b }.sorted { ($0.cost, $1.source) > ($1.cost, $0.source) }
-            if !rows.isEmpty {
-                RuleMark(x: .value("Date", b, unit: unit)).foregroundStyle(Color.primary.opacity(0.25))
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        HoverTip(lines: (rows.count > 1 ? [("Total", money(rows.reduce(0) { $0 + $1.cost }))] : [])
-                                 + rows.map { ($0.source, money($0.cost)) }
-                                 + (noteBuckets(pts).first { $0.date == b }?.texts ?? []).map { (tr("Note", "Note"), String($0.prefix(40))) },
-                                 title: bucketText(b))
-                    }
-            }
+    /// Start of the bar under the pointer; nil where nothing was spent.
+    func bucket(_ d: Date, in pts: [Pt]) -> Date? {
+        let b = Calendar.current.dateInterval(of: unit, for: d)?.start ?? d
+        return pts.contains { $0.date == b } ? b : nil
+    }
+
+    func bucketTip(_ b: Date, _ pts: [Pt]) -> HoverTip? {
+        let rows = pts.filter { $0.date == b }.sorted { ($0.cost, $1.source) > ($1.cost, $0.source) }
+        guard !rows.isEmpty else { return nil }
+        return HoverTip(lines: (rows.count > 1 ? [("Total", money(rows.reduce(0) { $0 + $1.cost }))] : [])
+                        + rows.map { ($0.source, money($0.cost)) }
+                        + (noteBuckets(pts).first { $0.date == b }?.texts ?? []).map { (tr("Note", "Note"), String($0.prefix(40))) },
+                        title: bucketText(b))
+    }
+
+    @ChartContentBuilder func hoverRule() -> some ChartContent {
+        if let b = hover.date {
+            RuleMark(x: .value("Date", b, unit: unit)).foregroundStyle(Color.primary.opacity(0.25))
         }
     }
 
@@ -301,7 +308,7 @@ struct SpendChart: View {
         let step = max(1, Int((Double(rows.count) / 10).rounded(.up)))
         let shown = Set(rows.enumerated().filter { $0.offset % step == 0 || $0.offset == rows.count - 1 }.map(\.element.label))
         HStack(alignment: .bottom, spacing: 24) {
-            ChartStat(label: currentLabel, value: money(cur?.cost ?? 0), big: true, tint: .orange)
+            ChartStat(label: currentLabel, value: money(cur?.cost ?? 0), big: true, tint: EmberTokens.Colors.accent)
             if let best { ChartStat(label: tr("Record", "Best"), value: money(best.cost) + " · " + best.label) }
             ChartStat(label: tr("Périodes actives", "Active periods"), value: "\(rows.count)")
             Spacer()
@@ -311,19 +318,23 @@ struct SpendChart: View {
                 ForEach(rows, id: \.label) { r in
                     let isCur = r.date == currentBucket
                     BarMark(x: .value(tr("Période", "Period"), r.label), y: .value("USD", r.cost), width: .ratio(0.45))
-                        .foregroundStyle(isCur ? Color.orange : Color.orange.opacity(sel.label == r.label ? 0.75 : 0.35))
+                        .foregroundStyle(isCur ? EmberTokens.Colors.accent : EmberTokens.Colors.accent.opacity(sel.label == r.label ? 0.75 : 0.35))
                         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
                         .accessibilityLabel(bucketText(r.date))
                         .accessibilityValue(money(r.cost))
                         .annotation(position: .top, spacing: 3) {
-                            if isCur || sel.label == r.label {
+                            if isCur {
                                 Text(money(r.cost)).font(.caption2.weight(.semibold).monospacedDigit())
-                                    .foregroundStyle(isCur ? Color.orange : .primary)
+                                    .foregroundStyle(EmberTokens.Colors.accent)
                             }
                         }
                 }
             }
-            .chartXSelection(value: $sel.label)
+            .chartOverlay { proxy in
+                ChartTipLayer(proxy: proxy, picked: $sel.label, snap: { $0 }, tip: { l in
+                    rows.first { $0.label == l }.map { HoverTip(lines: [(tr("Dépense", "Spend"), money($0.cost))], title: bucketText($0.date)) }
+                })
+            }
             .chartXAxis {
                 AxisMarks(values: rows.map(\.label).filter { shown.contains($0) }) { _ in AxisValueLabel() }
             }
@@ -353,7 +364,7 @@ struct SpendChart: View {
         let (dt, dc) = deltaText(spent, prevSame)
         HStack(alignment: .bottom, spacing: 24) {
             ChartStat(label: tr("Dépensé ce mois", "Spent this month"), value: money(spent), big: true)
-            ChartStat(label: tr("Projection fin de mois", "Month-end projection"), value: money(proj), tint: budget > 0 && proj > budget ? .red : .primary)
+            ChartStat(label: tr("Projection fin de mois", "Month-end projection"), value: money(proj), tint: budget > 0 && proj > budget ? EmberTokens.Colors.danger : .primary)
             if f.hasRange { ChartStat(label: tr("Fourchette probable", "Likely range"), value: "\(money(f.low)) – \(money(f.high))") }
             ChartStat(label: tr("vs même date le mois dernier", "vs same day last month"), value: dt, tint: dc)
             if budget > 0 { ChartStat(label: "Budget", value: money(budget)) }
@@ -368,46 +379,43 @@ struct SpendChart: View {
             }
             ForEach(m.cur, id: \.0) { p in
                 AreaMark(x: .value(tr("Jour", "Day"), p.0), y: .value("USD", p.1))
-                    .foregroundStyle(LinearGradient(colors: [Color.orange.opacity(0.28), Color.orange.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                    .foregroundStyle(LinearGradient(colors: [EmberTokens.Colors.accent.opacity(0.28), EmberTokens.Colors.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                     .interpolationMethod(.monotone)
                 LineMark(x: .value(tr("Jour", "Day"), p.0), y: .value("USD", p.1), series: .value(tr("Série", "Series"), tr("Ce mois", "This month")))
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(EmberTokens.Colors.accent)
                     .lineStyle(StrokeStyle(lineWidth: 2.2, lineCap: .round))
                     .interpolationMethod(.monotone)
             }
             if m.today < m.days && f.hasRange {
                 ForEach([(m.today, spent, spent), (m.days, f.low, f.high)], id: \.0) { p in
                     AreaMark(x: .value(tr("Jour", "Day"), p.0), yStart: .value(tr("Bas", "Low"), p.1), yEnd: .value(tr("Haut", "High"), p.2), series: .value(tr("Série", "Series"), tr("Fourchette", "Range")))
-                        .foregroundStyle(Color.orange.opacity(0.12))
+                        .foregroundStyle(EmberTokens.Colors.accent.opacity(0.12))
                 }
             }
             if m.today < m.days {
                 ForEach([(m.today, spent), (m.days, proj)], id: \.0) { p in
                     LineMark(x: .value(tr("Jour", "Day"), p.0), y: .value("USD", p.1), series: .value(tr("Série", "Series"), "Projection"))
-                        .foregroundStyle(Color.orange.opacity(0.8))
+                        .foregroundStyle(EmberTokens.Colors.accent.opacity(0.8))
                         .lineStyle(StrokeStyle(lineWidth: 1.8, dash: [5, 4]))
                 }
             }
-            PointMark(x: .value(tr("Jour", "Day"), m.today), y: .value("USD", spent)).foregroundStyle(Color.orange).symbolSize(45)
+            PointMark(x: .value(tr("Jour", "Day"), m.today), y: .value("USD", spent)).foregroundStyle(EmberTokens.Colors.accent).symbolSize(45)
             if budget > 0 {
                 RuleMark(y: .value("Budget", budget))
-                    .foregroundStyle(Color.red.opacity(0.6))
+                    .foregroundStyle(EmberTokens.Colors.danger.opacity(0.6))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 4]))
                     .annotation(position: .top, alignment: .leading) {
                         Text("budget " + money(budget)).font(.caption2).foregroundStyle(.secondary)
                     }
             }
-            if let d = sel.day, d >= 0 {
-                let c = m.cur.first { $0.0 == d }?.1
-                let p = m.prev.first { $0.0 == d }?.1
+            if let d = sel.day {
                 RuleMark(x: .value(tr("Jour", "Day"), d)).foregroundStyle(Color.primary.opacity(0.25))
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        HoverTip(lines: (c.map { [(tr("Ce mois", "This month"), money($0))] } ?? []) + (p.map { [(tr("Mois dernier", "Last month"), money($0))] } ?? []),
-                                 title: tr("Jour \(d)", "Day \(d)"))
-                    }
             }
         }
-        .chartXSelection(value: $sel.day)
+        .chartOverlay { proxy in
+            ChartTipLayer(proxy: proxy, picked: $sel.day, snap: { dayTip($0, cur: m.cur, prev: m.prev) == nil ? nil : $0 },
+                          tip: { dayTip($0, cur: m.cur, prev: m.prev) })
+        }
         .chartXScale(domain: 0...max(m.days, m.prev.count - 1))
         .chartXAxis { AxisMarks(values: [1, 8, 15, 22, m.days]) { v in AxisGridLine(); AxisValueLabel { Text("\(v.as(Int.self) ?? 0)") } } }
         .frame(height: 220)
@@ -416,10 +424,18 @@ struct SpendChart: View {
         .accessibilityValue(spokenMonth(spent: spent, today: m.today, days: m.days, forecast: f,
                                         lastMonth: m.prev.last?.1, budget: budget))
         HStack(spacing: 14) {
-            legend(Color.orange, tr("Ce mois", "This month"))
-            legend(Color.orange.opacity(0.8), f.hasRange ? tr("Projection et fourchette", "Projection and range") : "Projection", dashed: true)
+            legend(EmberTokens.Colors.accent, tr("Ce mois", "This month"))
+            legend(EmberTokens.Colors.accent.opacity(0.8), f.hasRange ? tr("Projection et fourchette", "Projection and range") : "Projection", dashed: true)
             legend(Color.secondary.opacity(0.45), tr("Mois dernier", "Last month"))
         }
+    }
+
+    /// Spend up to day `d`, this month and last month; nil when neither reached it.
+    func dayTip(_ d: Int, cur: [(Int, Double)], prev: [(Int, Double)]) -> HoverTip? {
+        let c = cur.first { $0.0 == d }?.1, p = prev.first { $0.0 == d }?.1
+        guard c != nil || p != nil else { return nil }
+        return HoverTip(lines: (c.map { [(tr("Ce mois", "This month"), money($0))] } ?? []) + (p.map { [(tr("Mois dernier", "Last month"), money($0))] } ?? []),
+                        title: tr("Jour \(d)", "Day \(d)"))
     }
 
     /// What VoiceOver reads for the month chart, built in steps: one long expression is too slow to type-check.

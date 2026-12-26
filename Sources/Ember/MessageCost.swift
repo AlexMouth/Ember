@@ -63,11 +63,11 @@ extension Store {
 /// One line per AI: the average cost of an exchange, its last eight weeks and how last week compares.
 struct MessageCostCard: View {
     let rows: [MessageCost.Row]
-    var tint: Color = .orange
+    var tint: Color = EmberTokens.Colors.accent
 
     var body: some View {
         Section_(title: tr("Coût moyen par message", "Average cost per message"),
-                 trailing: tr("8 dernières semaines", "Last 8 weeks")) {
+                 trailing: tr("8 dernières semaines", "Last 8 weeks"), fold: "messages") {
             AnyView(VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(tr("IA", "AI"))
@@ -105,7 +105,7 @@ struct MessageCostCard: View {
     func color(_ row: MessageCost.Row) -> Color {
         guard let last = row.lastWeek, let usual = row.usual, usual > 0 else { return .secondary }
         let r = last / usual
-        return r >= 1.25 ? .red : r <= 0.75 ? .green : .secondary
+        return r >= 1.25 ? EmberTokens.Colors.danger : r <= 0.75 ? EmberTokens.Colors.success : .secondary
     }
 
     func bars(_ row: MessageCost.Row) -> some View {
