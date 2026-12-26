@@ -112,7 +112,14 @@ extension EmberApp {
                             search.query = query
                             saveWindow(QuickSearchView(state: search) { _ in }, "search" + name, w: 900, h: 600, dark: !query.isEmpty)
                         }
-                        saveWindow(WelcomeView { _ in }, "welcome", w: 560, h: 470)
+                        SnapshotMode.solidCards = true
+                        for step in Welcome.Step.allCases {
+                            for dark in [false, true] {
+                                saveWindow(WelcomeView(step: step) { _ in }, "welcome-\(step.rawValue)" + (dark ? "" : "-light"),
+                                           w: WelcomeView.size.width, h: WelcomeView.size.height, dark: dark)
+                            }
+                        }
+                        SnapshotMode.solidCards = false
                         for h in 0...4 {
                             let img = AppDelegate.flame(level: MenuBarState.heatLevel(h), remaining: nil, dimmed: false, heat: h)
                             if let t = img?.tiffRepresentation, let rep = NSBitmapImageRep(data: t) {

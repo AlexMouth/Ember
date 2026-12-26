@@ -1,3 +1,4 @@
+import UserNotifications
 import Foundation
 import Testing
 
@@ -34,6 +35,8 @@ import Testing
         let d = try #require(UserDefaults(suiteName: name))
         defer { d.removePersistentDomain(forName: name) }
         #expect(Welcome.isDue(defaults: d, hasPastScan: false))
+        // Quit halfway: the first scan is on disk now, the welcome still comes back.
+        #expect(Welcome.isDue(defaults: d, hasPastScan: true))
         d.set(true, forKey: Welcome.preference)
         #expect(!Welcome.isDue(defaults: d, hasPastScan: false))
 
@@ -42,6 +45,43 @@ import Testing
         defer { e.removePersistentDomain(forName: old) }
         #expect(!Welcome.isDue(defaults: e, hasPastScan: true))
         #expect(e.bool(forKey: Welcome.preference))
+    }
+
+    /// The first scan can write its file before the app finishes launching: a newcomer must still get the welcome.
+    @Test @MainActor func firstScanDoesNotHideTheWelcome() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ember-welcome-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let disk = QuotaDisk(url: dir.appendingPathComponent("quota.json"))
+        let first = Store(disk: disk, start: false)
+        try Data("{}".utf8).write(to: first.lastScan.url)
+        #expect(!first.hadPastScan)
+        #expect(Store(disk: disk, start: false).hadPastScan)
+    }
+
+    @Test func welcomeListsCountedAIsFirst() {
+        func ai(_ id: String, _ status: ProviderStatus, installed: Bool = true) -> ProviderInfo {
+            ProviderInfo(id: id, name: id, symbol: "sparkles", status: status, paths: [], installed: installed)
+        }
+        let found = Welcome.found([ai("b", .detectedNoData(reason: "")), ai("gone", .active(records: 3), installed: false), ai("a", .detectedNoData(reason: "")),
+                                   ai("small", .active(records: 1)), ai("none", .notInstalled), ai("big", .active(records: 9))]) { $0 == "big" ? 50 : 0 }
+        #expect(found.map(\.provider.id) == ["big", "small", "a", "b"])
+        #expect(found.map(\.cost) == [50, 0, nil, nil])
+    }
+
+    @Test @MainActor func welcomeExamplesFollowTheDay() {
+        let days = (0..<AppDelegate.heatSizes.count).map { WelcomeView.example(heat: $0) }
+        #expect(days.map(\.heat) == [0, 1, 2, 3, 4])
+        #expect(days.map(\.level) == [nil, nil, nil, 1, 2])
+        #expect(Set(days.map(\.text)).count == days.count)
+        #expect(WelcomeView.example(heat: 99) == days.last)
+    }
+
+    @Test func notificationPermission() {
+        #expect(NoticeAccess.state(.notDetermined) == .notAsked)
+        #expect(NoticeAccess.state(.denied) == .refused)
+        #expect(NoticeAccess.state(.authorized) == .allowed)
+        #expect(NoticeAccess.state(.provisional) == .allowed)
     }
 
     @Test func cardsHaveHelp() {

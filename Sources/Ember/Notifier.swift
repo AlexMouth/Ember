@@ -101,6 +101,36 @@ enum Notifier {
     }
 }
 
+/// Whether macOS lets Ember send notifications, for the welcome.
+@MainActor final class NoticeAccess: ObservableObject {
+    enum State: Equatable { case notAsked, allowed, refused }
+    @Published private(set) var state = State.notAsked
+
+    nonisolated static func state(_ status: UNAuthorizationStatus) -> State {
+        switch status {
+        case .notDetermined: .notAsked
+        case .denied: .refused
+        default: .allowed
+        }
+    }
+
+    /// Outside an app, macOS has no permission to read and crashes when asked.
+    private var available: Bool { Bundle.main.bundleIdentifier != nil && !SnapshotMode.on }
+
+    func refresh() {
+        guard available else { return }
+        Task { state = Self.state(await UNUserNotificationCenter.current().notificationSettings().authorizationStatus) }
+    }
+
+    func ask() {
+        guard available else { return }
+        Task {
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+            refresh()
+        }
+    }
+}
+
 /// The total of one project, model or AI.
 struct Breakdown: Hashable {
     /// What its records share: the model, or the key of the project.
