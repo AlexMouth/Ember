@@ -19,6 +19,15 @@ struct GeneralPane: View {
                         detail: tr("Un clic sur l'icône ouvre le tableau de bord. La flamme reste dans la barre des menus.", "Click the icon to open the dashboard. The flame stays in the menu bar.")) {
                 Toggle(tr("Afficher Ember dans le Dock", "Show Ember in the Dock"), isOn: store.$dockIcon).labelsHidden().toggleStyle(.switch)
             }
+            if store.dockIcon {
+                SettingsRow(symbol: "app.badge", title: tr("Chiffre sur l'icône du Dock", "Number on the Dock icon"),
+                            detail: tr("Le quota est celui de l'IA suivie dans la barre des menus.", "The quota is that of the AI tracked in the menu bar.")) {
+                    Picker(tr("Chiffre sur l'icône du Dock", "Number on the Dock icon"), selection: store.$dockBadge) {
+                        ForEach(DockBadge.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .labelsHidden().fixedSize()
+                }
+            }
         }
         SettingsGroup(tr("Langue", "Language"), footer: tr("« Langue du Mac » suit la langue de ton Mac, en français ou en anglais.", "“Mac language” follows your Mac's language, English or French.")) {
             SettingsRow(symbol: "globe", title: tr("Langue d'Ember", "Ember's language"),
@@ -36,7 +45,7 @@ struct GeneralPane: View {
             }
         }
         CurrencySettings()
-        SettingsGroup(tr("Raccourci clavier", "Keyboard shortcut"), footer: tr("Ouvre ou ferme le menu d'Ember depuis n'importe quelle app. Dans la fenêtre, ⌘1 à ⌘9 changent de page, dans l'ordre de la barre latérale.", "Opens or closes Ember’s menu from any app. In the window, ⌘1 to ⌘9 change page, in sidebar order.")) {
+        SettingsGroup(tr("Raccourci clavier", "Keyboard shortcut"), footer: tr("Ouvre ou ferme le menu d'Ember depuis n'importe quelle app. Dans la fenêtre, ⌘1 à ⌘9 changent de page, dans l'ordre de la barre latérale, et ⌘K cherche partout.", "Opens or closes Ember’s menu from any app. In the window, ⌘1 to ⌘9 change page, in sidebar order, and ⌘K searches everywhere.")) {
             SettingsRow(symbol: "keyboard", title: tr("Raccourci", "Shortcut"),
                         detail: tr("Choisis-en un que tes autres apps n'utilisent pas.", "Pick one your other apps don’t use.")) {
                 Picker(tr("Raccourci", "Shortcut"), selection: Binding { hotKey.choice } set: { hotKey.choose($0) }) {

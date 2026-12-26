@@ -26,6 +26,7 @@ struct EmberApp: App {
             // The app menu shows with the Dock icon: ⌘, opens the window Ember owns, not a second one.
             CommandGroup(replacing: .appSettings) {
                 Button(tr("Réglages…", "Settings…")) { delegate.showSettings() }.keyboardShortcut(",")
+                Button(tr("Rechercher partout…", "Search everywhere…")) { delegate.showSearch() }.keyboardShortcut("k")
             }
         }
     }
@@ -82,8 +83,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKey.shared.start { [weak self] in self?.toggle() }
         // ⌘1 to ⌘9 change page. Read by position: French keyboards need Shift to write digits, which SwiftUI's shortcuts miss.
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard let self, let w = self.dashboard, w.isKeyWindow,
-                  let page = self.store.sidebar.page(key: e.keyCode, modifiers: e.modifierFlags) else { return e }
+            guard let self, let w = self.dashboard, w.isKeyWindow else { return e }
+            if self.searchKey(e, in: w) { return nil }
+            guard let page = self.store.sidebar.page(key: e.keyCode, modifiers: e.modifierFlags) else { return e }
+            self.dashState.search.close()
             self.dashState.sel = page
             return nil
         }
@@ -98,7 +101,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateDock() {
         let want = Self.activationPolicy(dockIcon: store.dockIcon)
-        guard !SnapshotMode.on, NSApp.activationPolicy() != want else { return }
+        guard !SnapshotMode.on else { return }
+        // Set last, on an icon that is already there.
+        defer {
+            let badge = store.dockIcon ? store.dockBadgeText : nil
+            if NSApp.dockTile.badgeLabel != badge { NSApp.dockTile.badgeLabel = badge }
+        }
+        guard NSApp.activationPolicy() != want else { return }
         let front = NSApp.keyWindow
         NSApp.setActivationPolicy(want)
         // macOS sends the windows to the back when the icon goes away.
@@ -107,6 +116,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             front.makeKeyAndOrderFront(nil)
         }
     }
+
+    /// Right click on the Dock icon.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? { DockMenu.make(store) }
 
     /// A click on the Dock icon (or opening Ember again) shows the dashboard, unless a window is already there.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
@@ -260,6 +272,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         dashboard?.makeKeyAndOrderFront(nil)
+    }
+
+    /// A conversation over the page of its AI.
+    func showConversation(_ s: SessionInfo) {
+        showDashboard(page: s.provider)
+        dashState.search.close()
+        dashState.opened = OpenedSession(id: s.id)
+    }
+
+    /// ⌘K: the search over the window, or closes it when it is there.
+    func showSearch() {
+        if dashState.search.shown, dashboard?.isKeyWindow == true { dashState.search.close(); return }
+        showDashboard()
+        dashState.export = nil
+        dashState.opened = nil
+        dashState.search.open(store.quickItems)
+    }
+
+    /// Opens what was picked in the search.
+    func open(_ item: QuickItem) {
+        dashState.search.close()
+        switch item.target {
+        case .page(let page): dashState.sel = page
+        case .project(let key): dashState.show(project: key, records: store.records)
+        case .conversation(let id): dashState.opened = OpenedSession(id: id)
+        case .setting(let page, let section, let advanced):
+            // Shown as with « Tout afficher »: otherwise the page would open without the setting asked for.
+            if advanced { UserDefaults.standard.set(true, forKey: SettingsLevel.preference) }
+            if let section, !settingsState.openAlerts.contains(section) { settingsState.toggle(section) }
+            showSettings(page)
+        }
+    }
+
+    /// Arrows, Return and Escape while the search is shown. The text field would keep them for itself.
+    private func searchKey(_ e: NSEvent, in window: NSWindow) -> Bool {
+        let search = dashState.search
+        guard search.shown, e.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+              // An accent or a character being composed needs these keys.
+              (window.firstResponder as? NSTextView)?.hasMarkedText() != true,
+              let key = QuickSearchState.key(e.keyCode) else { return false }
+        switch key {
+        case .up: search.move(-1)
+        case .down: search.move(1)
+        case .close: search.close()
+        case .open: if let item = search.selected { open(item) }
+        }
+        return true
     }
 
     /// The first-launch tour (see Welcome.swift).
