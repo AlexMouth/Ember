@@ -36,6 +36,10 @@ Tes agents de code laissent déjà des journaux détaillés sur ton disque. Embe
 
 ## Fonctionnalités
 
+### Premier lancement
+
+À la première ouverture, un accueil en cinq écrans montre les IA trouvées et ce qu'elles ont dépensé sur 30 jours, puis te laisse choisir ce qu'affiche la barre des menus, les alertes et un budget. Les notifications ne sont demandées que si tu cliques sur « Autoriser ». Pour le revoir : *Réglages › À propos*.
+
 ### Barre des menus
 
 Une flamme discrète, **verte** tant que tout va bien, **orange** à partir de 80 % du quota, **rouge** à partir de 95 %. À côté, le chiffre qui t'intéresse : quota restant ou dépense du jour, avec une mini-jauge en option. Le quota affiché est celui de la fenêtre la plus proche de sa limite (« 5 h · 12 % »), qui règle aussi la couleur et la jauge. Si le relevé est ancien, un « ? » suit le pourcentage, et la flamme colorée ou la jauge est estompée.

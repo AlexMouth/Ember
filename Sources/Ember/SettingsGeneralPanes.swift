@@ -160,11 +160,13 @@ extension MenuBarPane {
 
 /// Live preview of the menu-bar item, drawn in a fake menu bar.
 struct MenuBarPreview: View {
+    /// Shown instead of the real item.
+    var example: MenuBarState?
     @EnvironmentObject var store: Store
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let state = store.menuBar
+        let state = example ?? store.menuBar
         let t = state.text
         VStack(spacing: 0) {
             HStack(spacing: 14) {
@@ -196,7 +198,7 @@ struct MenuBarPreview: View {
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
         .overlay(alignment: .bottomLeading) {
-            Text(tr("Aperçu en direct", "Live preview")).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85)).padding(10)
+            Text(example == nil ? tr("Aperçu en direct", "Live preview") : tr("Exemple", "Example")).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85)).padding(10)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("Aperçu de la barre des menus : \(t.isEmpty ? "flamme seule" : t)", "Menu bar preview: \(t.isEmpty ? "flame only" : t)"))

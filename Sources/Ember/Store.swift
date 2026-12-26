@@ -140,6 +140,9 @@ final class Store: ObservableObject {
     let parts = ProviderParts()
     /// The totals shown at launch while the logs are read again.
     let lastScan: LastScanDisk
+    /// Whether Ember had already scanned before this launch. Read first thing: a quick first scan writes
+    /// its file before the app finishes launching, and a newcomer would miss the welcome.
+    let hadPastScan: Bool
     let disk: QuotaDisk
     var timer: Timer?
     var clock: Timer?
@@ -174,6 +177,7 @@ final class Store: ObservableObject {
         self.disk = disk
         self.cache = cache ?? (start ? FileCache() : FileCache(url: disk.url.deletingLastPathComponent().appendingPathComponent("scan-cache.json")))
         lastScan = LastScanDisk(url: disk.url.deletingLastPathComponent().appendingPathComponent("last-scan.json"))
+        hadPastScan = FileManager.default.fileExists(atPath: lastScan.url.path)
         alertLogDisk = AlertLogDisk(url: disk.url.deletingLastPathComponent().appendingPathComponent("alerts.json"))
         alertLog = alertLogDisk.load()
         started = start

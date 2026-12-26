@@ -92,8 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if CommandLine.arguments.contains("--open-dashboard") { showDashboard() }
         if CommandLine.arguments.contains("--open-settings") { showSettings() }
-        let pastScan = FileManager.default.fileExists(atPath: store.lastScan.url.path)
-        if !SnapshotMode.on, CommandLine.arguments.contains("--welcome") || Welcome.isDue(hasPastScan: pastScan) { showWelcome() }
+        if !SnapshotMode.on, CommandLine.arguments.contains("--welcome") || Welcome.isDue(hasPastScan: store.hadPastScan) { showWelcome() }
     }
 
     /// The app starts without a Dock icon (LSUIElement), then shows it unless the setting is off.
@@ -373,6 +372,13 @@ extension AppDelegate: NSPopoverDelegate, NSWindowDelegate {
     func popoverDidClose(_ notification: Notification) {
         guard !popover.isShown else { return }
         popover.contentViewController = nil
+    }
+
+    /// The red button on the welcome means "not now, thanks": it does not come back by itself.
+    /// Not called when Ember quits, so a welcome cut short is shown again.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        if sender === welcome { UserDefaults.standard.set(true, forKey: Welcome.preference) }
+        return true
     }
 
     func windowWillClose(_ notification: Notification) {

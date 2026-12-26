@@ -36,6 +36,10 @@ Your coding agents already leave detailed logs on your disk. Ember reads them an
 
 ## Features
 
+### First launch
+
+The first time you open it, a five-screen welcome shows the AIs it found and what they spent over 30 days, then lets you choose what the menu bar shows, the alerts and a budget. Notifications are only asked for when you click “Allow”. To see it again: *Settings › About*.
+
 ### Menu bar
 
 A discreet flame, **green** while all is well, **orange** from 80% of the quota, **red** from 95%. Next to it, the number you care about: quota left or today's spend, with an optional mini gauge. The quota shown is the window closest to its limit (“5 h · 12%”), which also sets the color and the gauge. If the reading is old, a “?” follows the percentage, and the colored flame or the gauge is faded.
