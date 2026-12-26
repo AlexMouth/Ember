@@ -18,10 +18,10 @@ A refresh starts from the timer or from `FileWatcher`, when an AI writes to its 
 | `App/` | start, menus, windows, Dock icon, keyboard shortcut, welcome, debug commands |
 | `MenuBar/` | the flame, the text next to it and the small window |
 | `Dashboard/` | the main window: sidebar, home page, page of each AI, comparison, goals and badges |
-| `Settings/` | one file per page of the Settings window, backup of the settings |
+| `Settings/` | one file per page of the Settings window, backup of the settings, room taken by the logs |
 | `Search/` | search everywhere (⌘K) |
 | `Sessions/` | conversations: cards, history, titles, cost curve |
-| `Projects/` | names, groups, budgets and weekly follow-up of the projects |
+| `Projects/` | names, groups, budgets, time and weekly follow-up of the projects |
 | `Analyses/` | cache savings, cost per message, cost per tool, subscription value |
 | `Charts/` | spend chart, calendar, hours, last 7 days |
 | `Quota/` | quota readings, projections, curves, budgets per AI, renewal |

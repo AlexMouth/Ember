@@ -36,6 +36,8 @@ struct SessionInfo: Codable, Equatable, Identifiable {
     var summaries: [AutoSummary]? = nil
     /// Estimated cost by kind of tool (see `ToolCost`). Nil when unknown.
     var tools: [String: Double]? = nil
+    /// When it was active in each project, as "start, end, start, end…" (see `ProjectTime`). Nil in older saved scans.
+    var spells: [String: [Double]]? = nil
 
     /// Messages of the conversation itself: the curve only follows these.
     var mainMessages: Int { messages - (agentMessages ?? 0) }
@@ -59,9 +61,18 @@ struct SessionInfo: Codable, Equatable, Identifiable {
     /// The conversations of one agent, most recent first.
     static func all(from entries: [Entry], provider: String = "claude", names: ProjectNames = ProjectNames([]),
                     notes: [String: SessionNote] = [:]) -> [SessionInfo] {
-        Dictionary(grouping: entries.filter { $0.session != nil }, by: { $0.session! }).compactMap { id, mine in
+        // The same few folders come back in thousands of messages.
+        var keys: [String: String] = [:]
+        func projectKey(_ e: Entry) -> String {
+            let raw = ProjectNames.key(dir: e.dir, name: e.project)
+            if let known = keys[raw] { return known }
+            let key = names.resolve(raw, provider: provider)
+            keys[raw] = key
+            return key
+        }
+        return Dictionary(grouping: entries.filter { $0.session != nil }, by: { $0.session! }).compactMap { id, mine in
             guard let newest = mine.max(by: { $0.ts < $1.ts }) else { return nil }
-            let key = names.resolve(ProjectNames.key(dir: newest.dir, name: newest.project), provider: provider)
+            let key = projectKey(newest)
             let byTime = mine.sorted { ($0.ts, $0.key) < ($1.ts, $1.key) }
             let price = { (e: Entry) in Pricing.shared.cost(UsageRecord(e, provider: provider)) }
             // A sub-agent works beside the conversation, with a memory of its own: it counts in the total only.
@@ -85,7 +96,8 @@ struct SessionInfo: Codable, Equatable, Identifiable {
                 title: note?.title, folder: note?.folder,
                 agents: helpers.isEmpty ? nil : Set(helpers.map(\.agent)).count, agentMessages: helpers.isEmpty ? nil : helpers.count,
                 agentCost: helpers.isEmpty ? nil : helpersCost,
-                summaries: summaries.isEmpty ? nil : summaries, tools: tools.isEmpty ? nil : tools)
+                summaries: summaries.isEmpty ? nil : summaries, tools: tools.isEmpty ? nil : tools,
+                spells: ProjectTime.spells(mine.map { ($0.ts, projectKey($0)) }))
         }
         .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
     }

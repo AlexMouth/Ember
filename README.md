@@ -66,6 +66,7 @@ Ember also has a **Dock icon**: click it to open the dashboard. A right click gi
 - **Collapsible sections:** click a title to fold or unfold sessions, rankings and the Analysis cards. Ember remembers your choice.
 - **Tooltips:** on the spend charts, the details follow the pointer (they stay at the top of the chart when macOS reduces motion).
 - **Rankings:** models and projects sorted by cost, with a proportional bar and share of the total. Projects with the same name are told apart by their parent folder. Click a row to see only that model or project on every page.
+- **Time per project:** next to its spend, each project shows the time spent with the AI over the period. Breaks of 10 min or more are left out, and two conversations at once count only once. Kiro and Cursor don't give this information, and the time disappears when you filter on a model.
 - **Periods:** today, 7 or 30 days, everything, or two dates of your choice. Ember brings back the page, the period, the filters and the order of the sessions when it reopens, but not a day picked in the calendar nor a search.
 - **Comparison:** spend and tokens are compared with the same length of time just before, with the same filters (except for “All”). If the period includes today, the comparison stops at the same time on the last day. That last hour is estimated. If an agent's history is too short, Ember doesn't compare and names that agent on hover.
 - **Token breakdown:** input, output, cache read and cache write, each bar as long as its share of the total.
@@ -114,6 +115,7 @@ This reading uses an **experimental** Claude Code feature (`get_usage`): a Claud
 - **Euros:** show amounts in euros, at a rate you type yourself: Ember asks no website for it. Model prices and CSV exports stay in dollars.
 - **CSV export:** pick the period, agent, model, project and where to save the file. From the dashboard, the export uses the filters shown. The file holds project names, never their paths. For Codex, the `messages` column counts usage records.
 - **Hiding:** in *Sources*, hide the agents and projects you don't care about. They disappear from the display, the totals, the alerts and the export. Their data is still read and kept: you can show them again at any time.
+- **Room on the disk:** in *Sources*, how much the logs of each AI weigh, the total, and a button to open their folder. Ember deletes nothing. For Cursor, it is its whole data file, not only the conversations.
 - **Data folder** one click away.
 - **Danger zone:** erases Ember's data, protected by a typed confirmation.
 

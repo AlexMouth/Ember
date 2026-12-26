@@ -112,6 +112,7 @@ enum QuickSearch {
             item(.claude, tr("Lire le quota réel du compte Claude", "Read the real Claude account quota")),
             item(.claude, tr("Prix de l'abonnement Claude", "Claude subscription price")),
             item(.claude, tr("Jour de renouvellement", "Renewal day")),
+            item(.sources, tr("Place prise par les journaux", "Room taken by the logs"), tr("disque taille dossier", "disk size folder")),
             item(.data, tr("Prix des modèles utilisés", "Prices of models used")),
             item(.data, tr("Mes prix personnalisés", "My custom prices")),
             item(.data, tr("Dossier de données", "Data folder"), tr("fichiers", "files")),

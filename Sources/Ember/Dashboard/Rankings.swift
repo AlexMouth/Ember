@@ -26,7 +26,8 @@ struct Rankings: View {
         return HStack(alignment: .top, spacing: gridSpacing) {
             RankingCard(title: models, data: store.filtered(anyModel), key: \.model, selection: $ui.model, tint: tint)
             RankingCard(title: projects, data: store.filtered(anyProject), key: \.projectKey, name: \.project,
-                        selection: $ui.project, tint: .blue)
+                        selection: $ui.project, tint: .blue,
+                        times: ui.model == nil ? ProjectTime.byProject(store.sessions, anyProject) : [:])
         }
     }
 }
@@ -42,6 +43,8 @@ struct RankingCard: View {
     let selection: Binding<String?>
     var tint: Color = EmberTokens.Colors.accent
     var limit = 5
+    /// Active time by key, shown when there is some (projects only).
+    var times: [String: TimeInterval] = [:]
     @StateObject private var ex = ExpandState()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -98,6 +101,13 @@ struct RankingCard: View {
                     shareBar(r.cost / lead, tint.opacity(rank == 1 ? 1 : 0.6))
                     Text(shareText(r.cost / total)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                         .frame(width: 42, alignment: .trailing)
+                    if !times.isEmpty {
+                        let time = times[r.key].map { $0 >= 60 ? durationText($0) : "<1 min" }
+                        Text(time ?? "—").font(.caption2.monospacedDigit()).foregroundStyle(time == nil ? .tertiary : .secondary)
+                            .frame(width: 68, alignment: .trailing)
+                            .help(tr("Temps actif avec l'IA", "Active time with the AI"))
+                            .accessibilityLabel(time.map { tr("temps actif \($0)", "active time \($0)") } ?? tr("temps inconnu", "unknown time"))
+                    }
                 }
             }
         }

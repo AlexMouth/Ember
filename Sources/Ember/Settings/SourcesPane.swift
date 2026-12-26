@@ -30,6 +30,7 @@ struct SourcesView: View {
                             }
                             if let w = p.warning { WarningText(w) }
                             Text(tr("Lit : ", "Reads: ") + p.paths.joined(separator: " · ")).font(.caption2).foregroundStyle(.tertiary).lineLimit(2)
+                            LogSizeLine(provider: p.id)
                             if period != nil, case .active = p.status, top > 0 {
                                 shareBar((costs[p.id] ?? 0) / top, color(for: p.id)).padding(.top, 4)
                             }
@@ -42,6 +43,7 @@ struct SourcesView: View {
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading).emberCard(radius: EmberTokens.cornerRadius)
                 }
         }
+        .task { await LogSizes.shared.refresh() }
         // In the window, the page already scrolls, is padded and has its background.
         if period != nil { return AnyView(list.frame(maxWidth: .infinity, alignment: .leading)) }
         return AnyView((SnapshotMode.on ? AnyView(list.padding(20)) : AnyView(ScrollView { list.padding(20) })).background(AmbientBackground(strength: 0.7)))
@@ -88,6 +90,7 @@ struct SourcesPane: View {
                             Text(path).font(.caption.monospaced()).foregroundStyle(.tertiary)
                                 .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         }
+                        LogSizeLine(provider: p.id)
                     }
                     Spacer(minLength: 12)
                     switch p.status {
@@ -104,6 +107,8 @@ struct SourcesPane: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
             }
         }
+        .task { await LogSizes.shared.refresh() }
+        LogSizeTotal()
         ProjectGroupsGroup()
         DayNotesGroup()
         HiddenProjectsGroup()

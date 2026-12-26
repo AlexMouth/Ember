@@ -66,6 +66,7 @@ Ember a aussi une **icône dans le Dock** : un clic ouvre le tableau de bord. Un
 - **Sections repliables :** un clic sur le titre replie ou déplie sessions, classements et cartes d'Analyses. Ember retient ton choix.
 - **Infobulles :** sur les graphiques de dépense, le détail suit la souris (il reste en haut du graphique si les animations sont réduites dans macOS).
 - **Classements :** modèles et projets triés par coût, avec barre proportionnelle et part du total. Les projets du même nom sont distingués par leur dossier parent. Clique sur une ligne pour ne voir que ce modèle ou ce projet dans toutes les pages.
+- **Temps par projet :** à côté de sa dépense, chaque projet montre le temps passé avec l'IA sur la période. Les pauses de 10 min ou plus ne comptent pas, et deux conversations en même temps comptent une seule fois. Kiro et Cursor ne donnent pas cette information, et le temps disparaît quand tu filtres sur un modèle.
 - **Périodes :** aujourd'hui, 7 ou 30 jours, tout, ou deux dates de ton choix. Ember retrouve la page, la période, les filtres et l'ordre des sessions à sa réouverture, mais pas un jour choisi dans le calendrier ni une recherche.
 - **Comparaison :** la dépense et les tokens sont comparés avec la même durée juste avant, avec les mêmes filtres (sauf pour « Tout »). Si la période comprend aujourd'hui, la comparaison s'arrête à la même heure le dernier jour. Cette dernière heure est estimée. Si l'historique d'un agent est trop court, Ember ne compare pas et nomme cet agent au survol.
 - **Répartition des tokens :** entrée, sortie, lecture et écriture du cache, chaque barre ayant la longueur de sa part du total.
@@ -114,6 +115,7 @@ Cette lecture utilise une fonction **expérimentale** de Claude Code (`get_usage
 - **Euros :** affiche les montants en euros, au taux que tu écris toi-même : Ember n'interroge aucun site. Les prix des modèles et les exports CSV restent en dollars.
 - **Export CSV :** choisis la période, l'agent, le modèle, le projet et l'emplacement du fichier. Depuis le tableau de bord, l'export reprend les filtres affichés. Le fichier contient le nom des projets, jamais leur chemin. Pour Codex, la colonne `messages` compte les relevés d'usage.
 - **Masquage :** dans *Sources*, masque les agents et les projets qui ne t'intéressent pas. Ils disparaissent de l'affichage, des totaux, des alertes et de l'export. Leurs données sont toujours lues et conservées : tu peux les réafficher à tout moment.
+- **Place sur le disque :** dans *Sources*, ce que pèsent les journaux de chaque IA, le total, et un bouton pour ouvrir leur dossier. Ember ne supprime rien. Pour Cursor, c'est tout son fichier de données, pas seulement les conversations.
 - **Dossier de données** accessible en un clic.
 - **Zone de danger :** effacement des données d'Ember, protégé par une confirmation par saisie.
 

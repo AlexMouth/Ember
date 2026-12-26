@@ -62,7 +62,6 @@ extension EmberApp {
                         save(ProviderPage(id: "claude", data: store.filtered(.all, provider: "claude"), ui: ui).padding(20), "claude", w: 980)
                         save(ProviderPage(id: "codex", data: store.filtered(.all, provider: "codex"), ui: ui).padding(20), "codex", w: 980)
                         save(ProviderPage(id: "mistral", data: store.filtered(.all, provider: "mistral"), ui: ui).padding(20), "mistral", w: 980)
-                        save(SourcesView().frame(height: 480), "sources", w: 600)
                         for s in SpendStyle.allCases {
                             save(SpendChart(data: store.filtered(.all), ui: ui, stacked: true, styleOverride: s).padding(20), "spend-" + s.rawValue, w: 980)
                         }
@@ -104,6 +103,12 @@ extension EmberApp {
                             save(AnalysesPage(data: store.filtered(.all), ui: ui).padding(20), "analyses" + mode, w: 980, dark: dark)
                             SnapshotMode.solidCards = true
                             saveWindow(ComparePage().padding(20), "compare" + mode, w: 980, h: 900, dark: dark)
+                            saveWindow(SourcesView(period: ui.period).padding(20), "sources" + mode, w: 980, h: 900, dark: dark)
+                            // No model chosen: the projects show their time.
+                            for w in [600.0, 980.0] {
+                                saveWindow(Rankings(ui: ui, provider: nil, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: EmberTokens.Colors.accent).padding(20),
+                                           "rankings-time-\(Int(w))" + mode, w: w, h: 420, dark: dark)
+                            }
                             SnapshotMode.solidCards = false
                         }
                         for (name, query) in [("", ""), ("-query", "budget")] {
