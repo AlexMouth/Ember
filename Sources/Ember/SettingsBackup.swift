@@ -10,7 +10,7 @@ enum SettingsBackup {
     /// Preferences saved; the others are the app's own bookkeeping.
     static let keys = [
         "monthlyBudget", "subscriptionPrice", "liveClaude", "refreshMinutes", "pricesAuto",
-        "menuProvider", "menuMode", "menuTint", "menuGauge", "menuLive", "dockIcon", "settingsAdvanced",
+        "menuProvider", "menuMode", "menuTint", "menuGauge", "menuLive", "dockIcon", "dockBadge", "settingsAdvanced",
         "popQuotas", "popSessions", "popSpend", "popWeek", "popAgents",
         "weekReport", "monthReport", "unusualAlert", "sessionAlert", "longAlert", "cacheAlert", "parallelAlert", "renewDay", "budgetForecast",
         "quotaAlert", "quotaAlertFull", "quotaAlertRunOut", "quotaAlertBack",

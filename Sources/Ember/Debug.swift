@@ -106,6 +106,12 @@ extension EmberApp {
                             saveWindow(ComparePage().padding(20), "compare" + mode, w: 980, h: 900, dark: dark)
                             SnapshotMode.solidCards = false
                         }
+                        for (name, query) in [("", ""), ("-query", "budget")] {
+                            let search = QuickSearchState()
+                            search.open(store.quickItems)
+                            search.query = query
+                            saveWindow(QuickSearchView(state: search) { _ in }, "search" + name, w: 900, h: 600, dark: !query.isEmpty)
+                        }
                         saveWindow(WelcomeView { _ in }, "welcome", w: 560, h: 470)
                         for h in 0...4 {
                             let img = AppDelegate.flame(level: MenuBarState.heatLevel(h), remaining: nil, dimmed: false, heat: h)

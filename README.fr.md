@@ -53,7 +53,7 @@ Choisis ce que montre le popover dans *Réglages › Barre des menus › Contenu
 
 Un **raccourci clavier global**, désactivé au départ, peut aussi ouvrir ce popover depuis n'importe quelle app. Choisis-le dans *Réglages › Général*.
 
-Ember a aussi une **icône dans le Dock** : un clic ouvre le tableau de bord. Tu peux la masquer dans *Réglages › Général*.
+Ember a aussi une **icône dans le Dock** : un clic ouvre le tableau de bord. Un clic droit donne tes dernières conversations, l'actualisation, la pause des alertes et les réglages. L'icône porte le quota restant, ou la dépense du jour, ou rien. Tout se règle dans *Réglages › Général*, où tu peux aussi la masquer.
 
 ### Tableau de bord
 
@@ -70,6 +70,7 @@ Ember a aussi une **icône dans le Dock** : un clic ouvre le tableau de bord. Tu
 - **Conversations épinglées :** l'étoile garde une conversation en haut de l'historique.
 - **Prix d'une conversation :** le prix de chaque message en courbe, avec les résumés automatiques de Claude Code repérés et ce que coûtait un message juste avant et juste après, plus la part de ses sous-agents.
 - **Coût par outil (estimation) :** ce que pèsent les commandes du terminal, la lecture de fichiers, les connecteurs… dans le prix des conversations Claude Code. Les journaux ne donnent pas de prix par outil : Ember le calcule d'après la taille des échanges.
+- **Recherche partout :** <kbd>⌘K</kbd> trouve une conversation de n'importe quelle IA, un projet, une page ou un réglage. Les flèches choisissent, <kbd>Entrée</kbd> ouvre, <kbd>Échap</kbd> ferme.
 - **Clavier :** <kbd>⌘1</kbd> à <kbd>⌘9</kbd> changent de page, dans l'ordre de la barre latérale.
 
 Le graphique de dépense existe en **quatre styles**, au choix dans *Réglages › Général › Tableau de bord* :

@@ -25,6 +25,8 @@ final class DashState: ObservableObject {
     @Published var opened: OpenedSession?
     /// Not published: typing a search only redraws the list.
     let sessions = SessionListState()
+    /// ⌘K, not published either.
+    let search = QuickSearchState()
 
     /// Where the page, the period, the filters and the order of the sessions are kept, nil to keep nothing.
     private var defaults: UserDefaults?
@@ -69,6 +71,15 @@ final class DashState: ObservableObject {
         }
     }
 
+    /// The overview of one project, over every date when it has nothing in the period shown.
+    func show(project key: String, records: [UsageRecord]) {
+        model = nil
+        project = key
+        sel = "overview"
+        let f = filter(provider: nil)
+        if !records.contains(where: f.contains) { period = Period() }
+    }
+
     var isFiltered: Bool { model != nil || project != nil }
     /// Agent shown alone, if any.
     var provider: String? { sel == nil || sel == "overview" || sel == "sources" || sel == "compare" || sel == "analyses" ? nil : sel }
@@ -105,15 +116,7 @@ struct DashboardView: View {
     var withQuota: [ProviderInfo] { store.sidebar.withQuota }
     var agents: [ProviderInfo] { store.sidebar.agents }
 
-    var title: String {
-        switch sel {
-        case "overview": return tr("Aperçu", "Overview")
-        case "sources": return tr("Sources détectées", "Sources found")
-        case "analyses": return tr("Analyses", "Analyses")
-        case "compare": return tr("Comparer deux périodes", "Compare two periods")
-        default: return store.providerName(sel)
-        }
-    }
+    var title: String { store.pageTitle(sel) }
 
     var body: some View {
         NavigationSplitView {
@@ -190,6 +193,8 @@ struct DashboardView: View {
                 }
                 if #available(macOS 26, *) { ToolbarSpacer(.fixed) }
                 ToolbarItemGroup {
+                    Button { AppDelegate.current?.showSearch() } label: { Image(systemName: "magnifyingglass") }
+                        .help(tr("Rechercher partout", "Search everywhere") + "  ⌘K").accessibilityLabel(tr("Rechercher partout", "Search everywhere"))
                     DiscreetButton()
                     Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
                     Button {
@@ -204,6 +209,7 @@ struct DashboardView: View {
             }
         }
         .frame(minWidth: 900, minHeight: 600)
+        .overlay { QuickSearchOverlay(state: ui.search) }
         .sheet(item: $ui.export) { o in
             ExportSheet(options: o) { ui.export = nil }.environmentObject(store)
         }

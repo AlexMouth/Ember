@@ -53,7 +53,7 @@ Choose what the popover shows in *Settings › Menu bar › Menu content*.
 
 A **global keyboard shortcut**, off at first, can also open this popover from any app. Pick it in *Settings › General*.
 
-Ember also has a **Dock icon**: click it to open the dashboard. You can hide it in *Settings › General*.
+Ember also has a **Dock icon**: click it to open the dashboard. A right click gives your latest conversations, refresh, pausing the alerts and the settings. The icon carries the quota left, or today's spend, or nothing. Choose in *Settings › General*, where you can also hide it.
 
 ### Dashboard
 
@@ -70,6 +70,7 @@ Ember also has a **Dock icon**: click it to open the dashboard. You can hide it 
 - **Pinned conversations:** the star keeps a conversation at the top of the history.
 - **Price of a conversation:** the price of each message as a curve, with Claude Code's automatic summaries marked and what a message cost just before and just after, plus the share of its sub-agents.
 - **Cost by tool (estimate):** what terminal commands, file reading, connectors… weigh in the price of Claude Code conversations. The logs give no price by tool: Ember works it out from the size of the exchanges.
+- **Search everywhere:** <kbd>⌘K</kbd> finds a conversation of any AI, a project, a page or a setting. Arrows choose, <kbd>Return</kbd> opens, <kbd>Esc</kbd> closes.
 - **Keyboard:** <kbd>⌘1</kbd> to <kbd>⌘9</kbd> switch pages, in the order of the sidebar.
 
 The spend chart comes in **four styles**, to pick in *Settings › General › Dashboard*:
