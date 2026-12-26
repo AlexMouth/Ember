@@ -15,6 +15,16 @@ import Testing
         #expect(Updater.newer("1.0-alpha", than: "1.0-1"))         // text sorts after numbers
     }
 
+    /// Every state of the update window says something, the answer first.
+    @Test func updateWindowTexts() {
+        let url = URL(fileURLWithPath: "/")
+        #expect(UpdateCheckText(.checking, current: "1.0").title == "Recherche des mises à jour…")
+        #expect(UpdateCheckText(.upToDate, current: "1.0").detail == "La version 1.0 est la plus récente.")
+        #expect(UpdateCheckText(.available(version: "1.1", url: url), current: "1.0").title == "Version 1.1 disponible")
+        #expect(UpdateCheckText(.downloading(0.42), current: "1.0").detail == "42 %")
+        #expect(UpdateCheckText(.failed("Hors ligne"), current: "1.0").detail == "Hors ligne")
+    }
+
     @Test func prefixesAndBuildMetadata() {
         #expect(!Updater.newer("v0.4.2", than: "0.4.2"))
         #expect(Updater.newer("v0.4.3", than: "0.4.2"))

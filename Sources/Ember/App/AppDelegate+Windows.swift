@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The windows Ember opens: dashboard, settings and welcome.
+/// The windows Ember opens: dashboard, settings, updates and welcome.
 extension AppDelegate {
     /// Opens the dashboard, on `page` (see `DashState.sel`) or where it was left.
     func showDashboard(page: String? = nil) {
@@ -81,10 +81,23 @@ extension AppDelegate {
         welcome?.makeKeyAndOrderFront(nil)
     }
 
-    /// Asked from the app menu: the answer shows in Settings › About, where the update also installs.
+    /// Asked from the app menu: searches at once, and answers in a small window of its own.
     func checkForUpdates() {
-        showSettings(.about)
+        popover.performClose(nil)
         Updater.shared.check()
+        if updates == nil {
+            let host = NSHostingController(rootView: UpdateCheckView { [weak self] in self?.updates?.close() }.environment(\.locale, Lang.locale))
+            host.sizingOptions = .preferredContentSize  // the window follows the answer: one line, or the release notes
+            let w = NSWindow(contentViewController: host)
+            w.title = tr("Mises à jour", "Updates")
+            w.styleMask = [.titled, .closable]
+            w.isReleasedWhenClosed = false
+            w.center()
+            w.delegate = self
+            updates = w
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        updates?.makeKeyAndOrderFront(nil)
     }
 
     /// Settings live in a window Ember owns: the popover and dashboard are AppKit-hosted, outside
@@ -133,6 +146,7 @@ extension AppDelegate: NSPopoverDelegate, NSWindowDelegate {
             if self.dashboard === w { self.dashboard = nil }
             if self.settings === w { self.settings = nil }
             if self.welcome === w { self.welcome = nil }
+            if self.updates === w { self.updates = nil }
             w.delegate = nil
             w.contentViewController = nil
         }

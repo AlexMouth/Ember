@@ -114,6 +114,7 @@ final class Updater: ObservableObject {
     func check(silent: Bool = false) {
         switch state { case .checking, .downloading, .installing: return; default: break }
         if !silent { state = .checking }
+        let start = ContinuousClock.now
         Task {
             var signature: URL?
             var notes = ReleaseNotes()
@@ -139,6 +140,8 @@ final class Updater: ObservableObject {
             } catch {
                 found = .failure(error.localizedDescription)
             }
+            // GitHub often answers at once: long enough on screen to see that the search did happen.
+            if !silent { try? await Task.sleep(until: start + .milliseconds(900), clock: .continuous) }
             let next = Self.next(state, after: found, silent: silent)
             if case .update(let v, let u) = found, next == .available(version: v, url: u) {
                 signatureURL = signature

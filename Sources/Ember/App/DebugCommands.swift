@@ -154,6 +154,14 @@ extension EmberApp {
                                 saveWindow(SessionCurveView(s: s), "session-curve-euros", w: 412, h: 460)
                             }
                         }
+                        let url = URL(fileURLWithPath: "/")
+                        let updates: [(String, Updater.State)] = [("checking", .checking), ("none", .upToDate), ("found", .available(version: "9.9", url: url)),
+                                                                  ("failed", .failed(tr("Pas de connexion.", "No connection.")))]
+                        for (name, state) in updates {
+                            Updater.shared.state = state
+                            saveWindow(UpdateCheckView {}, "update-" + name, w: 400, h: 220)
+                        }
+                        Updater.shared.state = .idle
                         saveWindow(ToolCostCard(rows: ToolCost.rows(store.sessions)).padding(20), "tools", w: 600, h: 560)
                         sessions.sort = .cost
                         sessions.query = "opus"

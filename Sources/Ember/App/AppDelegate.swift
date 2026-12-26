@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var dashboard: NSWindow?
     var settings: NSWindow?
     var welcome: NSWindow?
+    var updates: NSWindow?
     private var shown: MenuBarState?
     private var bag = Set<AnyCancellable>()
 
@@ -92,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A click on the Dock icon (or opening Ember again) shows the dashboard, unless a window is already there.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        let windows = [dashboard, settings, welcome].compactMap { $0 }
+        let windows = [dashboard, settings, updates, welcome].compactMap { $0 }
         if windows.contains(where: \.isVisible) { return true }
         if let small = windows.first(where: \.isMiniaturized) { small.deminiaturize(nil) } else { showDashboard() }
         return false
