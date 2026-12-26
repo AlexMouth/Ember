@@ -327,49 +327,31 @@ The logo is regenerated with `swift scripts/make_icon.swift && ./scripts/make_ic
 
 <br>
 
+One folder per subject. [ARCHITECTURE.md](ARCHITECTURE.md) says how they work together and where to change what.
+
 | Path | Role |
 | --- | --- |
+| `Sources/Ember/App/` | start, menus, windows, Dock icon, keyboard shortcut, welcome, debug commands |
+| `Sources/Ember/MenuBar/` | menu bar flame and small window |
+| `Sources/Ember/Dashboard/` | main window: home, page of each AI, comparison |
+| `Sources/Ember/Settings/` | Settings window, one file per page |
+| `Sources/Ember/Search/` | search everywhere (⌘K) |
+| `Sources/Ember/Sessions/` | conversations: cards, history, titles, cost curve |
+| `Sources/Ember/Projects/` | project names, groups, budgets |
+| `Sources/Ember/Analyses/` | cache savings, cost per message and per tool, subscription value |
+| `Sources/Ember/Charts/` | spend charts |
+| `Sources/Ember/Quota/` | quota readings, projections and curves |
+| `Sources/Ember/Alerts/` | notifications: rules, sending, log, pause |
+| `Sources/Ember/Reports/` | summaries, PDF, CSV export, `summary.json` |
+| `Sources/Ember/Updates/` | built-in update (Ed25519 signature, rollback) |
+| `Sources/Ember/Store/` | shared state and refresh |
+| `Sources/Ember/Models/` | plain values used everywhere |
 | `Sources/Ember/Providers/` | per-agent readers and automatic discovery |
-| `Sources/Ember/Store.swift` | state, refresh, alerts |
-| `Sources/Ember/Notifier.swift` | sending notifications and small types used by the Store |
-| `Sources/Ember/MenuBarState.swift` | menu bar content |
-| `Sources/Ember/Filters.swift` | period and filters of the pages and the export, sorting and searching sessions |
-| `Sources/Ember/SessionNotes.swift` | conversation titles and the command to resume one |
-| `Sources/Ember/SavedView.swift` | page and period kept on close |
-| `Sources/Ember/Compare.swift` | comparison with the previous period |
-| `Sources/Ember/Projects.swift` | project names, told apart by their folder |
-| `Sources/Ember/ProjectBudgets.swift` | monthly budgets per project |
-| `Sources/Ember/WeekReport.swift` | weekly summary |
-| `Sources/Ember/UnusualDay.swift` | unusual-day alert |
-| `Sources/Ember/Hidden.swift` | hidden agents and projects |
-| `Sources/Ember/Export.swift` | CSV export |
-| `Sources/Ember/HotKey.swift` | global keyboard shortcut |
-| `Sources/Ember/Forecast.swift` | month projection by weekday and range |
-| `Sources/Ember/Quota.swift` | quota model and math (pace, projection) |
-| `Sources/Ember/LiveClaude.swift` | live Claude quota reading, with Claude Code |
-| `Sources/Ember/Design/` | colors, spacing, cards, collapsible sections, chart tooltip |
-| `Sources/Ember/QuotaViews.swift` | curves, cards, tooltips |
-| `Sources/Ember/SpendChart.swift` | spend chart (4 styles) |
-| `Sources/Ember/SpendHeatmap.swift` | spend calendar and each day's details |
-| `Sources/Ember/Rankings.swift` | model and project rankings, token breakdown |
-| `Sources/Ember/WeekChart.swift` | mini chart of the last 7 days |
-| `Sources/Ember/Components.swift` | tiles, sections, sessions and other shared pieces |
-| `Sources/Ember/MenuBarView.swift` | menu bar window |
-| `Sources/Ember/DashboardView.swift` | dashboard and navigation |
-| `Sources/Ember/Screens.swift` | overview and per-agent pages |
-| `Sources/Ember/SettingsView.swift` | Settings window and its shared pieces |
-| `Sources/Ember/SettingsGeneralPanes.swift` | Settings › General and Menu bar |
-| `Sources/Ember/SettingsAlertsPanes.swift` | Settings › Alerts and Claude account |
-| `Sources/Ember/SettingsDataPanes.swift` | Settings › Data and prices, Sources, About |
-| `Sources/Ember/Pricing.swift` | price resolution (custom, models.dev, built-in, family) |
-| `Sources/Ember/SpecialPrice.swift` | prices of long requests, fast mode, surcharges and redirected models |
-| `Sources/Ember/PriceRules.swift` | signed price rules: reading, checking and downloading |
-| `Sources/Ember/PriceBook.swift` | price history and download from models.dev |
-| `Sources/Ember/Updater.swift` | built-in update (Ed25519 signature, rollback) |
-| `Sources/Ember/ReleaseNotes.swift` | release notes shown before an update |
-| `Sources/Ember/Lang.swift` | the app's language (English or French) |
-| `Sources/Ember/Debug.swift` | `--dump`, `--live` and `--snapshot` |
-| `Tests/EmberTests/` | swift-testing tests, one file per area (prices, quota, reading, storage, updates…) |
+| `Sources/Ember/Pricing/` | price resolution, history and signed rules |
+| `Sources/Ember/Design/` | colors, spacing, cards, chart tooltip |
+| `Sources/Ember/Support/` | language, currency, dates, formats |
+| `Sources/Ember/Resources/` | built-in prices and price rules |
+| `Tests/EmberTests/` | swift-testing tests, in the same folders as the sources |
 
 </details>
 

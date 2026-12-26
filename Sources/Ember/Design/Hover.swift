@@ -1,0 +1,40 @@
+import Charts
+import SwiftUI
+
+final class HoverState: ObservableObject { @Published var date: Date? }
+
+/// Transparent layer over a chart that reports the date under the pointer.
+func hoverLayer(_ proxy: ChartProxy, _ hover: HoverState) -> some View {
+    GeometryReader { g in
+        Rectangle().fill(Color.clear).contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let loc):
+                    guard let pf = proxy.plotFrame else { return }
+                    hover.date = proxy.value(atX: loc.x - g[pf].origin.x, as: Date.self)
+                case .ended: hover.date = nil
+                }
+            }
+    }
+}
+
+struct HoverTip: View {
+    let lines: [(String, String)]
+    var title: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            ForEach(lines.indices, id: \.self) { i in
+                HStack(spacing: 10) {
+                    Text(lines[i].0).font(.caption2).foregroundStyle(.secondary)
+                    Spacer(minLength: 6)
+                    Text(lines[i].1).font(.caption.weight(.semibold).monospacedDigit())
+                }
+            }
+        }
+        .padding(8).frame(minWidth: 130)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+    }
+}

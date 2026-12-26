@@ -116,9 +116,4 @@ extension View {
 
     /// A figure that rolls to its new value instead of jumping, unless motion is reduced.
     func rollingNumber(_ value: String, amount: Double? = nil) -> some View { modifier(RollingNumber(value: value, amount: amount)) }
-
-    /// Groups nearby glass surfaces so they blend and render in one pass.
-    @ViewBuilder func glassGroup(spacing: CGFloat = 12) -> some View {
-        if #available(macOS 26, *) { GlassEffectContainer(spacing: spacing) { self } } else { self }
-    }
 }
