@@ -75,6 +75,8 @@ import Testing
         try await lab.run()
         #expect(lab.installed == "new")
         #expect(lab.opened == ["open -W APP"])
+        // The script ends as soon as the old version is renamed: the new one may still be erasing it.
+        for _ in 0..<50 where !lab.clean { try await Task.sleep(for: .milliseconds(100)) }
         #expect(lab.clean)
     }
 
