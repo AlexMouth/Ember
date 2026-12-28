@@ -79,7 +79,7 @@ enum Palette {
     static let cardLine = Tone(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.9, darkAlpha: 0.16)
     static let shadow = Tone(0x96545A, 0x05161F, lightAlpha: 0.28, darkAlpha: 0.45)
     /// A surface inside a card, or the row picked in a list.
-    static let inner = Tone(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.8, darkAlpha: 0.13)
+    static let inner = Tone(0xFFFFFF, 0xFFFFFF, lightAlpha: 0.8, darkAlpha: 0.10)
     static let track = Tone(0x623E5C, 0xFFFFFF, lightAlpha: 0.13, darkAlpha: 0.17)
     static let quiet = Tone(0xB9A5B4, 0xFFFFFF, darkAlpha: 0.34)
 
