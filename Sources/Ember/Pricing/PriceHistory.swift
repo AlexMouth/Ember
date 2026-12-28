@@ -64,7 +64,7 @@ struct PriceHistoryCard: View {
                 }
                 Text(tr("Ember applique chaque prix à partir de son jour : un changement ne modifie jamais le coût de ce qui a été fait avant.",
                         "Ember applies each price from its day on: a change never alters the cost of earlier usage."))
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
             })
         }
     }
@@ -80,14 +80,14 @@ struct PriceHistoryCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(modelName(c.model)).font(.callout.weight(.medium)).lineLimit(1).help(c.model)
                 Text(detail)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(c.spent > 0 ? signedMoney(c.effect) : "—").font(.callout.monospacedDigit().weight(.semibold))
                     .foregroundStyle(c.spent > 0 ? (up ? EmberTokens.Colors.danger : EmberTokens.Colors.success) : EmberTokens.Colors.muted)
                 Text(c.spent > 0 ? tr("sur \(money(c.spent)) dépensés depuis", "on \(money(c.spent)) spent since") : tr("pas utilisé depuis", "not used since"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
             }
         }
         .accessibilityElement(children: .combine)

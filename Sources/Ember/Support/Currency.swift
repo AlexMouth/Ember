@@ -67,7 +67,7 @@ struct CurrencySettings: View {
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 80)
                             .textFieldStyle(.roundedBorder)
                             .accessibilityLabel(tr("Euros pour un dollar", "Euros for one dollar"))
-                        Text("€").foregroundStyle(.secondary)
+                        Text("€").foregroundStyle(EmberTokens.Colors.muted)
                     }
                 }
             }

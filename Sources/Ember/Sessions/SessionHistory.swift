@@ -20,7 +20,7 @@ struct SessionHistory: View {
                     controls(search: period.count > 1 || list.isSearching, export: all)
                     if all.isEmpty {
                         Text(tr("Aucune session ne correspond à « \(list.query.trimmingCharacters(in: .whitespaces)) ».", "No session matches “\(list.query.trimmingCharacters(in: .whitespaces))”."))
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(EmberTokens.Colors.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(shown) { s in
@@ -29,7 +29,7 @@ struct SessionHistory: View {
                             pinButton(s, pinned: pins.contains(s.id))
                             if let command = SessionResume.command(s) { resumeButton(s, command) }
                         }
-                        if s.id != shown.last?.id { Divider() }
+                        if s.id != shown.last?.id { Hairline() }
                     }
                     if all.count > least {
                         let more = min(all.count - shown.count, ListLength.step)
@@ -44,7 +44,7 @@ struct SessionHistory: View {
                     }
                     Text(tr("Le coût et les tokens portent sur toute la session, même si elle dépasse la période choisie. Le modèle est celui du dernier message", "Cost and tokens cover the whole session, even if it goes beyond the chosen period. The model is the one of the last message")
                          + (ui.model == nil ? "." : tr(" : le filtre par modèle ne s'applique pas ici.", ": the model filter doesn't apply here.")))
-                        .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                        .font(.caption2).foregroundStyle(EmberTokens.Colors.faint).fixedSize(horizontal: false, vertical: true)
                 })
             }
         }
@@ -124,7 +124,7 @@ struct SessionHistory: View {
                     }
                     Text(s.shownTitle ?? s.projectTitle).font(.callout.weight(.medium)).lineLimit(1).help(s.shownTitle ?? "")
                     if let project = s.projectBesideTitle {
-                        Text(project).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160, alignment: .leading).fixedSize()
+                        Text(project).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160, alignment: .leading).fixedSize()
                     }
                 }
                 HStack(spacing: 10) {
@@ -134,9 +134,9 @@ struct SessionHistory: View {
                         .accessibilityLabel(tr("Temps actif : ", "Active time: ") + durationText(s.active))
                     Label(compact(s.tokens), systemImage: "circle.grid.2x2").fixedSize()
                         .accessibilityLabel(compact(s.tokens) + " tokens")
-                    Text(modelName(s.model)).lineLimit(1).foregroundStyle(.tertiary).help(s.model)
+                    Text(modelName(s.model)).lineLimit(1).foregroundStyle(EmberTokens.Colors.faint).help(s.model)
                 }
-                .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted).labelStyle(.titleAndIcon)
             }
             .frame(maxWidth: .infinity, alignment: .leading)  // a Spacer would take half of the width from the title
             Text(money(s.cost)).fixedSize().font(.callout.weight(.semibold)).monospacedDigit()

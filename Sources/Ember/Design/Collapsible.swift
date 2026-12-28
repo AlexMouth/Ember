@@ -32,7 +32,7 @@ struct CollapsibleSection<Header: View, Content: View>: View {
             HStack(spacing: 8) {
                 header()
                 Button(action: toggle) {
-                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").font(.caption.weight(.semibold)).foregroundStyle(EmberTokens.Colors.muted)
                         .rotationEffect(.degrees(folded ? -90 : 0))
                         .frame(width: 20, height: 20).contentShape(Rectangle())
                 }

@@ -70,7 +70,7 @@ extension View {
             Button(tr("Descendre", "Move down"), systemImage: "arrow.down") {
                 var l = current; l.move(card, by: 1); layout.wrappedValue = l.text
             }.disabled(!current.canMove(card, by: 1))
-            Divider()
+            Hairline()
             Button(tr("Masquer cette carte", "Hide this card"), systemImage: "eye.slash") {
                 var l = current; l.hidden.insert(card); layout.wrappedValue = l.text
             }
@@ -84,10 +84,10 @@ struct HiddenCardsBar: View {
     let showAll: () -> Void
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "eye.slash").foregroundStyle(.secondary)
+            Image(systemName: "eye.slash").foregroundStyle(EmberTokens.Colors.muted)
             Text(hidden.count == 1 ? tr("1 carte masquée : ", "1 hidden card: ") : tr("\(hidden.count) cartes masquées : ", "\(hidden.count) hidden cards: "))
-                .foregroundStyle(.secondary)
-                + Text(hidden.map(\.title).joined(separator: ", ")).foregroundStyle(.secondary)
+                .foregroundStyle(EmberTokens.Colors.muted)
+                + Text(hidden.map(\.title).joined(separator: ", ")).foregroundStyle(EmberTokens.Colors.muted)
             Spacer()
             Button(tr("Tout réafficher", "Show all"), action: showAll).emberSoft()
         }

@@ -121,10 +121,10 @@ struct MonthGoalGroup: View {
             if store.monthGoal > 0 {
                 if let goal = store.monthGoalStatus {
                     Text(tr("Cible : \(money(goal.target)) ce mois-ci (mois dernier : \(money(goal.lastMonth))).", "Target: \(money(goal.target)) this month (last month: \(money(goal.lastMonth)))."))
-                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 10)
+                        .font(.caption).foregroundStyle(EmberTokens.Colors.muted).padding(.horizontal, 14).padding(.vertical, 10)
                 } else {
                     Text(tr("Pas encore de mois dernier complet : l'objectif s'affichera le mois prochain.", "No full last month yet: the goal will show next month."))
-                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 10)
+                        .font(.caption).foregroundStyle(EmberTokens.Colors.muted).padding(.horizontal, 14).padding(.vertical, 10)
                 }
             }
         }

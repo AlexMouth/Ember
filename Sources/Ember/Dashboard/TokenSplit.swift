@@ -35,7 +35,7 @@ struct TokenSplitView: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(tr("Tokens · nombre exact", "Tokens · exact count").uppercased())
-                    .font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(.secondary)
+                    .font(.caption2.weight(.semibold)).tracking(0.6).foregroundStyle(EmberTokens.Colors.muted)
                 Text(exact(split.total)).font(.ember(26))
                     .monospacedDigit().tracking(-0.5).lineLimit(1)
             }
@@ -44,10 +44,10 @@ struct TokenSplitView: View {
                 ForEach(split.parts, id: \.name) { p in
                     HStack(spacing: 8) {
                         Circle().fill(p.color).frame(width: 8, height: 8)
-                        Text(p.name).font(.callout).foregroundStyle(.secondary)
+                        Text(p.name).font(.callout).foregroundStyle(EmberTokens.Colors.muted)
                         Spacer(minLength: 16)
                         Text(exact(p.value)).font(.callout.weight(.semibold)).monospacedDigit()
-                        Text(share(p.value)).font(.caption).foregroundStyle(.tertiary).monospacedDigit()
+                        Text(share(p.value)).font(.caption).foregroundStyle(EmberTokens.Colors.faint).monospacedDigit()
                             .frame(width: 46, alignment: .trailing)
                     }
                     .accessibilityElement(children: .combine)

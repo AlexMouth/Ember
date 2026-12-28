@@ -55,7 +55,7 @@ struct ClaudePane: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(EmberTokens.Typography.cardTitle)
-                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.callout).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 if let problem = store.liveProblem {
                     HStack {
                         Button(problem.fixTitle) { problem.fix() }.emberProminent().tint(EmberTokens.Colors.accent)

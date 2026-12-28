@@ -64,7 +64,7 @@ struct ChartStat: View {
     var tint: Color = .primary
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
             Text(value)
                 .font(.ember(big ? 24 : 16, bold: !big))
                 .monospacedDigit().foregroundStyle(tint)
@@ -162,7 +162,7 @@ struct SpendChart: View {
     }
 
     func deltaText(_ cur: Double, _ avg: Double) -> (String, Color) {
-        guard avg > 0 else { return ("—", .secondary) }
+        guard avg > 0 else { return ("—", EmberTokens.Colors.muted) }
         let d = (cur - avg) / avg * 100
         return ((String(format: "%@%.0f", d >= 0 ? "+" : "−", abs(d)) + Lang.percent), d > 25 ? EmberTokens.Colors.danger : d < -25 ? EmberTokens.Colors.success : .primary)
     }
@@ -208,7 +208,7 @@ struct SpendChart: View {
     }
 
     var empty: some View {
-        Text(tr("Aucune donnée sur cette période.", "No data for this period.")).foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 160)
+        Text(tr("Aucune donnée sur cette période.", "No data for this period.")).foregroundStyle(EmberTokens.Colors.muted).frame(maxWidth: .infinity, minHeight: 160)
     }
 
     // MARK: 1. stacked bars + average
@@ -252,6 +252,7 @@ struct SpendChart: View {
             .chartForegroundStyleScale(domain: series.map(\.0), range: series.map(\.1))
             .chartLegend(.hidden)
             .chartYAxis { quietAxis }
+            .chartXAxis { AxisMarks(preset: .aligned, values: .automatic(desiredCount: 5)) { _ in AxisValueLabel().foregroundStyle(EmberTokens.Colors.muted) } }
             .chartOverlay { proxy in
                 ChartTipLayer(proxy: proxy, picked: $hover.date, snap: { bucket($0, in: pts) }, tip: { bucketTip($0, pts) })
             }
@@ -372,7 +373,7 @@ struct SpendChart: View {
             }
             .frame(height: 220)
             if unit != .day && rows.count < (t.isEmpty ? 0 : spanCount(t)) {
-                Text(tr("Les périodes sans dépense sont repliées.", "Periods with no spend are folded away.")).font(.caption).foregroundStyle(.tertiary)
+                Text(tr("Les périodes sans dépense sont repliées.", "Periods with no spend are folded away.")).font(.caption).foregroundStyle(EmberTokens.Colors.faint)
             }
         }
     }
@@ -437,7 +438,7 @@ struct SpendChart: View {
                     .foregroundStyle(EmberTokens.Colors.danger.opacity(0.7))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 4]))
                     .annotation(position: .top, alignment: .leading) {
-                        Text("budget " + money(budget)).font(.caption2).foregroundStyle(.secondary)
+                        Text("budget " + money(budget)).font(.caption2).foregroundStyle(EmberTokens.Colors.muted)
                     }
             }
             if let d = sel.day {
@@ -484,7 +485,7 @@ struct SpendChart: View {
             Path { p in p.move(to: CGPoint(x: 0, y: 1)); p.addLine(to: CGPoint(x: 14, y: 1)) }
                 .stroke(c, style: StrokeStyle(lineWidth: 2, dash: dashed ? [3, 2] : []))
                 .frame(width: 14, height: 2)
-            Text(t).font(.caption).foregroundStyle(.secondary)
+            Text(t).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
         }
     }
 
@@ -529,7 +530,7 @@ struct FlowLegend: View {
             ForEach(items, id: \.name) { i in
                 HStack(spacing: 6) {
                     Circle().fill(i.color).frame(width: 9, height: 9)
-                    Text(i.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(i.name).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).truncationMode(.middle)
                     Text(i.value).monospacedDigit().lineLimit(1).fixedSize()
                 }
                 .font(.callout)

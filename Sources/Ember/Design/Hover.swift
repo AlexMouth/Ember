@@ -23,10 +23,10 @@ struct HoverTip: View {
     var title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(EmberTokens.Colors.muted)
             ForEach(lines.indices, id: \.self) { i in
                 HStack(spacing: 10) {
-                    Text(lines[i].0).font(.caption2).foregroundStyle(.secondary)
+                    Text(lines[i].0).font(.caption2).foregroundStyle(EmberTokens.Colors.muted)
                     Spacer(minLength: 6)
                     Text(lines[i].1).font(.caption.weight(.semibold).monospacedDigit())
                 }

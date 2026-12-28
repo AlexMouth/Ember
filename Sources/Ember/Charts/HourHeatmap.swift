@@ -81,7 +81,7 @@ struct HourHeatmapCard: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(Self.verdict(day: long[peak.day], hour: peak.hour)).font(EmberTokens.Typography.verdict).tracking(-0.4)
                             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                        Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.callout).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                     }
                     map
                 }
@@ -93,7 +93,7 @@ struct HourHeatmapCard: View {
                                       "Peak: \(long[grid.dearestDay]) around \(hourName(grid.dearestHour))"), fold: "hours") {
                     AnyView(VStack(alignment: .leading, spacing: 14) {
                         map
-                        Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        Text(detail).font(.callout).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                     })
                 }
             }
@@ -110,7 +110,7 @@ struct HourHeatmapCard: View {
         return VStack(alignment: .leading, spacing: 4) {
             ForEach(0..<7, id: \.self) { d in
                 HStack(spacing: 4) {
-                    Text(days[d]).font(.caption).foregroundStyle(.secondary).frame(width: 36, alignment: .leading)
+                    Text(days[d]).font(.caption).foregroundStyle(EmberTokens.Colors.muted).frame(width: 36, alignment: .leading)
                     ForEach(0..<24, id: \.self) { h in
                         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
                         shape.fill(fill(grid.cells[d][h]))
@@ -124,7 +124,7 @@ struct HourHeatmapCard: View {
                 Color.clear.frame(width: 36, height: 1)
                 ForEach(0..<24, id: \.self) { h in
                     Text(h % 3 == 0 ? hourName(h) : "")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize()
+                        .font(.caption).foregroundStyle(EmberTokens.Colors.muted).fixedSize()
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }

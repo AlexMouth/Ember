@@ -36,7 +36,7 @@ struct PriceNotice: View {
                     }
                     if !gaps.approximate.isEmpty {
                         Label(tr("Prix approchés, d'après un modèle de la même famille : ", "Approximate prices, based on a model from the same family: ") + gaps.approximate.joined(separator: ", ") + ".",
-                              systemImage: "equal.circle").foregroundStyle(.secondary)
+                              systemImage: "equal.circle").foregroundStyle(EmberTokens.Colors.muted)
                     }
                 }
                 .font(.callout).fixedSize(horizontal: false, vertical: true)

@@ -80,10 +80,10 @@ struct ProjectWeeksCard: View {
                     Text(tr("Sem. dernière", "Last week")).frame(width: 90, alignment: .trailing)
                     Text(tr("vs habitude", "vs usual")).frame(width: 70, alignment: .trailing)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 ForEach(rows) { row in line(row, top: top) }
                 Text(tr("Barre claire : semaine en cours. « Habitude » : moyenne des 4 semaines d'avant.", "Light bar: week in progress. “Usual”: average of the 4 weeks before."))
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption2).foregroundStyle(EmberTokens.Colors.faint)
             })
         }
     }
@@ -105,9 +105,9 @@ struct ProjectWeeksCard: View {
 
     /// Red when a project costs clearly more than usual, green when clearly less.
     func tint(_ row: ProjectWeeks.Row) -> Color {
-        guard let usual = row.usual else { return .secondary }
+        guard let usual = row.usual else { return EmberTokens.Colors.muted }
         let r = row.lastWeek / usual
-        return r >= 1.25 ? EmberTokens.Colors.danger : r <= 0.75 ? EmberTokens.Colors.success : .secondary
+        return r >= 1.25 ? EmberTokens.Colors.danger : r <= 0.75 ? EmberTokens.Colors.success : EmberTokens.Colors.muted
     }
 
     func bars(_ row: ProjectWeeks.Row, top: Double) -> some View {

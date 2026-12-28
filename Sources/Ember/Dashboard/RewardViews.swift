@@ -21,7 +21,7 @@ struct BadgeRows: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(family)).font(.callout.weight(.medium))
-                Text(nextText(row)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Text(nextText(row)).font(.caption).foregroundStyle(EmberTokens.Colors.muted).monospacedDigit()
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -130,7 +130,7 @@ struct MonthWinBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(tr("Mois réussi !", "Month won!")).font(EmberTokens.Typography.cardTitle)
                 Text(tr("Objectif tenu en \(Day.date(win.month + "-01").map(monthName) ?? win.month).", "Goal met in \(Day.date(win.month + "-01").map(monthName) ?? win.month)."))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(EmberTokens.Colors.muted)
             }
             Spacer()
         }

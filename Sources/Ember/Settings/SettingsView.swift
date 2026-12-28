@@ -53,9 +53,9 @@ struct SettingsView: View {
 
     private var hiddenNote: some View {
         HStack(spacing: 8) {
-            Image(systemName: "slider.horizontal.3").foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: "slider.horizontal.3").foregroundStyle(EmberTokens.Colors.muted).accessibilityHidden(true)
             Text(tr("D'autres réglages sont cachés sur cette page.", "More settings are hidden on this page."))
-                .font(.callout).foregroundStyle(.secondary)
+                .font(.callout).foregroundStyle(EmberTokens.Colors.muted)
             Spacer(minLength: 8)
             Button(tr("Tout afficher", "Show all")) { advanced = true }
         }
@@ -66,7 +66,7 @@ struct SettingsView: View {
         HStack(alignment: .bottom, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(p.title).font(EmberTokens.Typography.verdict).tracking(-0.4).accessibilityAddTraits(.isHeader)
-                Text(p.subtitle).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(p.subtitle).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             PillPicker(title: tr("Réglages affichés", "Settings shown"), options: [false, true], selection: $advanced, compact: true) {

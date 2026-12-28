@@ -91,7 +91,7 @@ struct DataPane: View {
                 ProgressView(tr("Lecture des journaux…", "Reading logs…")).controlSize(.small)
                     .frame(maxWidth: .infinity).padding(20)
             } else if rows.isEmpty {
-                Text(tr("Aucune consommation sur cette période.", "No usage in this period.")).foregroundStyle(.secondary)
+                Text(tr("Aucune consommation sur cette période.", "No usage in this period.")).foregroundStyle(EmberTokens.Colors.muted)
                     .frame(maxWidth: .infinity).padding(20)
             } else {
                 priceTable(rows)
@@ -183,7 +183,7 @@ struct DataPane: View {
     private func tile(_ value: String, _ label: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(.ember(22)).monospacedDigit().foregroundStyle(color == .primary ? EmberTokens.Colors.ink : color)
-            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(label).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -197,10 +197,10 @@ struct DataPane: View {
                 Text(tr("Modèle", "Model")).gridColumnAlignment(.leading)
                 Text(tr("Entrée", "Input")); Text(tr("Sortie", "Output")); Text(tr("Cache lu", "Cache read")); Text(tr("Cache écrit", "Cache write")); Text(allTime ? tr("Coût", "Cost") : tr("Coût 30 j", "Cost 30d"))
             }
-            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            .font(.caption.weight(.medium)).foregroundStyle(EmberTokens.Colors.muted)
             .padding(.vertical, 8)
             ForEach(rows) { r in
-                Divider().gridCellUnsizedAxes(.horizontal)
+                Hairline().gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
@@ -224,7 +224,7 @@ struct DataPane: View {
                     .frame(width: w, alignment: .trailing)
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(money(r.cost)).font(.callout.weight(.semibold))
-                        Text(compact(r.tokens) + " tok").font(.caption).foregroundStyle(.secondary)
+                        Text(compact(r.tokens) + " tok").font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     }
                     .frame(width: 70, alignment: .trailing)
                 }
@@ -238,7 +238,7 @@ struct DataPane: View {
 
     private func price(_ v: Double?) -> some View {
         Text(v.map(perMillion) ?? "—").font(.callout)
-            .foregroundStyle(v == nil ? .tertiary : .primary)
+            .foregroundStyle(v == nil ? EmberTokens.Colors.faint : EmberTokens.Colors.ink)
             .help(tr("USD par million de tokens", "USD per million tokens"))
     }
 }

@@ -161,9 +161,9 @@ struct QuietDaysCard: View {
                 HStack(spacing: 14) {
                     legend(.active); legend(.quiet)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 if let rewards {
-                    Divider()
+                    Hairline()
                     BadgeRows(state: rewards)
                 }
             })

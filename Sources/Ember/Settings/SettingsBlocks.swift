@@ -19,7 +19,7 @@ struct SettingsGroup<Content: View, Accessory: View>: View {
             }
             _VariadicView.Tree(Divided()) { content }.padding(.horizontal, 8)
             if let footer {
-                Text(footer).font(.caption).foregroundStyle(.secondary)
+                Text(footer).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 10)
             }
@@ -35,7 +35,7 @@ struct SettingsGroup<Content: View, Accessory: View>: View {
             VStack(spacing: 0) {
                 ForEach(children) { child in
                     child
-                    if child.id != last { Rectangle().fill(EmberTokens.Colors.divider).frame(height: 1).padding(.horizontal, 14).accessibilityHidden(true) }
+                    if child.id != last { Hairline().padding(.horizontal, 14) }
                 }
             }
         }
@@ -65,7 +65,7 @@ struct SettingsRow<Control: View>: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).fontWeight(.medium)
                 if let detail {
-                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.caption).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 16)

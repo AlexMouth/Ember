@@ -101,7 +101,7 @@ struct MonthCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(money(spent)).font(.ember(32)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).rollingNumber(money(spent), amount: spent)
                     Text(budget > 0 ? tr("sur \(money(budget))", "of \(money(budget))") : tr("prévu : \(money(end))", "expected: \(money(end))"))
-                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.callout).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1)
                 }
                 LevelBar(value: spent / whole, colors: over ? EmberTokens.Colors.hotGauge : EmberTokens.Colors.gauge,
                          mark: budget > 0 ? min(end / whole, 1) : nil, height: 11)
@@ -110,7 +110,7 @@ struct MonthCard: View {
                     .font(.callout).foregroundStyle(over ? EmberTokens.Colors.danger : EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 if forecast.hasRange {
                     Text(tr("Fin de mois probable : entre \(money(forecast.low)) et \(money(forecast.high)).", "Likely month end: between \(money(forecast.low)) and \(money(forecast.high))."))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.caption).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 }
             })
         }

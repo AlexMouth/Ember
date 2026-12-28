@@ -121,7 +121,7 @@ struct QuotaChart: View {
                 AxisValueLabel(anchor: .topTrailing) { Text("reset").font(.caption.weight(.semibold)).foregroundStyle(EmberTokens.Colors.muted) }
             }
         }
-        .frame(height: height)
+        .frame(minHeight: height, idealHeight: height, maxHeight: .infinity)  // taller beside a taller card
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("Évolution du quota restant", "Remaining quota over time"))
         .accessibilityValue(accessibilitySummary)

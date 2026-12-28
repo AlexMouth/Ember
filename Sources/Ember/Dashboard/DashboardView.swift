@@ -29,7 +29,7 @@ struct DashboardView: View {
                 .ignoresSafeArea(edges: .top)  // the window's buttons sit on the card
             VStack(spacing: 0) {
                 header.padding(.horizontal, pagePadding).padding(.top, 2).padding(.bottom, 10)
-                if SnapshotMode.on { page.frame(maxHeight: .infinity, alignment: .top) } else { ScrollView { page } }
+                if SnapshotMode.on { page.fixedSize(horizontal: false, vertical: true).frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped() } else { ScrollView { page } }
             }
         }
         .emberInk()
@@ -84,7 +84,7 @@ struct DashboardView: View {
                 }
                 MonthPDFMenu { Text(tr("Rapport PDF du mois", "Monthly PDF report")) }
             } label: { Image(systemName: "square.and.arrow.up") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(EmberTokens.Colors.ink)
                 .modifier(SquareTile())
                 .help(tr("Exporter", "Export")).accessibilityLabel(tr("Exporter", "Export"))
         }
@@ -150,7 +150,7 @@ struct DashboardView: View {
     }
 
     private func heading(_ text: String) -> some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 4)
+        Text(text).font(.callout).foregroundStyle(EmberTokens.Colors.muted).padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 4)
             .accessibilityAddTraits(.isHeader)
     }
 

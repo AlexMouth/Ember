@@ -80,16 +80,16 @@ struct AlertsPane: View {
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(tr("Ce mois-ci", "This month")).foregroundStyle(.secondary)
+                            Text(tr("Ce mois-ci", "This month")).foregroundStyle(EmberTokens.Colors.muted)
                             Spacer()
                             Text(money(spent)).font(.ember(22)).monospacedDigit()
-                            if budget > 0 { Text(tr("sur \(money(budget))", "of \(money(budget))")).foregroundStyle(.secondary) }
+                            if budget > 0 { Text(tr("sur \(money(budget))", "of \(money(budget))")).foregroundStyle(EmberTokens.Colors.muted) }
                         }
                         if budget > 0 {
                             let f = min(spent / budget, 1)
                             ProgressView(value: f).tint(f >= 1 ? EmberTokens.Colors.danger : f >= 0.8 ? EmberTokens.Colors.warning : EmberTokens.Colors.success)
                         }
-                        Text(tr("Projection en fin de mois : \(money(store.monthProjection))", "Month-end projection: \(money(store.monthProjection))") + forecastRange).font(.caption).foregroundStyle(.secondary)
+                        Text(tr("Projection en fin de mois : \(money(store.monthProjection))", "Month-end projection: \(money(store.monthProjection))") + forecastRange).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     SettingsRow(symbol: "chart.line.uptrend.xyaxis", title: tr("Prévenir si le budget risque d'être dépassé", "Warn if the budget may be exceeded")) {
@@ -262,14 +262,14 @@ struct FoldSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.easeInOut(duration: 0.2)) { flags.toggle(section) } } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: section.symbol).foregroundStyle(.secondary).frame(width: 20)
+                    Image(systemName: section.symbol).foregroundStyle(EmberTokens.Colors.muted).frame(width: 20)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(section.title).font(EmberTokens.Typography.cardTitle)
-                        Text(store.summary(of: section)).font(.caption).foregroundStyle(.secondary)
+                        Text(store.summary(of: section)).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 16)
-                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(EmberTokens.Colors.muted)
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .padding(.horizontal, 22).padding(.vertical, 14)

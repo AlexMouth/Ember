@@ -23,10 +23,10 @@ struct LiveSessions: View {
                 Spacer()
                 if let rate, rate > 0 {
                     Label(cents(rate) + tr(" /min", "/min"), systemImage: "speedometer").labelStyle(.titleAndIcon)
-                        .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(EmberTokens.Colors.muted)
                         .help(tr("Ce que coûtent ces sessions ensemble, par minute, sur les 10 dernières minutes.", "What these sessions cost together, per minute, over the last 10 minutes."))
                 }
-                Text(money(sessions.reduce(0) { $0 + $1.cost })).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                Text(money(sessions.reduce(0) { $0 + $1.cost })).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(EmberTokens.Colors.muted)
                     .help(tr("Coût total des sessions en cours", "Total cost of the current sessions"))
             }
             .accessibilityElement(children: .combine)
@@ -35,7 +35,7 @@ struct LiveSessions: View {
             if sessions.count > Self.shown {
                 let more = sessions.count - Self.shown
                 Text(more == 1 ? tr("+ 1 autre", "+ 1 more") : tr("+ \(more) autres", "+ \(more) more"))
-                    .font(.caption).foregroundStyle(.tertiary)
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.faint)
             }
         }
         .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading).emberCard()
@@ -48,8 +48,8 @@ struct LiveSessions: View {
                 .help(name)
             Text(s.projectTitle).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 6)
-            Text(modelName(s.model)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            Text(durationText(s.active)).font(.caption).foregroundStyle(.tertiary).lineLimit(1).fixedSize()
+            Text(modelName(s.model)).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).truncationMode(.middle)
+            Text(durationText(s.active)).font(.caption).foregroundStyle(EmberTokens.Colors.faint).lineLimit(1).fixedSize()
                 .help(tr("Temps actif, sans les pauses de 10 min ou plus.", "Active time, without breaks of 10 min or more."))
             Text(money(s.cost)).font(.callout.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
                 .frame(minWidth: 52, alignment: .trailing)

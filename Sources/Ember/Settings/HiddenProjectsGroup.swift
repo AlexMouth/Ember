@@ -12,7 +12,7 @@ struct HiddenProjectsGroup: View {
         let shown = sorted.prefix(max(list.count, store.hidden.projects.count))
         SettingsGroup(tr("Projets affichés", "Shown projects")) {
             if sorted.isEmpty {
-                Text(tr("Aucun projet pour l'instant.", "No project yet.")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
+                Text(tr("Aucun projet pour l'instant.", "No project yet.")).foregroundStyle(EmberTokens.Colors.muted).frame(maxWidth: .infinity).padding(14)
             }
             ForEach(shown, id: \.key) { p in
                 SettingsRow(symbol: "folder", title: p.name) {

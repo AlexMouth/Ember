@@ -41,8 +41,8 @@ struct UpdateCheckView: View {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(text.title).font(EmberTokens.Typography.cardTitle).accessibilityAddTraits(.isHeader)
-                    Text(text.detail).font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                    if let warning = up.warning { Text(warning).font(.caption).foregroundStyle(.secondary) }
+                    Text(text.detail).font(.callout).foregroundStyle(EmberTokens.Colors.muted).monospacedDigit()
+                    if let warning = up.warning { Text(warning).font(.caption).foregroundStyle(EmberTokens.Colors.muted) }
                     progress.padding(.top, 4)
                 }
                 .fixedSize(horizontal: false, vertical: true)

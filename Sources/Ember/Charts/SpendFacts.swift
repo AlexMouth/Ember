@@ -89,7 +89,7 @@ struct SpendHeader: View {
         ForEach(spend.facts, id: \.title) { f in
             FactHover(split: f.tokens) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(f.title).font(.caption).foregroundStyle(.secondary)
+                    Text(f.title).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     Text(f.value).font(.ember(17)).monospacedDigit().rollingNumber(f.value, amount: f.amount)
                 }
                 .lineLimit(1).fixedSize()

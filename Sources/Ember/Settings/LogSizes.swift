@@ -87,7 +87,7 @@ struct LogSizeLine: View {
         if let f = sizes.found[provider] {
             HStack(spacing: 6) {
                 Label(tr("Journaux : \(LogSize.text(f.bytes))", "Logs: \(LogSize.text(f.bytes))"), systemImage: "internaldrive")
-                    .foregroundStyle(.secondary).monospacedDigit()
+                    .foregroundStyle(EmberTokens.Colors.muted).monospacedDigit()
                 Button(tr("Ouvrir le dossier", "Open folder")) { LogSize.show(f.path) }
                     .buttonStyle(.link)
                     .help(tr("Montre ces fichiers dans le Finder. Ember ne supprime rien.", "Shows these files in the Finder. Ember deletes nothing."))

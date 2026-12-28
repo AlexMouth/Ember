@@ -117,7 +117,7 @@ struct SubscriptionValueCard: View {
 
     private func fact(_ title: String, _ v: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
             Text(v).font(.ember(22)).monospacedDigit()
         }
     }

@@ -11,7 +11,7 @@ struct QuotaHero: View {
             ArcGauge(left: face.left, pace: face.pace, colors: gaugeColors(for: pid, hot: face.verdict.mood == .fast), guess: face.verdict.mood == .guess, width: 190)
             Text(face.verdict.title).font(.ember(18)).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
-            Text(face.verdict.detail).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(face.verdict.detail).font(.callout).foregroundStyle(EmberTokens.Colors.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 3)
         }
         .frame(maxWidth: .infinity).padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 4)
@@ -150,7 +150,7 @@ struct QuotaLines: View {
     private var more: some View {
         let n = quotas.hidden.count, names = quotas.hidden.map(store.providerName).joined(separator: ", ")
         return Button(action: openDashboard) {
-            Text(tr("et \(n) autre\(n > 1 ? "s" : "") IA", "and \(n) more")).font(.callout).foregroundStyle(.secondary)
+            Text(tr("et \(n) autre\(n > 1 ? "s" : "") IA", "and \(n) more")).font(.callout).foregroundStyle(EmberTokens.Colors.muted)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(names)

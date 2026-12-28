@@ -35,7 +35,7 @@ struct WeekChart: View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(day.map { Self.name($0.date) } ?? (today == nil ? tr("7 derniers jours", "Last 7 days") : tr("Aujourd'hui", "Today")))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).minimumScaleFactor(0.8)
                 Text(money(shown)).font(.ember(24)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .rollingNumber(money(shown), amount: shown)
                 if let note, day == nil, today != nil {

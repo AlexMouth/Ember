@@ -1,5 +1,10 @@
 import SwiftUI
 
+/// The thin line between two rows. The system's own takes the colour of the text, too strong here.
+struct Hairline: View {
+    var body: some View { Rectangle().fill(EmberTokens.Colors.divider).frame(height: 1).accessibilityHidden(true) }
+}
+
 struct Section_: View {
     let title: String
     var trailing: String = ""

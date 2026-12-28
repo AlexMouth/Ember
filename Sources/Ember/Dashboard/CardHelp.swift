@@ -112,7 +112,7 @@ struct HelpButton: View {
 
     var body: some View {
         Button { shown.on.toggle() } label: {
-            Image(systemName: "questionmark.circle").font(.callout).foregroundStyle(.tertiary)
+            Image(systemName: "questionmark.circle").font(.callout).foregroundStyle(EmberTokens.Colors.faint)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

@@ -80,9 +80,9 @@ struct MenuBarView: View {
                 let month = store.filtered(.month)
                 rule
                 HStack {
-                    Text(tr("30 jours", "30 days")).foregroundStyle(.secondary)
+                    Text(tr("30 jours", "30 days")).foregroundStyle(EmberTokens.Colors.muted)
                     Spacer()
-                    Text(compact(store.totalTokens(month)) + " tokens").foregroundStyle(.secondary)
+                    Text(compact(store.totalTokens(month)) + " tokens").foregroundStyle(EmberTokens.Colors.muted)
                     Text(money(store.totalCost(month))).fontWeight(.semibold).frame(minWidth: 70, alignment: .trailing)
                 }
                 .font(.callout).monospacedDigit().accessibilityElement(children: .combine)
@@ -167,7 +167,7 @@ struct PopoverSessions: View {
                     Spacer()
                     if let rate = store.parallelRate(sessions), rate > 0 { Text(tr("ensemble, ", "together, ") + cents(rate) + tr(" /min", "/min")) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 .help(tr("Ce que coûtent ces sessions ensemble, par minute, sur les 10 dernières minutes.", "What these sessions cost together, per minute, over the last 10 minutes."))
             }
             if sessions.count == 1, LongConversation.isLong(sessions[0], limit: longLimit) { LongConversationHint(s: sessions[0]) }

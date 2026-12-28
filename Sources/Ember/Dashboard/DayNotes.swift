@@ -106,7 +106,7 @@ struct DayNotesGroup: View {
             DayNoteButton()
         } content: {
             if notes.isEmpty {
-                Text(tr("Aucune note.", "No note.")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
+                Text(tr("Aucune note.", "No note.")).foregroundStyle(EmberTokens.Colors.muted).frame(maxWidth: .infinity).padding(14)
             }
             ForEach(shown, id: \.key) { n in
                 SettingsRow(symbol: "note.text", title: n.value, detail: Day.date(n.key).map { $0.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Lang.locale)) } ?? n.key) {

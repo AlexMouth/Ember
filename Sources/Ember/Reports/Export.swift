@@ -29,7 +29,7 @@ struct ExportSheet: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(tr("Exporter en CSV", "Export to CSV")).font(.ember(22))
                 Text(tr("Une ligne par jour, agent, modèle et projet, avec les tokens et le coût. Le chemin des projets n'est pas exporté.", "One row per day, agent, model and project, with tokens and cost. Project paths aren't exported."))
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
             }
             Form {
                 Picker(tr("Période", "Period"), selection: $options.period.range) {
@@ -43,11 +43,11 @@ struct ExportSheet: View {
                 choice(tr("Projet", "Project"), all: tr("Tous", "All"), $options.project, values(\.projectKey), { projects[$0] ?? store.projectName($0) })
             }
             Text(tr("Pour Codex, la colonne « messages » compte les relevés d'usage, pas les messages.", "For Codex, the “messages” column counts usage records, not messages."))
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Text(rows.isEmpty ? tr("Aucun usage pour ces choix.", "No usage for these choices.")
                      : tr("\(rows.count) ligne\(rows.count > 1 ? "s" : "") · \(money(store.totalCost(rows)))", "\(rows.count) row\(rows.count > 1 ? "s" : "") · \(money(store.totalCost(rows)))"))
-                    .font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.callout).foregroundStyle(EmberTokens.Colors.muted).monospacedDigit()
                 Spacer()
                 Button(tr("Annuler", "Cancel"), role: .cancel, action: close).emberSoft().keyboardShortcut(.cancelAction)
                 Button(tr("Exporter…", "Export…")) { if store.export(rows) { close() } }.emberProminent()

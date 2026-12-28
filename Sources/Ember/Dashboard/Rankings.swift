@@ -61,7 +61,7 @@ struct RankingCard: View {
         let shown = rows.enumerated().filter { ex.open || $0.offset < limit || $0.element.key == selection.wrappedValue }.map(\.element)
         return Section_(title: title, trailing: rows.isEmpty ? "" : "\(rows.count)", fold: name == nil ? "models" : "projects") {
             AnyView(VStack(alignment: .leading, spacing: 4) {
-                if rows.isEmpty { Text(tr("Aucune donnée.", "No data.")).foregroundStyle(.secondary) }
+                if rows.isEmpty { Text(tr("Aucune donnée.", "No data.")).foregroundStyle(EmberTokens.Colors.muted) }
                 ForEach(shown, id: \.key) { row in
                     let picked = row.key == selection.wrappedValue
                     Button { selection.wrappedValue = picked ? nil : row.key } label: {
@@ -77,7 +77,7 @@ struct RankingCard: View {
                     Button { withAnimation(reduceMotion ? nil : .snappy) { ex.open.toggle() } } label: {
                         Text(ex.open ? tr("Afficher moins", "Show less") : tr("Afficher \(rows.count - shown.count) de plus", "Show \(rows.count - shown.count) more"))
                     }
-                    .emberSoft().controlSize(.small).padding(.top, 6)
+                    .emberSoft().controlSize(.small).padding(.top, 6).padding(.leading, 8)
                 }
             }
             .padding(.horizontal, -8))
@@ -94,7 +94,7 @@ struct RankingCard: View {
                 Spacer(minLength: 8)
                 if let t = times[r.key] {
                     let text = t >= 60 ? durationText(t) : "<1 min"
-                    Text(text).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                    Text(text).font(.caption.monospacedDigit()).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).fixedSize()
                         .help(tr("Temps actif avec l'IA", "Active time with the AI"))
                         .accessibilityLabel(tr("temps actif \(text)", "active time \(text)"))
                 }
@@ -126,7 +126,7 @@ struct TokenBreakdown: View {
                         HStack(spacing: 8) {
                             Text(p.name).lineLimit(1)
                             Spacer(minLength: 8)
-                            Text(shareText(share)).font(.caption).foregroundStyle(.secondary)
+                            Text(shareText(share)).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                             Text(compact(p.value))
                         }
                         .font(.callout.weight(.medium)).monospacedDigit()
@@ -136,7 +136,7 @@ struct TokenBreakdown: View {
                 }
                 if split.cacheRead * 2 > split.total {
                     Text(tr("Il est normal que le cache lu domine : l'IA relit toute la conversation à chaque message, à prix réduit.", "It is normal for cache reads to dominate: the AI rereads the whole conversation at each message, at a reduced price."))
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.caption).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 }
             })
         }

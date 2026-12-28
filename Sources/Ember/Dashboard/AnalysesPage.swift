@@ -6,15 +6,15 @@ struct AnalysesLinkCard: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                Image(systemName: "chart.xyaxis.line").font(.title3).foregroundStyle(.secondary)
+                Image(systemName: "chart.xyaxis.line").font(.title3).foregroundStyle(EmberTokens.Colors.muted)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tr("Analyses", "Analyses")).font(EmberTokens.Typography.cardTitle)
                     Text(tr("Heures chères, coût par message, cache, semaines par projet, historique des prix",
                             "Costly hours, cost per message, cache, project weeks, price history"))
-                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                        .font(.callout).foregroundStyle(EmberTokens.Colors.muted).multilineTextAlignment(.leading)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").foregroundStyle(EmberTokens.Colors.faint)
             }
             .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -57,7 +57,7 @@ struct AnalysesPage: View {
                 && !cache.isWorthShowing && weeks.isEmpty && priceChanges.isEmpty
             if nothing {
                 Text(tr("Pas encore assez d'usage pour une analyse sur cette période.", "Not enough usage yet for an analysis over this period."))
-                    .foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 160).emberCard()
+                    .foregroundStyle(EmberTokens.Colors.muted).frame(maxWidth: .infinity, minHeight: 160).emberCard()
             }
         }
     }

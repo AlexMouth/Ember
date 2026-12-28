@@ -89,7 +89,7 @@ struct SpendHeatmap: View {
                 VStack(alignment: .leading, spacing: gap) {
                     Text(" ").font(.system(size: 11)).frame(height: Self.monthHeight)
                     ForEach(0..<7, id: \.self) { r in
-                        Text(r == 0 ? tr("L", "M") : r == 2 ? tr("M", "W") : r == 4 ? tr("V", "F") : "").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 16, height: cell)
+                        Text(r == 0 ? tr("L", "M") : r == 2 ? tr("M", "W") : r == 4 ? tr("V", "F") : "").font(.system(size: 11)).foregroundStyle(EmberTokens.Colors.muted).frame(width: 16, height: cell)
                     }
                 }
                 .accessibilityHidden(true)
@@ -102,7 +102,7 @@ struct SpendHeatmap: View {
                             : cal.component(.month, from: first) != cal.component(.month, from: prevFirst)
                         VStack(spacing: gap) {
                             Text(newMonth && c < cols - 2 ? first.formatted(Date.FormatStyle(locale: Lang.locale).month(.abbreviated)) : "")
-                                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize().frame(width: cell, height: Self.monthHeight, alignment: .leading)
+                                .font(.system(size: 11)).foregroundStyle(EmberTokens.Colors.muted).fixedSize().frame(width: cell, height: Self.monthHeight, alignment: .leading)
                             ForEach(0..<7, id: \.self) { r in
                                 let i = c * 7 + r
                                 if i < days.count {
@@ -121,16 +121,16 @@ struct SpendHeatmap: View {
             }
             .zIndex(1)                                                        // the details go over the legend
             HStack(spacing: 4) {
-                Text(tr("moins", "less")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("moins", "less")).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 ForEach(0..<5, id: \.self) { l in RoundedRectangle(cornerRadius: 2).fill(Self.fill(l)).frame(width: 10, height: 10) }
-                Text(tr("plus", "more")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("plus", "more")).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 Spacer(minLength: 12)
                 let help = selected == nil ? tr("Clique sur un jour pour n'afficher que lui.", "Click a day to show only that day.") : tr("Clique à nouveau dessus pour ne plus l'afficher seul.", "Click it again to stop showing it alone.")
                 ViewThatFits(in: .horizontal) {
                     Text(help + tr(" Au clavier : Tab, flèches et Entrée.", " With the keyboard: Tab, arrows and Return."))
                     Text(help)
                 }
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1)
             }
             .accessibilityHidden(true)
         }

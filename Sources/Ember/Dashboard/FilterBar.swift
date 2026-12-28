@@ -73,9 +73,9 @@ struct FilterBar: View {
     func chip(_ kind: String, _ name: String, remove: @escaping () -> Void) -> some View {
         Button(action: remove) {
             HStack(spacing: 6) {
-                Text(kind).foregroundStyle(.secondary).fixedSize()
+                Text(kind).foregroundStyle(EmberTokens.Colors.muted).fixedSize()
                 Text(name).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                Image(systemName: "xmark.circle.fill").foregroundStyle(EmberTokens.Colors.muted)
             }
             .font(.callout)
             .padding(.horizontal, 10).padding(.vertical, 5)

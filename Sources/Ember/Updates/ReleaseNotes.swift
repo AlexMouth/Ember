@@ -67,7 +67,7 @@ struct ReleaseNotesView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("Nouveautés et points à savoir", "What's new and good to know")).font(.caption).foregroundStyle(.secondary)
+            Text(tr("Nouveautés et points à savoir", "What's new and good to know")).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 .accessibilityAddTraits(.isHeader)
             if notes.isShort {
                 text
@@ -76,7 +76,7 @@ struct ReleaseNotesView: View {
                     .frame(height: 220)
             }
             HStack {
-                if notes.isCut { Text(tr("La fin des notes n'est pas affichée.", "The end of the notes isn't shown.")).foregroundStyle(.secondary) }
+                if notes.isCut { Text(tr("La fin des notes n'est pas affichée.", "The end of the notes isn't shown.")).foregroundStyle(EmberTokens.Colors.muted) }
                 Spacer(minLength: 0)
                 Link(tr("Toutes les versions", "All versions"), destination: URL(string: "https://github.com/\(Updater.repo)/releases")!)
             }
@@ -86,7 +86,7 @@ struct ReleaseNotesView: View {
 
     private var text: some View {
         VStack(alignment: .leading, spacing: 5) {
-            if notes.lines.isEmpty { Text(tr("Cette version n'a pas de notes.", "This version has no notes.")).foregroundStyle(.secondary) }
+            if notes.lines.isEmpty { Text(tr("Cette version n'a pas de notes.", "This version has no notes.")).foregroundStyle(EmberTokens.Colors.muted) }
             ForEach(Array(notes.lines.enumerated()), id: \.offset) { i, line in
                 let styled = Text(ReleaseNotes.styled(line.text))
                 switch line.kind {
@@ -94,7 +94,7 @@ struct ReleaseNotesView: View {
                     styled.fontWeight(.semibold).padding(.top, i == 0 ? 0 : 5).accessibilityAddTraits(.isHeader)
                 case .bullet:
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("•").foregroundStyle(.secondary).accessibilityHidden(true)
+                        Text("•").foregroundStyle(EmberTokens.Colors.muted).accessibilityHidden(true)
                         styled
                     }
                 case .text: styled

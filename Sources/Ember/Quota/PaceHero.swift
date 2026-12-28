@@ -15,7 +15,7 @@ struct PaceHero: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(verdict.mood == .guess ? verdict.detail : QuotaVerdict.sentence(info))
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.callout).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 if let help = CardHelp.text(for: tr("Limites des abonnements", "Subscription limits")) { HelpButton(text: help) }
@@ -24,7 +24,7 @@ struct PaceHero: View {
             QuotaChart(info: info, name: name, colors: gaugeColors(for: pid, hot: verdict.mood == .fast))
                 .padding(.top, 18)
             if let advice = info.advice {
-                Text(advice).font(.callout).foregroundStyle(.secondary).padding(.top, 12).fixedSize(horizontal: false, vertical: true)
+                Text(advice).font(.callout).foregroundStyle(EmberTokens.Colors.muted).padding(.top, 12).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(26).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -69,7 +69,7 @@ struct QuotaGauge: View {
         VStack(spacing: 6) {
             Text(title).font(.callout.weight(.semibold)).lineLimit(1)
             ArcGauge(left: left, pace: pace, colors: colors, guess: guess, width: 150)
-            Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.85)
+            Text(note).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).minimumScaleFactor(0.85)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)

@@ -71,7 +71,7 @@ struct ProjectBudgetsCard: View {
                             Text(b.name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle).help(b.name)
                             Spacer(minLength: 12)
                             Text(tr("\(money(b.spent)) sur \(money(b.budget))", "\(money(b.spent)) of \(money(b.budget))"))
-                                .font(.callout.monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                                .font(.callout.monospacedDigit()).foregroundStyle(EmberTokens.Colors.muted).fixedSize()
                         }
                         ProgressView(value: min(b.ratio, 1)).tint(b.tint).accessibilityHidden(true)
                     }
@@ -101,7 +101,7 @@ struct ProjectBudgetsGroup: View {
             .accessibilityLabel(tr("Ajouter un budget de projet", "Add a project budget"))
         } content: {
             if chosen.isEmpty {
-                Text(tr("Aucun budget par projet.", "No project budget.")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
+                Text(tr("Aucun budget par projet.", "No project budget.")).foregroundStyle(EmberTokens.Colors.muted).frame(maxWidth: .infinity).padding(14)
             }
             ForEach(chosen, id: \.key) { p in
                 SettingsRow(symbol: "folder", title: p.name, detail: detail(p.key)) {

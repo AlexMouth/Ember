@@ -185,11 +185,11 @@ struct ComparePage: View {
         let partial = a.inProgress() != b.inProgress()
         return VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(Comparison.verdict(a: ra, b: rb, name: a.label, partial: partial)).font(EmberTokens.Typography.verdict).tracking(-0.4)
+                Text(Comparison.verdict(a: ra, b: rb, name: a.label.components(separatedBy: " (")[0], partial: partial)).font(EmberTokens.Typography.verdict).tracking(-0.4)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if a.inProgress() || b.inProgress() {
                     Text(tr("Une période est encore en cours : regarde surtout la moyenne par jour actif.", "A period is still running: look mostly at the average per active day."))
-                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .font(.callout).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 }
             }
             SplitRow(shares: [1, 1], breakpoint: 560, spacing: 12) {
@@ -247,7 +247,7 @@ struct ComparePage: View {
         HStack(spacing: 7) {
             UsualLine().stroke(dashed ? EmberTokens.Colors.muted : EmberTokens.Colors.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: dashed ? [1, 5] : []))
                 .frame(width: 20, height: 3)
-            Text(name).foregroundStyle(.secondary).lineLimit(1)
+            Text(name).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1)
             Text(value).monospacedDigit().fontWeight(.semibold)
         }
         .font(.callout)
@@ -257,7 +257,7 @@ struct ComparePage: View {
         Section_(title: tr("Ensemble", "Overall")) {
             AnyView(VStack(spacing: 8) {
                 header
-                rule
+                Hairline()
                 total(tr("Dépense", "Spend"), money(r.a.cost), money(r.b.cost), r.a.cost, r.b.cost)
                 total("Tokens", compact(r.a.tokens), compact(r.b.tokens), Double(r.a.tokens), Double(r.b.tokens))
                 total("Messages", "\(r.a.messages)", "\(r.b.messages)", Double(r.a.messages), Double(r.b.messages))
@@ -267,8 +267,6 @@ struct ComparePage: View {
         }
     }
 
-    var rule: some View { Rectangle().fill(EmberTokens.Colors.divider).frame(height: 1).accessibilityHidden(true) }
-
     var header: some View {
         HStack {
             Text("")
@@ -277,7 +275,7 @@ struct ComparePage: View {
             Text(b.label).lineLimit(1).frame(width: 130, alignment: .trailing)
             Text(tr("Écart", "Change")).frame(width: 70, alignment: .trailing)
         }
-        .font(.caption).foregroundStyle(.secondary)
+        .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
     }
 
     func total(_ title: String, _ va: String, _ vb: String, _ na: Double, _ nb: Double, costly: Bool = true) -> some View {
@@ -295,7 +293,7 @@ struct ComparePage: View {
     /// "+12 %" in red when spending rises, green when it falls; "nouveau" when A had nothing.
     func gap(_ a: Double, _ b: Double, costly: Bool = true) -> some View {
         let text = a > 0 ? ChangeText.amount(b, a) : b > 0 ? tr("nouveau", "new") : "—"
-        let color: Color = !costly || a <= 0 || abs(b / a - 1) < 0.05 ? .secondary : b > a ? EmberTokens.Colors.danger : EmberTokens.Colors.success
+        let color: Color = !costly || a <= 0 || abs(b / a - 1) < 0.05 ? EmberTokens.Colors.muted : b > a ? EmberTokens.Colors.danger : EmberTokens.Colors.success
         return Text(text).monospacedDigit().foregroundStyle(color)
     }
 
@@ -303,7 +301,7 @@ struct ComparePage: View {
         Section_(title: title, trailing: tr("plus gros écarts", "biggest changes")) {
             AnyView(VStack(spacing: 8) {
                 if lines.isEmpty {
-                    Text(tr("Rien sur ces deux périodes.", "Nothing in either period.")).foregroundStyle(.secondary).font(.callout)
+                    Text(tr("Rien sur ces deux périodes.", "Nothing in either period.")).foregroundStyle(EmberTokens.Colors.muted).font(.callout)
                 } else {
                     HStack {
                         Spacer()
@@ -311,9 +309,9 @@ struct ComparePage: View {
                         Text("B").frame(width: 70, alignment: .trailing)
                         Text(tr("Écart", "Change")).frame(width: 70, alignment: .trailing)
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     ForEach(lines) { l in
-                        rule
+                        Hairline()
                         HStack {
                             if ai { Circle().fill(color(for: l.key)).frame(width: 10, height: 10) }
                             Text(l.name).lineLimit(1).truncationMode(.middle).help(l.name)
@@ -353,7 +351,7 @@ struct SpanPicker: View {
                 DatePicker(tr("Fin", "End"), selection: date(\.to), in: ...Date(), displayedComponents: .date)
             }
             .labelsHidden().datePickerStyle(.compact)
-            Text(tr("\(span.length) jours", "\(span.length) days")).font(.caption).foregroundStyle(.secondary)
+            Text(tr("\(span.length) jours", "\(span.length) days")).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .emberCard(radius: EmberTokens.cornerRadius)

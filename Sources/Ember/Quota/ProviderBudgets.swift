@@ -64,7 +64,7 @@ struct ProviderBudgetsGroup: View {
             .accessibilityLabel(tr("Ajouter un budget d'IA", "Add an AI budget"))
         } content: {
             if chosen.isEmpty {
-                Text(tr("Aucun budget par IA.", "No AI budget.")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
+                Text(tr("Aucun budget par IA.", "No AI budget.")).foregroundStyle(EmberTokens.Colors.muted).frame(maxWidth: .infinity).padding(14)
             }
             ForEach(chosen) { p in
                 SettingsRow(symbol: p.symbol, title: p.name, detail: detail(p.id)) {

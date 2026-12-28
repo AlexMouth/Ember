@@ -19,7 +19,7 @@ struct AmbientBackground: View {
 
     var body: some View {
         Group {
-            if reduceTransparency || contrast == .increased {
+            if SnapshotMode.reduced(reduceTransparency) || contrast == .increased {
                 Palette.base.color
             } else if popover {
                 LinearGradient(stops: stops(Palette.popoverSky, at: [0, 0.5, 1]), startPoint: .top, endPoint: .bottom)

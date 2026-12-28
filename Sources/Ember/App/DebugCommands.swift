@@ -99,6 +99,7 @@ extension EmberApp {
                             for dark in [false, true] {
                                 let shown = DashState()
                                 shown.sel = page
+                                shown.period.range = .month
                                 saveWindow(DashboardView(ui: shown), "window-" + page + (dark ? "" : "-light"), w: 1180, h: page == "sources" ? 1000 : 1500, dark: dark)
                             }
                         }

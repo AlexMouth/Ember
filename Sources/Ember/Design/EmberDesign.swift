@@ -50,7 +50,7 @@ struct CardStyle: ViewModifier {
             .background {
                 if inside {
                     shape.fill(Palette.inner.color)
-                } else if reduceTransparency || strong {
+                } else if SnapshotMode.reduced(reduceTransparency) || strong {
                     // Solid surface with a defined border: nothing shows through.
                     shape.fill(Palette.panel.color)
                 } else {
@@ -171,9 +171,9 @@ extension View {
     }
 
     /// Small secondary text under a figure or next to a title.
-    func emberCaption() -> some View { font(EmberTokens.Typography.caption).foregroundStyle(.secondary) }
+    func emberCaption() -> some View { font(EmberTokens.Typography.caption).foregroundStyle(EmberTokens.Colors.muted) }
     /// The quietest text: footnotes and units.
-    func emberCaption2() -> some View { font(EmberTokens.Typography.caption2).foregroundStyle(.tertiary) }
+    func emberCaption2() -> some View { font(EmberTokens.Typography.caption2).foregroundStyle(EmberTokens.Colors.faint) }
 
     /// A figure that rolls to its new value instead of jumping, unless motion is reduced.
     func rollingNumber(_ value: String, amount: Double? = nil) -> some View { modifier(RollingNumber(value: value, amount: amount)) }

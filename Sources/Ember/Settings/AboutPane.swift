@@ -6,7 +6,7 @@ struct AboutPane: View {
         VStack(spacing: 6) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 88, height: 88)
             Text("Ember").font(EmberTokens.Typography.verdict)
-            Text(tr("Suivi local de la consommation de tes IA de développement", "Local tracking of your coding AIs’ usage")).foregroundStyle(.secondary)
+            Text(tr("Suivi local de la consommation de tes IA de développement", "Local tracking of your coding AIs’ usage")).foregroundStyle(EmberTokens.Colors.muted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
