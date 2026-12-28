@@ -365,5 +365,11 @@ import Testing
         #expect(near(p.cost(r), (2 * 200_000 + 1.5 * 10 * 100 + 2 * 0.1 * 72_001) / 1e6))
         long.prompt = 272_000
         #expect(UsageRecord(long, provider: "codex").extra == nil)
+        // The later models follow the same rule, but not GPT-5.5, billed by session.
+        for (model, isLong) in [("gpt-5.6-sol", true), ("gpt-6-luna", true), ("gpt-6.2-sol", true), ("gpt-6.3-astra", true), ("gpt-5.5", false)] {
+            var e = entry(model, input: 200_000, output: 100, read: 72_001)
+            e.prompt = 272_001
+            #expect((UsageRecord(e, provider: "codex").extra != nil) == isLong, "\(model)")
+        }
     }
 }

@@ -149,7 +149,13 @@ Ember also spots the other AI tools installed or running on the Mac (Copilot, Ch
 3. Launch Ember: the flame appears in the menu bar.
 
 > [!NOTE]
-> Ember is ad-hoc signed but not notarized by Apple. On first launch, right-click Ember, then **Open**, and confirm with **Open**. If macOS still blocks the app:
+> Ember is ad-hoc signed but not notarized by Apple, so macOS blocks its first launch. To allow it:
+>
+> 1. Open Ember, then close the warning.
+> 2. Go to *System Settings › Privacy & Security*, scroll down and click **Open Anyway**.
+> 3. The warning comes back: confirm.
+>
+> On macOS 14, you can also right-click Ember, then choose **Open**. If macOS still blocks the app:
 >
 > ```bash
 > xattr -dr com.apple.quarantine /Applications/Ember.app
@@ -194,14 +200,14 @@ A model with no known price is counted as **$0** and flagged in the popover, und
 | Claude Haiku 5.5 | more than 100,000 tokens sent | × 5 | × 5 |
 | Gemini 3.1 Pro Preview (and its `customtools` version) | more than 200,000 tokens sent | × 2 | × 1.5 |
 | Gemini 2.5 Pro, until November 30, 2026 | more than 200,000 tokens sent | × 2 | × 1.5 |
-| GPT-5.4 and GPT-5.4 Pro (Codex) | more than 272,000 tokens sent | × 2 | × 1.5 |
+| GPT-5.4, GPT-5.4 Pro, GPT-5.6 and GPT-6 to 6.3 (Codex) | more than 272,000 tokens sent | × 2 | × 1.5 |
 | Claude Fable 5.2, Mythos 5.2, Opus 5.5 and Opus 5 | fast mode | × 2 | × 2 |
 | Codex, all models | fast mode (`priority`) | × 2 | × 2 |
 | Claude, all models | US-only processing | × 1.1 | × 1.1 |
 
 Claude also charges $0.01 per web search, on top of tokens. Surcharges add up: a fast Opus 5.5 request processed in the US costs 2 × 1.1 = 2.2 times the usual price.
 
-Tokens sent include the cache, and the whole request moves to the higher price. When Claude answers in several internal steps (`iterations`), each step is judged on its own: only those over the threshold are surcharged. These rules were taken from the Anthropic, OpenAI and Google pages on December 2, 2026. They live in `Sources/Ember/Resources/price-rules.json`, along with the models billed at another one's price. A copy ships with the app, and Ember downloads the version published on GitHub along with the models.dev prices: a new model or a rule change doesn't need an Ember update. The downloaded file is only kept if it is signed with the update key, valid and newer (`updated` field) than the one in use; otherwise Ember keeps its rules. They don't apply to your custom prices, nor to built-in or same-family (≈) prices. A few limits:
+Tokens sent include the cache, and the whole request moves to the higher price. When Claude answers in several internal steps (`iterations`), each step is judged on its own: only those over the threshold are surcharged. These rules were taken from the Anthropic, OpenAI and Google pages on December 2, 2026, and again for OpenAI on December 28. They live in `Sources/Ember/Resources/price-rules.json`, along with the models billed at another one's price. A copy ships with the app, and Ember downloads the version published on GitHub along with the models.dev prices: a new model or a rule change doesn't need an Ember update. The downloaded file is only kept if it is signed with the update key, valid and newer (`updated` field) than the one in use; otherwise Ember keeps its rules. They don't apply to your custom prices, nor to built-in or same-family (≈) prices. A few limits:
 
 - Codex: a request's size is only known if a single request happened since the previous total in the log. Otherwise, the long-request surcharge isn't applied;
 - estimated usage keeps the usual price, as does usage from logs deleted before this version of Ember;
@@ -362,3 +368,7 @@ One folder per subject. [ARCHITECTURE.md](ARCHITECTURE.md) says how they work to
 Model prices provided by [models.dev](https://models.dev).
 
 Ember is an independent project, not affiliated with Anthropic, OpenAI, Google, Amazon or Anysphere. Agent names belong to their respective owners.
+
+## License
+
+Ember is released under the [MIT license](LICENSE).

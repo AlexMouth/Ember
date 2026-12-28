@@ -31,7 +31,7 @@ final class Pricing: @unchecked Sendable {
 
     init(bundle: Bundle? = nil, overridesPath: String? = Paths.support + "/pricing-overrides.json",
          historyPath: String? = nil) {
-        self.bundle = bundle ?? Bundle.module
+        self.bundle = bundle ?? Bundle.ember
         self.overridesPath = overridesPath
         self.historyPath = historyPath
         reload()

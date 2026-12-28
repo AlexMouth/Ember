@@ -65,7 +65,7 @@ struct PriceRules: Codable, Equatable, Sendable {
         return r
     }
 
-    static func bundled(_ bundle: Bundle = .module) -> PriceRules {
+    static func bundled(_ bundle: Bundle = .ember) -> PriceRules {
         bundle.url(forResource: "price-rules", withExtension: "json")
             .flatMap { try? Data(contentsOf: $0) }.flatMap(decode) ?? .empty
     }
