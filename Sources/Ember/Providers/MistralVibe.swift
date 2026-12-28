@@ -15,8 +15,9 @@ struct MistralVibe: UsageProvider {
 
     func scan(cache: FileCache, root: String) -> ScanOutput {
         var out = ScanOutput()
-        let metas = files(under: root, ext: ".json").filter { $0.hasSuffix("/meta.json") }
-        let journals = files(under: root, ext: ".jsonl").filter { $0.contains("/journal/") }
+        let found = files(under: root, exts: ["meta.json", ".jsonl"])
+        let metas = found[0].filter { $0.hasSuffix("/meta.json") }
+        let journals = found[1].filter { $0.contains("/journal/") }
         cache.prune(keeping: Set(metas + journals), prefix: root, provider: id)
         var unread = 0
         for f in metas {

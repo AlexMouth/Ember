@@ -51,7 +51,7 @@ extension Store {
         let now = Date()
         guard let next = QuotaMath.nextChange(quotas.map(info), estimate: sessionEstimate, now: now) else { return }
         clock = Timer.scheduledTimer(withTimeInterval: next.timeIntervalSince(now) + 1, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.rebuildQuotas(); self?.checkQuotas() }
+            Task { @MainActor in self?.rebuildQuotas(); self?.redraw(); self?.checkQuotas() }
         }
         clock?.tolerance = 5
     }
@@ -94,7 +94,10 @@ extension Store {
             let keys = Set(recs.map(\.projectKey))
             let names = ProjectNames(keys)
             let sessions = outputs.filter { SessionInfo.providers.contains($0.0.id) }
-                .flatMap { parts.sessions($0.0.id, entries: $0.1.entries, names: names, keys: keys, notes: $0.1.notes) }
+                .flatMap { p, o in
+                    parts.sessions(p.id, entries: o.entries, names: names, keys: keys, notes: o.notes,
+                                   print: built.first { $0.provider == p.id }?.print)
+                }
                 .sorted { ($0.last, $0.id) > ($1.last, $1.id) }
             let infos: [ProviderInfo] = all.enumerated().map { i, p in
                 let n = recs.filter { $0.provider == p.id }.count
@@ -132,6 +135,7 @@ extension Store {
         merge(samples)
         if usageUnsaved != cache.historyUnsaved { usageUnsaved = cache.historyUnsaved }
         lastRefresh = Date(); refreshing = false
+        redrawIfOld()
         checkBudget()
         checkProjectBudgets()
         checkProviderBudgets()

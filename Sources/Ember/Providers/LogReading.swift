@@ -1,10 +1,36 @@
 import Foundation
 
-func files(under dir: String, ext: String) -> [String] {
-    let root = expand(dir)
-    guard let en = FileManager.default.enumerator(atPath: root) else { return [] }
-    var out: [String] = []
-    for case let f as String in en where f.hasSuffix(ext) { out.append(root + "/" + f) }
+func files(under dir: String, ext: String) -> [String] { files(under: dir, exts: [ext])[0] }
+
+/// The files of a folder and its subfolders, one list per ending, in a single pass. Reads the folders directly:
+/// same files in the same order as `FileManager.enumerator`, which also reads details of each file and was
+/// a third of a refresh. Hidden files count; links inside the folder are not followed.
+func files(under dir: String, exts: [String]) -> [[String]] {
+    let ends = exts.map { Array($0.utf8) }
+    var out = [[String]](repeating: [], count: exts.count)
+    let nameAt = MemoryLayout<dirent>.offset(of: \.d_name)!
+    func walk(_ path: String) {
+        guard let d = opendir(path) else { return }
+        // Listed first, visited once closed: a deep tree never holds many folders open. `ext` is nil for a folder.
+        var found: [(name: String, ext: Int?)] = []
+        while let item = readdir(d) {
+            let name = UnsafeRawBufferPointer(start: UnsafeRawPointer(item) + nameAt, count: Int(item.pointee.d_namlen))
+            if name.elementsEqual([46]) || name.elementsEqual([46, 46]) { continue }  // "." and ".."
+            let text = { String(decoding: name, as: UTF8.self) }
+            var type = item.pointee.d_type
+            if type == DT_UNKNOWN {  // some external disks do not say
+                var s = stat()
+                if lstat(path + "/" + text(), &s) == 0, s.st_mode & S_IFMT == S_IFDIR { type = UInt8(DT_DIR) }
+            }
+            if let e = ends.firstIndex(where: { name.count >= $0.count && name.suffix($0.count).elementsEqual($0) }) { found.append((text(), e)) }
+            if type == DT_DIR { found.append((text(), nil)) }
+        }
+        closedir(d)
+        for f in found {
+            if let e = f.ext { out[e].append(path + "/" + f.name) } else { walk(path + "/" + f.name) }
+        }
+    }
+    walk(expand(dir))
     return out
 }
 

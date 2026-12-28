@@ -13,9 +13,9 @@ struct ProviderPart: Sendable {
     /// Claude only: the cost of each use, oldest first (Claude's quota depends on every use).
     var costs: [(ts: Double, cost: Double)] = []
 
-    init(provider: String, entries: [Entry]) {
+    init(provider: String, entries: [Entry], print: EntriesPrint? = nil) {
         self.provider = provider
-        print = EntriesPrint(entries)
+        self.print = print ?? EntriesPrint(entries)
         for e in entries {
             let one = UsageRecord(e, provider: provider)
             if records[one.id] != nil { records[one.id]!.add(one) } else { records[one.id] = one }
@@ -40,12 +40,19 @@ struct EntriesPrint: Equatable, Sendable {
     var xor = 0
 
     init(_ entries: [Entry]) {
-        count = entries.count
-        for e in entries {
-            let h = e.hashValue
-            sum = sum &+ h
-            xor ^= h
-        }
+        for e in entries { add(e) }
+    }
+
+    /// Only the entries at these places.
+    init(_ entries: [Entry], at places: [Int]) {
+        for i in places { add(entries[i]) }
+    }
+
+    private mutating func add(_ e: Entry) {
+        let h = e.hashValue
+        count += 1
+        sum = sum &+ h
+        xor ^= h
     }
 }
 
@@ -53,8 +60,18 @@ struct EntriesPrint: Equatable, Sendable {
 final class ProviderParts: @unchecked Sendable {
     private var parts: [String: ProviderPart] = [:]
     /// Conversations by AI, with the entries, project names and titles they were built from.
-    private var sessions: [String: (print: EntriesPrint, keys: Set<String>, notes: [String: SessionNote], list: [SessionInfo])] = [:]
+    private var sessions: [String: Conversations] = [:]
+    private struct Conversations {
+        var print: EntriesPrint
+        var keys: Set<String>
+        var notes: [String: SessionNote]
+        var list: [SessionInfo]
+        /// The summary of the entries of each conversation, to compute again only those that moved.
+        var prints: [String: EntriesPrint]
+    }
     private let lock = NSLock()
+    /// How many conversations the last `sessions` had to compute (for the tests).
+    private(set) var computedSessions = 0
     /// How many parts the last `update` had to compute (for the tests).
     private(set) var computed = 0
 
@@ -70,10 +87,11 @@ final class ProviderParts: @unchecked Sendable {
         var kept: [String: ProviderPart] = [:]
         let result = outputs.map { p, o -> ProviderPart in
             let part: ProviderPart
-            if let old = parts[p.id], old.print == EntriesPrint(o.entries) {
+            let print = EntriesPrint(o.entries)
+            if let old = parts[p.id], old.print == print {
                 part = old
             } else {
-                part = ProviderPart(provider: p.id, entries: o.entries)
+                part = ProviderPart(provider: p.id, entries: o.entries, print: print)
                 computed += 1
             }
             kept[p.id] = part
@@ -84,15 +102,29 @@ final class ProviderParts: @unchecked Sendable {
         return result
     }
 
-    /// The conversations of one AI, computed again only when its entries, its titles or the project names changed.
+    /// The conversations of one AI. Only those whose entries or title changed are computed again,
+    /// or all of them when the project names changed. `print`: of these same entries, when already known.
     func sessions(_ provider: String, entries: [Entry], names: ProjectNames, keys: Set<String>,
-                  notes: [String: SessionNote] = [:]) -> [SessionInfo] {
-        let print = EntriesPrint(entries)
+                  notes: [String: SessionNote] = [:], print: EntriesPrint? = nil) -> [SessionInfo] {
+        let print = print ?? EntriesPrint(entries)
         lock.lock()
-        if let old = sessions[provider], old.print == print, old.keys == keys, old.notes == notes { lock.unlock(); return old.list }
+        let old = sessions[provider].flatMap { $0.keys == keys ? $0 : nil }
+        computedSessions = 0
         lock.unlock()
-        let list = SessionInfo.all(from: entries, provider: provider, names: names, notes: notes)
-        lock.lock(); sessions[provider] = (print, keys, notes, list); lock.unlock()
+        if let old, old.print == print, old.notes == notes { return old.list }
+        let before = Dictionary((old?.list ?? []).map { ($0.id, $0) }) { a, _ in a }
+        var prints: [String: EntriesPrint] = [:], fresh = 0
+        let list = SessionInfo.all(from: entries, provider: provider, names: names, notes: notes) { id, places in
+            let p = EntriesPrint(entries, at: places)
+            prints[id] = p
+            if let old, old.prints[id] == p, old.notes[id] == notes[id], let same = before[id] { return same }
+            fresh += 1
+            return nil
+        }
+        lock.lock()
+        sessions[provider] = Conversations(print: print, keys: keys, notes: notes, list: list, prints: prints)
+        computedSessions = fresh
+        lock.unlock()
         return list
     }
 }

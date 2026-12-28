@@ -58,9 +58,10 @@ struct SessionInfo: Codable, Equatable, Identifiable {
         return zip(t, t.dropFirst()).reduce(0) { $1.1 - $1.0 < pause ? $0 + $1.1 - $1.0 : $0 }
     }
 
-    /// The conversations of one agent, most recent first.
+    /// The conversations of one agent, most recent first. `known` may give back one already worked out: it receives
+    /// the conversation and the places of its entries, before anything is computed.
     static func all(from entries: [Entry], provider: String = "claude", names: ProjectNames = ProjectNames([]),
-                    notes: [String: SessionNote] = [:]) -> [SessionInfo] {
+                    notes: [String: SessionNote] = [:], known: (String, [Int]) -> SessionInfo? = { _, _ in nil }) -> [SessionInfo] {
         // The same few folders come back in thousands of messages.
         var keys: [String: String] = [:]
         func projectKey(_ e: Entry) -> String {
@@ -70,10 +71,15 @@ struct SessionInfo: Codable, Equatable, Identifiable {
             keys[raw] = key
             return key
         }
-        return Dictionary(grouping: entries.filter { $0.session != nil }, by: { $0.session! }).compactMap { id, mine in
+        // Places rather than copies: most conversations did not move since the last time.
+        var places: [String: [Int]] = [:]
+        for (i, e) in entries.enumerated() { if let s = e.session { places[s, default: []].append(i) } }
+        return places.compactMap { id, own -> SessionInfo? in
+            if let same = known(id, own) { return same }
+            let mine = own.map { entries[$0] }
             guard let newest = mine.max(by: { $0.ts < $1.ts }) else { return nil }
             let key = projectKey(newest)
-            let byTime = mine.sorted { ($0.ts, $0.key) < ($1.ts, $1.key) }
+            let byTime = mine.sorted(by: Entry.inTime)
             let price = { (e: Entry) in Pricing.shared.cost(UsageRecord(e, provider: provider)) }
             // A sub-agent works beside the conversation, with a memory of its own: it counts in the total only.
             let own = byTime.filter { $0.agent == nil }, main = own.isEmpty ? byTime : own

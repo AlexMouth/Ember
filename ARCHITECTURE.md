@@ -51,5 +51,6 @@ A refresh starts from the timer or from `FileWatcher`, when an AI writes to its 
 
 - Every text shown is written with `tr("français", "English")`.
 - The rules (when to alert, what to project) are functions without side effects, so that a test can call them. The views only display.
+- Every change of `Store` draws the open window again: publish only what really changed. The refresh spinner and time live in `Store/Activity.swift`; a view that shows them uses `ActivityReader`.
 - `Store` is split by subject in `Store/` and `StoreAlerts.swift`; its tests are one suite, `StoreTests`, split the same way.
 - Before a change is published: `./scripts/test.sh`, then `./scripts/build_app.sh`. `Ember --snapshot <folder>` draws every page to a file without opening a window.

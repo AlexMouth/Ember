@@ -99,7 +99,9 @@ struct DashboardView: View {
                     Button { AppDelegate.current?.showSearch() } label: { Image(systemName: "magnifyingglass") }
                         .help(tr("Rechercher partout", "Search everywhere") + "  ⌘K").accessibilityLabel(tr("Rechercher partout", "Search everywhere"))
                     DiscreetButton()
-                    Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
+                    ActivityReader(store) { a in
+                        Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }.help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(a.refreshing)
+                    }
                     Button {
                         ui.export = ExportOptions(period: ui.period, provider: provider, model: ui.model, project: ui.project)
                     } label: {

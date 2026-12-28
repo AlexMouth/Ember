@@ -35,14 +35,16 @@ struct MenuBarView: View {
             Image(systemName: "flame.fill").foregroundStyle(EmberTokens.Colors.accent).font(.title3).accessibilityHidden(true)
             Text("Ember").font(.headline)
             Spacer()
-            if store.refreshing { ProgressView().controlSize(.small) }
-            else if let t = store.lastRefresh {
-                Text(t.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Lang.locale))).font(.caption).foregroundStyle(.tertiary)
-                    .help(tr("Dernière actualisation", "Last refresh"))
+            ActivityReader(store) { a in
+                if a.refreshing { ProgressView().controlSize(.small) }
+                else if let t = a.lastRefresh {
+                    Text(t.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Lang.locale))).font(.caption).foregroundStyle(.tertiary)
+                        .help(tr("Dernière actualisation", "Last refresh"))
+                }
+                Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
+                    .buttonStyle(.borderless).help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(a.refreshing)
+                    .keyboardShortcut("r")
             }
-            Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless).help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(store.refreshing)
-                .keyboardShortcut("r")
             DiscreetButton().buttonStyle(.borderless)
             PauseMenu(compact: true).buttonStyle(.borderless)
                 .foregroundStyle(store.pausedUntil() == nil ? Color.secondary : EmberTokens.Colors.warning)

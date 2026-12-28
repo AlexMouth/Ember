@@ -10,7 +10,11 @@ extension Store {
 
     func merge(_ new: [QuotaSample]) {
         var changed = false
-        for x in new where index[x.key] == nil { index[x.key] = x; changed = true }
+        let fresh = new.filter { index[$0.key] == nil }
+        // A reading that says the same as the last one changes nothing on screen, unless the level was out of
+        // date or the curve gets the part it lacked.
+        let shows = !fresh.isEmpty && (fresh.contains { $0.src == "reconstitué" } || quotas.contains { info($0).isStale })
+        for x in fresh where index[x.key] == nil { index[x.key] = x; changed = true }
         if changed {
             let cutoff = Date().timeIntervalSince1970 - QuotaSample.kept
             index = index.filter { $0.value.t >= cutoff }
@@ -18,6 +22,7 @@ extension Store {
         }
         if Date().timeIntervalSince(lastSave) > 600 { flush() }  // also tries a failed write again
         rebuildQuotas()
+        if shows { redraw() }
     }
 
     /// Current windows: the newest reading of each series whose window has not yet reset.
@@ -28,12 +33,14 @@ extension Store {
             let k = x.provider + "|" + x.label
             if latest[k] == nil || x.t > latest[k]!.t { latest[k] = x }
         }
-        quotas = latest.values.filter { !hidden.providers.contains($0.provider) }.map {
+        let read = latest.values.filter { !hidden.providers.contains($0.provider) }.map {
             QuotaWindow(provider: $0.provider, label: $0.label, usedPercent: $0.used,
                         resetsAt: Date(timeIntervalSince1970: $0.resets), source: $0.src)
         }.sorted { ($0.provider, $0.windowMinutes, $0.label) < ($1.provider, $1.windowMinutes, $1.label) }
         let hasReading = latest["claude|" + SessionEstimate.label] != nil
-        sessionEstimate = hasReading || hidden.providers.contains("claude") ? nil : SessionEstimate.make(samples: Array(index.values), costs: claudeCosts, now: now)
+        if quotas != read { quotas = read }
+        let estimate = hasReading || hidden.providers.contains("claude") ? nil : SessionEstimate.make(samples: Array(index.values), costs: claudeCosts, now: now)
+        if sessionEstimate != estimate { sessionEstimate = estimate }
         scheduleClock()
         // After the first scan only: before it, the totals are still empty and would replace the last good summary.
         if started, !SnapshotMode.on, lastRefresh != nil { SummaryWriter.write(makeSummary()) }
@@ -69,6 +76,7 @@ extension Store {
                 guard !recovered.isEmpty else { return }
                 for x in recovered { self.index[x.key] = x }
                 self.rebuildQuotas()
+                self.redraw()
             }
         }
     }
@@ -109,8 +117,8 @@ extension Store {
     func refreshLive(force: Bool = false) async {
         let outcome = liveClaude && !SnapshotMode.on ? await LiveClaude.shared.read(force: force) : nil
         guard let outcome, liveClaude else {  // off, or switched off meanwhile
-            liveStatus = ""
-            liveProblem = nil
+            if !liveStatus.isEmpty { liveStatus = "" }
+            if liveProblem != nil { liveProblem = nil }
             return
         }
         apply(outcome)
@@ -119,8 +127,8 @@ extension Store {
     func apply(_ outcome: LiveClaude.Outcome) {
         switch outcome {
         case .success(let reading):
-            liveStatus = "OK"
-            liveProblem = nil
+            if liveStatus != "OK" { liveStatus = "OK" }
+            if liveProblem != nil { liveProblem = nil }
             merge(reading.windows.compactMap { w in
                 w.resetsAt.map { QuotaSample(provider: w.provider, label: w.label, t: reading.at.timeIntervalSince1970,
                                              used: w.usedPercent, resets: $0.timeIntervalSince1970, src: "live") }
@@ -128,8 +136,8 @@ extension Store {
             backfillClaude()
             checkQuotas()
         case .failure(let e):
-            liveStatus = e.message
-            liveProblem = e.kind
+            if liveStatus != e.message { liveStatus = e.message }
+            if liveProblem != e.kind { liveProblem = e.kind }
         }
     }
 

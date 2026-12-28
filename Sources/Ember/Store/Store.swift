@@ -6,8 +6,9 @@ final class Store: ObservableObject {
     @Published var hours: [HourBucket] = []
     @Published var quotas: [QuotaWindow] = []
     @Published var providers: [ProviderInfo] = []
-    @Published var lastRefresh: Date?
-    @Published var refreshing = false
+    let activity = Activity()
+    /// See `redraw`.
+    var redrawnAt = Date.distantPast
     @Published var liveStatus = ""
     /// Why the live Claude quota cannot be read, nil when it can (or when the reading is off).
     @Published var liveProblem: LiveError.Kind?

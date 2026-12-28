@@ -64,12 +64,14 @@ struct GeneralPane: View {
                 .labelsHidden().fixedSize()
                 .onChange(of: store.refreshMinutes) { _, _ in store.schedule() }
             }
-            SettingsRow(symbol: "clock", title: tr("Dernière actualisation", "Last refresh"),
-                        detail: store.lastRefresh.map { $0.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Lang.locale)).capitalizedFirst } ?? tr("Jamais", "Never")) {
-                if store.refreshing {
-                    ProgressView().controlSize(.small)
-                } else {
-                    Button(tr("Actualiser maintenant", "Refresh now")) { store.refresh() }
+            ActivityReader(store) { a in
+                SettingsRow(symbol: "clock", title: tr("Dernière actualisation", "Last refresh"),
+                            detail: a.lastRefresh.map { $0.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Lang.locale)).capitalizedFirst } ?? tr("Jamais", "Never")) {
+                    if a.refreshing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button(tr("Actualiser maintenant", "Refresh now")) { store.refresh() }
+                    }
                 }
             }
         }

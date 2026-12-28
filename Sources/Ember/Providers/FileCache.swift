@@ -16,7 +16,10 @@ final class FileCache: @unchecked Sendable {
     /// Raised when a parser reads something new: files cached before are parsed again in full.
     static let format = 7
 
-    private var store: [String: CachedFile] = [:]
+    /// Read from the disk the first time a scan needs it, away from the main thread. Always used under `lock`.
+    private lazy var store: [String: CachedFile] = loadStore()
+    /// One copy of each folder, project, model or conversation name, which come back in thousands of entries.
+    private var pool = StringPool()
     /// Something changed since the last `save`.
     private var dirty = false
     /// Changes `save` left for later: the cache file is rewritten at most every `cacheEvery` seconds.
@@ -26,7 +29,7 @@ final class FileCache: @unchecked Sendable {
 
     /// Provider, then entry key.
     private typealias History = [String: [String: Entry]]
-    private var history: History = [:]
+    private lazy var history: History = (try? Data(contentsOf: historyURL)).flatMap(Self.decodeHistory) ?? [:]
     private var historyDirty = false
     private var historyFailed = false
     private let historyURL: URL
@@ -39,10 +42,16 @@ final class FileCache: @unchecked Sendable {
     init(url: URL = URL(fileURLWithPath: Paths.support + "/scan-cache.json")) {
         self.url = url
         historyURL = url.deletingLastPathComponent().appendingPathComponent("usage-history.json")
-        if let d = try? Data(contentsOf: historyURL) { history = Self.decodeHistory(d) ?? [:] }
-        if let d = try? Data(contentsOf: url), let s = try? JSONDecoder().decode([String: CachedFile].self, from: d) {
-            store = s
+    }
+
+    private func loadStore() -> [String: CachedFile] {
+        guard let d = try? Data(contentsOf: url), var s = try? JSONDecoder().decode([String: CachedFile].self, from: d) else { return [:] }
+        for k in s.keys {
+            pool.share(&s[k]!.entries)
+            // Logs read bit by bit are kept in time order (see `ClaudeCode.merge`); older caches were not.
+            if s[k]!.offset != nil { s[k]!.entries.sort(by: Entry.inTime) }
         }
+        return s
     }
 
     static func signature(_ path: String) -> String { signature(FileStat(path)) }
@@ -67,10 +76,11 @@ final class FileCache: @unchecked Sendable {
         let cached = store[path]
         lock.unlock()
         if let c = cached, c.format == Self.format, c.sig == sig { return (c.entries, true) }
-        guard let parsed = parse() else {
+        guard var parsed = parse() else {
             return (cached?.entries ?? [], !FileManager.default.fileExists(atPath: path))
         }
         lock.lock()
+        pool.share(&parsed)
         store[path] = CachedFile(sig: sig, entries: parsed, format: Self.format)
         dirty = true
         lock.unlock()
@@ -108,7 +118,8 @@ final class FileCache: @unchecked Sendable {
         }
         let fresh = data[(data.startIndex + start)...]
         let consumed = fresh.lastIndex(of: 0x0A).map { $0 - data.startIndex + 1 } ?? start
-        let parsed = parse(fresh)
+        var parsed = parse(fresh)
+        lock.lock(); pool.share(&parsed); lock.unlock()
         let entries = start > 0 ? merge(cached?.entries ?? [], parsed) : parsed
         let file = CachedFile(sig: sig, entries: entries, offset: consumed, inode: inode,
                               tailHash: Self.tailHash(data, upTo: consumed), format: Self.format)
@@ -135,9 +146,15 @@ final class FileCache: @unchecked Sendable {
         lock.lock()
         let past = history[provider] ?? [:]
         lock.unlock()
-        var all = Dictionary(live.map { ($0.key, $0) }) { a, b in b.supersedes(a) ? b : a }
-        for (key, e) in past where all[key]?.estimated != false { all[key] = all[key].map { e.estimated ? $0 : e } ?? e }
-        return Array(all.values)
+        var all: [Entry] = [], at: [String: Int] = [:]
+        all.reserveCapacity(live.count + past.count); at.reserveCapacity(live.count + past.count)
+        for e in live {
+            if let i = at[e.key] { if e.supersedes(all[i]) { all[i] = e } } else { at[e.key] = all.count; all.append(e) }
+        }
+        for (key, e) in past {
+            if let i = at[key] { if all[i].estimated, !e.estimated { all[i] = e } } else { all.append(e) }
+        }
+        return all
     }
 
     /// Returns whether `e` changed anything.
@@ -234,6 +251,26 @@ final class FileCache: @unchecked Sendable {
             if file == historyURL { history = [:]; historyDirty = false; historyFailed = false }
         }
         return ok
+    }
+}
+
+/// Gives equal long texts the same copy in memory: lighter, and comparing them is then immediate.
+/// Short ones (15 bytes at most) are stored in place by Swift and gain nothing.
+struct StringPool {
+    private var known: Set<String> = []
+
+    mutating func shared(_ s: String) -> String {
+        s.utf8.count <= 15 ? s : known.insert(s).memberAfterInsert
+    }
+
+    mutating func share(_ entries: inout [Entry]) {
+        for i in entries.indices {
+            entries[i].model = shared(entries[i].model)
+            entries[i].project = shared(entries[i].project)
+            if let s = entries[i].session { entries[i].session = shared(s) }
+            if let s = entries[i].dir { entries[i].dir = shared(s) }
+            if let s = entries[i].agent { entries[i].agent = shared(s) }
+        }
     }
 }
 

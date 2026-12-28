@@ -32,6 +32,9 @@ struct Entry: Codable, Hashable, Sendable {
         var prompt: Int { input + cacheRead + cacheWrite }
     }
 
+    /// Oldest first, always the same way.
+    static func inTime(_ a: Entry, _ b: Entry) -> Bool { a.ts != b.ts ? a.ts < b.ts : a.key < b.key }
+
     /// Which of two copies of the same usage to keep: exact over estimated, then the most complete, then `self`.
     func supersedes(_ other: Entry) -> Bool {
         if estimated != other.estimated { return other.estimated }

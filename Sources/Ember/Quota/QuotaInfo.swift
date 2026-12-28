@@ -10,8 +10,10 @@ struct QuotaInfo {
 
     /// Time of the last real reading; reconstructed points are not readings.
     var readAt: Date? {
-        samples.filter { $0.src != "reconstitué" && $0.t <= now.timeIntervalSince1970 }.map(\.t).max()
-            .map { Date(timeIntervalSince1970: $0) }
+        let limit = now.timeIntervalSince1970
+        var last: Double?
+        for x in samples where x.t <= limit && x.t > last ?? -.infinity && x.src != "reconstitué" { last = x.t }
+        return last.map { Date(timeIntervalSince1970: $0) }
     }
     /// Only live readings go stale: a local log stays current as long as its tool is not used.
     var staleAt: Date? { q.source == "live" ? readAt?.addingTimeInterval(staleAfter) : nil }
@@ -53,11 +55,20 @@ struct QuotaInfo {
         return pts
     }
 
-    /// The series, plus a point wherever it crosses the even pace between two readings:
+    /// The series without the points in the middle of a flat stretch: the same line with far fewer points to draw.
+    /// A week holds thousands of readings, most of them equal to the one before.
+    var outline: [(Date, Double)] {
+        let all = series
+        return all.indices.filter { i in
+            i == 0 || i == all.count - 1 || all[i].1 != all[i - 1].1 || all[i].1 != all[i + 1].1
+        }.map { all[$0] }
+    }
+
+    /// The outline, plus a point wherever it crosses the even pace between two readings:
     /// without it, the areas ahead of and behind the pace overlap there.
     var seriesAndCrossings: [(Date, Double)] {
         var out: [(Date, Double)] = []
-        for p in series {
+        for p in outline {
             if let last = out.last {
                 let before = last.1 - pace(at: last.0), after = p.1 - pace(at: p.0)
                 if before * after < 0 {

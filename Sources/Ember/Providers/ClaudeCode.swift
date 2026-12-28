@@ -21,7 +21,7 @@ struct ClaudeCode: UsageProvider {
             let es = cache.appendedEntries(for: f, parse: { Self.parse(data: $0, titlesOf: session) }, merge: Self.merge)
             for e in es where seen.insert(e.key).inserted { out.entries.append(e) }
             // Only a log that is still there can be reopened, and from a folder that still exists.
-            if UUID(uuidString: session) != nil, let dir = SessionResume.folder(log: f, dirs: Set(es.compactMap(\.dir))), exists(dir) {
+            if UUID(uuidString: session) != nil, let dir = SessionResume.folder(log: f, dirs: Self.dirs(es)), exists(dir) {
                 folders[session] = dir
             }
         }
@@ -29,6 +29,16 @@ struct ClaudeCode: UsageProvider {
         out.notes = SessionTitle.take(from: &out.entries)
         SessionMarks.take(from: &out.entries, into: &out.notes)
         for (session, dir) in folders { out.notes[session, default: SessionNote()].folder = dir }
+        return out
+    }
+
+    /// The folders of a log. Messages in a row nearly always share theirs: it is looked up only when it changes.
+    private static func dirs(_ entries: [Entry]) -> Set<String> {
+        var out = Set<String>(), last: String?
+        for e in entries where e.dir != last {
+            last = e.dir
+            if let last { out.insert(last) }
+        }
         return out
     }
 
@@ -46,7 +56,7 @@ struct ClaudeCode: UsageProvider {
             if usage, let e = message(d) { best[e.key] = latest(e, after: best[e.key]) }
             for t in SessionMarks.toolEntries(d) { extra[t.key] = extra[t.key].map { SessionMarks.joined($0, t) } ?? t }
         }
-        return Array(best.values) + extra.values
+        return (Array(best.values) + extra.values).sorted(by: Entry.inTime)
     }
 
     /// The title a line gives to `session`: chosen by hand or by the app (`custom-title`), or by Claude (`ai-title`).
@@ -62,11 +72,17 @@ struct ClaudeCode: UsageProvider {
     /// Merges entries parsed from newly appended lines into the cached ones, with the same rule as `parse`:
     /// for a message written several times, the later write wins unless it reports fewer output tokens.
     static func merge(_ old: [Entry], _ new: [Entry]) -> [Entry] {
-        var best = Dictionary(old.map { ($0.key, $0) }) { a, b in a.output >= b.output ? a : b }
-        for e in new {
-            best[e.key] = e.key.hasPrefix(SessionMarks.tool) ? best[e.key].map { SessionMarks.joined($0, e) } ?? e : latest(e, after: best[e.key])
+        var all: [Entry] = [], at: [String: Int] = [:]
+        all.reserveCapacity(old.count + new.count); at.reserveCapacity(old.count + new.count)
+        for e in old {
+            if let i = at[e.key] { if e.output > all[i].output { all[i] = e } } else { at[e.key] = all.count; all.append(e) }
         }
-        return Array(best.values)
+        for e in new {
+            if let i = at[e.key] {
+                all[i] = e.key.hasPrefix(SessionMarks.tool) ? SessionMarks.joined(all[i], e) : latest(e, after: all[i])
+            } else { at[e.key] = all.count; all.append(e) }
+        }
+        return all.sorted(by: Entry.inTime)  // nearly in order already: almost free, and so is every later sort
     }
 
     /// Streaming writes the same message several times; the last has final counts. The speed is that of the

@@ -10,8 +10,8 @@ struct GeminiCLI: UsageProvider {
 
     func scan(cache: FileCache) -> ScanOutput {
         var out = ScanOutput()
-        let chats = files(under: "~/.gemini/tmp", ext: ".json").filter { $0.contains("/chats/") }
-        let logs = files(under: "~/.gemini/tmp", ext: ".jsonl").filter { $0.contains("/chats/") }
+        let found = files(under: "~/.gemini/tmp", exts: [".json", ".jsonl"]).map { $0.filter { $0.contains("/chats/") } }
+        let chats = found[0], logs = found[1]
         cache.prune(keeping: Set(chats + logs), prefix: expand("~/.gemini/tmp"), provider: id)
         var unread = 0
         for f in chats {

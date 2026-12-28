@@ -14,7 +14,7 @@ struct Codex: UsageProvider {
 
     func scan(cache: FileCache) -> ScanOutput {
         var out = ScanOutput()
-        let rollouts = files(under: "~/.codex/sessions", ext: ".jsonl.zst") + files(under: "~/.codex/sessions", ext: ".jsonl")
+        let rollouts = files(under: "~/.codex/sessions", exts: [".jsonl.zst", ".jsonl"]).flatMap { $0 }
         cache.prune(keeping: Set(rollouts), prefix: expand("~/.codex/sessions"), provider: id)
         var unread: [String] = []
         var latestQuota: (Double, [QuotaWindow])?

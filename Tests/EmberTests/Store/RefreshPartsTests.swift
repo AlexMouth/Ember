@@ -55,6 +55,31 @@ import Testing
         #expect(more[0].messages == 3)
     }
 
+    /// Only the conversation that moved is computed again, and the list is that of a full computation.
+    @Test func onlyTheConversationThatMovedIsComputedAgain() {
+        let parts = ProviderParts(), names = ProjectNames(["/w/site"]), keys: Set = ["/w/site"]
+        var es = (0..<5).flatMap { s in (0..<4).map { entry("\(s)-\($0)", ts: 1_780_000_000 + Double(s * 100 + $0), session: "s\(s)") } }
+        var notes = ["s1": SessionNote(title: "Un")]
+        func check(_ computed: Int) {
+            let list = parts.sessions("claude", entries: es, names: names, keys: keys, notes: notes)
+            #expect(parts.computedSessions == computed)
+            #expect(list == ProviderParts().sessions("claude", entries: es, names: names, keys: keys, notes: notes))
+        }
+        check(5)
+        es[9].output += 7  // a message still being written
+        check(1)
+        es.append(entry("new", ts: 1_780_009_000, session: "s0"))
+        check(1)
+        es.shuffle()
+        check(0)
+        notes["s3"] = SessionNote(title: "Trois")
+        check(1)
+        es.removeAll { $0.session == "s2" }
+        check(0)
+        _ = parts.sessions("claude", entries: es, names: names, keys: ["/w/site", "/w/autre"], notes: notes)
+        #expect(parts.computedSessions == 4)  // a name can depend on the other projects
+    }
+
     @Test func lastScanIsSavedAtMostEveryTenMinutesAndErased() throws {
         let dir = try tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }

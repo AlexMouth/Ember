@@ -71,14 +71,14 @@ enum SessionMarks {
     static func take(from entries: inout [Entry], into notes: inout [String: SessionNote]) {
         var summaries: [String: [Entry]] = [:], tools: [String: [Entry]] = [:]
         entries.removeAll { e in
+            guard let c = e.key.utf8.first, c == 116 || c == 115 else { return false }  // "t" or "s": spares most entries two searches
             if e.key.hasPrefix(tool) { if let s = e.session { tools[s, default: []].append(e) } }
             else if e.key.hasPrefix(summary) { if let s = e.session { summaries[s, default: []].append(e) } }
             else { return false }
             return true
         }
-        let order = { (a: Entry, b: Entry) in (a.ts, a.key) < (b.ts, b.key) }
-        for (s, list) in summaries { notes[s, default: SessionNote()].summaries = list.sorted(by: order) }
-        for (s, list) in tools { notes[s, default: SessionNote()].tools = list.sorted(by: order) }
+        for (s, list) in summaries { notes[s, default: SessionNote()].summaries = list.sorted(by: Entry.inTime) }
+        for (s, list) in tools { notes[s, default: SessionNote()].tools = list.sorted(by: Entry.inTime) }
     }
 }
 
@@ -140,8 +140,8 @@ enum ToolCost {
         for (agent, mine) in Dictionary(grouping: tools, by: \.agent) {
             guard let list = msgs[agent] else { continue }
             let cut = (cuts[agent] ?? []).map(\.ts).sorted()
-            var held: [String: Double] = [:], pending = mine.sorted { ($0.ts, $0.key) < ($1.ts, $1.key) }[...], nextCut = cut[...]
-            for m in list.sorted(by: { ($0.ts, $0.key) < ($1.ts, $1.key) }) {
+            var held: [String: Double] = [:], pending = mine.sorted(by: Entry.inTime)[...], nextCut = cut[...]
+            for m in list.sorted(by: Entry.inTime) {
                 let whole = cost(m)
                 var read = m
                 read.output = 0

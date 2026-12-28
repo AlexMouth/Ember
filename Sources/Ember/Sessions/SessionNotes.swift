@@ -33,6 +33,7 @@ enum SessionTitle {
     static func take(from entries: inout [Entry]) -> [String: SessionNote] {
         var names: [String: String] = [:], autos: [String: String] = [:]
         entries.removeAll { e in
+            guard e.key.utf8.first == 116 else { return false }  // "t": spares most entries two searches
             if e.key.hasPrefix(given) {
                 if !e.model.isEmpty { names[String(e.key.dropFirst(given.count))] = e.model }
             } else if e.key.hasPrefix(automatic) {

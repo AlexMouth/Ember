@@ -8,6 +8,7 @@ struct QuotaChart: View {
 
     struct P: Identifiable { let id: Int; let t: Date; let v: Double; let pace: Double }
 
+    /// Every reading, for the one under the pointer; only `outline` is drawn.
     var pts: [P] { points(info.series) }
 
     func points(_ series: [(Date, Double)]) -> [P] {
@@ -71,7 +72,7 @@ struct QuotaChart: View {
                 .foregroundStyle(Color.secondary.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
             LineMark(x: .value("t", info.end), y: .value("v", 0), series: .value("s", "pace"))
                 .foregroundStyle(Color.secondary.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            ForEach(pts) { p in
+            ForEach(points(info.outline)) { p in
                 LineMark(x: .value("t", p.t), y: .value("v", p.v), series: .value("s", "actual"))
                     .foregroundStyle(EmberTokens.Colors.accent).lineStyle(StrokeStyle(lineWidth: 2))
             }
