@@ -65,28 +65,28 @@ struct QuickSearchView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.opacity(0.28).ignoresSafeArea()
+            Rectangle().fill(.ultraThinMaterial).overlay(Palette.shadow.color).ignoresSafeArea()
                 .contentShape(Rectangle()).onTapGesture { state.close() }
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
                 HStack(spacing: 10) {
-                    Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: "magnifyingglass").font(.title3).foregroundStyle(EmberTokens.Colors.muted).accessibilityHidden(true)
                     TextField(tr("Conversation, projet, page ou réglage", "Conversation, project, page or setting"), text: $state.query)
                         .textFieldStyle(.plain).font(.title3).focused($typing)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 14)
-                Divider()
+                .padding(.horizontal, 20).padding(.vertical, 18)
+                Rectangle().fill(EmberTokens.Colors.divider).frame(height: 1)
                 if state.results.isEmpty {
-                    Text(tr("Rien trouvé.", "Nothing found.")).foregroundStyle(.secondary).padding(24)
+                    Text(tr("Rien trouvé.", "Nothing found.")).foregroundStyle(EmberTokens.Colors.muted).padding(24)
                 } else {
                     list
                 }
             }
             .frame(width: 560)
-            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous))
+            .background(EmberTokens.Colors.panel, in: RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous).strokeBorder(Color.primary.opacity(0.15)))
-            .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+            .overlay(RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous).strokeBorder(Palette.cardLine.color))
+            .shadow(color: Palette.shadow.color, radius: 28, y: 14)
             .padding(.top, 60)
         }
         .onAppear { typing = true }
@@ -100,7 +100,7 @@ struct QuickSearchView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(state.results.enumerated()), id: \.element.id) { i, item in
                         if i == 0 || state.results[i - 1].kind != item.kind {
-                            Text(item.kind.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(item.kind.title).font(.caption.weight(.semibold)).foregroundStyle(EmberTokens.Colors.muted)
                                 .padding(.horizontal, 10).padding(.top, i == 0 ? 2 : 10).padding(.bottom, 2)
                                 .accessibilityAddTraits(.isHeader)
                         }
@@ -119,19 +119,19 @@ struct QuickSearchView: View {
         Button { open(item) } label: {
             HStack(spacing: 10) {
                 Group {
-                    if let p = item.provider { ProviderIcon(id: p, size: 15) } else { Image(systemName: item.symbol).foregroundStyle(.secondary) }
+                    if let p = item.provider { ProviderIcon(id: p, size: 15) } else { Image(systemName: item.symbol).foregroundStyle(EmberTokens.Colors.muted) }
                 }
                 .frame(width: 22).accessibilityHidden(true)
                 Text(item.title).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(item.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(item.detail).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: 200, alignment: .trailing)
                 if let d = item.date {
-                    Text(d.formatted(Date.FormatStyle(locale: Lang.locale).day().month())).font(.caption.monospacedDigit()).foregroundStyle(.tertiary).fixedSize()
+                    Text(d.formatted(Date.FormatStyle(locale: Lang.locale).day().month())).font(.caption.monospacedDigit()).foregroundStyle(EmberTokens.Colors.faint).fixedSize()
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(on ? EmberTokens.Colors.accent.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(on ? EmberTokens.Colors.accent.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: EmberTokens.controlRadius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The cards of the home page that can be moved or hidden. The hero and the summary stay on top.
+/// The cards of the home page that can be moved or hidden.
 enum HomeCard: String, CaseIterable, Identifiable {
     case lookout, limits, value, small, money, analyses
     var id: String { rawValue }
@@ -22,7 +22,7 @@ struct HomeLayout: Equatable {
     var order: [HomeCard]
     var hidden: Set<HomeCard>
 
-    static let standard = HomeLayout(order: [.lookout, .limits, .value, .small, .money, .analyses], hidden: [])
+    static let standard = HomeLayout(order: [.limits, .money, .lookout, .small, .value, .analyses], hidden: [])
 
     init(order: [HomeCard], hidden: Set<HomeCard>) { self.order = order; self.hidden = hidden }
 
@@ -70,7 +70,7 @@ extension View {
             Button(tr("Descendre", "Move down"), systemImage: "arrow.down") {
                 var l = current; l.move(card, by: 1); layout.wrappedValue = l.text
             }.disabled(!current.canMove(card, by: 1))
-            Divider()
+            Hairline()
             Button(tr("Masquer cette carte", "Hide this card"), systemImage: "eye.slash") {
                 var l = current; l.hidden.insert(card); layout.wrappedValue = l.text
             }
@@ -84,13 +84,13 @@ struct HiddenCardsBar: View {
     let showAll: () -> Void
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "eye.slash").foregroundStyle(.secondary)
+            Image(systemName: "eye.slash").foregroundStyle(EmberTokens.Colors.muted)
             Text(hidden.count == 1 ? tr("1 carte masquée : ", "1 hidden card: ") : tr("\(hidden.count) cartes masquées : ", "\(hidden.count) hidden cards: "))
-                .foregroundStyle(.secondary)
-                + Text(hidden.map(\.title).joined(separator: ", ")).foregroundStyle(.secondary)
+                .foregroundStyle(EmberTokens.Colors.muted)
+                + Text(hidden.map(\.title).joined(separator: ", ")).foregroundStyle(EmberTokens.Colors.muted)
             Spacer()
-            Button(tr("Tout réafficher", "Show all"), action: showAll).buttonStyle(.link)
+            Button(tr("Tout réafficher", "Show all"), action: showAll).emberSoft()
         }
-        .font(.callout)
+        .font(.callout).padding(14).emberCard(radius: EmberTokens.cornerRadius)
     }
 }

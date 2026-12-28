@@ -89,24 +89,24 @@ struct CacheSavingsCard: View {
                 }
                 let top = savings.projects.prefix(4)
                 if !top.isEmpty {
-                    Text(tr("Ce qu'il économise par projet", "What it saves per project")).font(.caption).foregroundStyle(.secondary)
+                    Text(tr("Ce qu'il économise par projet", "What it saves per project")).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     ForEach(Array(top)) { row in line(row, max: top.first?.saved ?? 0) }
                 }
                 let least = savings.leastHelped
                 if !least.isEmpty {
-                    Divider()
+                    Hairline()
                     Label(tr("Projets qui en profitent le moins", "Projects that benefit least"), systemImage: "exclamationmark.circle")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     ForEach(least) { row in
                         HStack {
                             Text(row.name).lineLimit(1).truncationMode(.middle)
                             Spacer()
                             Text(tr("\(pct(row.hitRate * 100)) lu depuis le cache", "\(pct(row.hitRate * 100)) read from cache"))
-                                .monospacedDigit().foregroundStyle(.secondary)
+                                .monospacedDigit().foregroundStyle(EmberTokens.Colors.muted)
                         }.font(.callout)
                     }
                     Text(tr("Des conversations courtes ou souvent recommencées réutilisent peu le cache.", "Short or often restarted conversations reuse the cache little."))
-                        .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.caption2).foregroundStyle(EmberTokens.Colors.faint)
                 }
             })
         }
@@ -114,8 +114,8 @@ struct CacheSavingsCard: View {
 
     func fact(_ value: String, _ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
-            Text(caption).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.ember(24)).monospacedDigit()
+            Text(caption).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
         }
         .accessibilityElement(children: .combine)
     }
@@ -125,7 +125,7 @@ struct CacheSavingsCard: View {
             Text(row.name).lineLimit(1).truncationMode(.middle).frame(minWidth: 80, maxWidth: 200, alignment: .leading)
             shareBar(top > 0 ? row.saved / top : 0, tint)
             Text(money(row.saved)).monospacedDigit().frame(width: 80, alignment: .trailing)
-            Text(pct(row.hitRate * 100)).monospacedDigit().foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+            Text(pct(row.hitRate * 100)).monospacedDigit().foregroundStyle(EmberTokens.Colors.muted).frame(width: 44, alignment: .trailing)
         }
         .font(.callout)
         .accessibilityElement(children: .ignore)

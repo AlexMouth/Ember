@@ -69,17 +69,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .about: "info.circle.fill"
         }
     }
-    var tint: Color {
-        switch self {
-        case .general: .gray
-        case .menuBar: .blue
-        case .alerts: .red
-        case .claude: .orange
-        case .data: .green
-        case .sources: .indigo
-        case .about: .gray
-        }
-    }
 }
 
 /// Settings shown in two levels: « Essentiel » by default, « Avancé » for everything.

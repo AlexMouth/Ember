@@ -36,14 +36,14 @@ struct PriceNotice: View {
                     }
                     if !gaps.approximate.isEmpty {
                         Label(tr("Prix approchés, d'après un modèle de la même famille : ", "Approximate prices, based on a model from the same family: ") + gaps.approximate.joined(separator: ", ") + ".",
-                              systemImage: "equal.circle").foregroundStyle(.secondary)
+                              systemImage: "equal.circle").foregroundStyle(EmberTokens.Colors.muted)
                     }
                 }
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button(tr("Voir les prix", "See prices")) { AppDelegate.current?.showSettings(.data) }.emberGlass()
+                Button(tr("Voir les prix", "See prices")) { AppDelegate.current?.showSettings(.data) }.emberSoft()
             }
-            .padding(14).emberCard(radius: 14)
+            .padding(16).emberCard(radius: EmberTokens.cornerRadius)
         }
     }
 }

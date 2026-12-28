@@ -371,4 +371,4 @@ Ember est un projet indépendant, sans lien avec Anthropic, OpenAI, Google, Amaz
 
 ## Licence
 
-Ember est publié sous [licence MIT](LICENSE).
+Ember est publié sous [licence MIT](LICENSE). Ses titres utilisent la police Outfit, sous licence SIL Open Font License (`Sources/Ember/Resources/Fonts/Outfit-OFL.txt`).

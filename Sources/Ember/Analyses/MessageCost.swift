@@ -75,10 +75,10 @@ struct MessageCostCard: View {
                     Text(tr("Moyenne", "Average")).frame(width: 80, alignment: .trailing)
                     Text(tr("vs habitude", "vs usual")).frame(width: 70, alignment: .trailing)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 ForEach(rows) { row in line(row) }
                 Text(tr("Moyenne sur la période choisie. Barres : coût par message chaque semaine, la claire est en cours.", "Average over the selected period. Bars: cost per message each week, the light one is in progress."))
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption2).foregroundStyle(EmberTokens.Colors.faint)
             })
         }
     }
@@ -87,7 +87,7 @@ struct MessageCostCard: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name).lineLimit(1)
-                Text(tr("\(row.messages) messages", "\(row.messages) messages")).font(.caption2).foregroundStyle(.secondary)
+                Text(tr("\(row.messages) messages", "\(row.messages) messages")).font(.caption2).foregroundStyle(EmberTokens.Colors.muted)
             }
             .frame(minWidth: 80, maxWidth: 160, alignment: .leading)
             bars(row).frame(maxWidth: .infinity)
@@ -103,9 +103,9 @@ struct MessageCostCard: View {
 
     /// Red when an exchange costs clearly more than usual, green when clearly less.
     func color(_ row: MessageCost.Row) -> Color {
-        guard let last = row.lastWeek, let usual = row.usual, usual > 0 else { return .secondary }
+        guard let last = row.lastWeek, let usual = row.usual, usual > 0 else { return EmberTokens.Colors.muted }
         let r = last / usual
-        return r >= 1.25 ? EmberTokens.Colors.danger : r <= 0.75 ? EmberTokens.Colors.success : .secondary
+        return r >= 1.25 ? EmberTokens.Colors.danger : r <= 0.75 ? EmberTokens.Colors.success : EmberTokens.Colors.muted
     }
 
     func bars(_ row: MessageCost.Row) -> some View {
@@ -119,7 +119,7 @@ struct MessageCostCard: View {
                             .fill(tint.opacity(current ? 0.45 : 1))
                             .frame(height: max(2, 22 * v / max(top, 0.0001)))
                     } else {
-                        Rectangle().fill(Color.primary.opacity(0.15)).frame(height: 1)
+                        Rectangle().fill(EmberTokens.Colors.track).frame(height: 1)
                     }
                 }
                 .frame(maxWidth: 14).frame(height: 22, alignment: .bottom)

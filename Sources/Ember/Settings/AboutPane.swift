@@ -5,8 +5,8 @@ struct AboutPane: View {
     var body: some View {
         VStack(spacing: 6) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 88, height: 88)
-            Text("Ember").font(.title.weight(.bold))
-            Text(tr("Suivi local de la consommation de tes IA de développement", "Local tracking of your coding AIs’ usage")).foregroundStyle(.secondary)
+            Text("Ember").font(EmberTokens.Typography.verdict)
+            Text(tr("Suivi local de la consommation de tes IA de développement", "Local tracking of your coding AIs’ usage")).foregroundStyle(EmberTokens.Colors.muted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
@@ -14,9 +14,9 @@ struct AboutPane: View {
             UpdateRow().padding(.horizontal, 14).padding(.vertical, 12)
         }
         SettingsGroup(tr("Confidentialité", "Privacy")) {
-            SettingsRow(symbol: "lock.shield", tint: .green, title: tr("Calculé sur ton Mac", "Computed on your Mac"),
+            SettingsRow(symbol: "lock.shield", tint: EmberTokens.Colors.accent, title: tr("Calculé sur ton Mac", "Computed on your Mac"),
                         detail: tr("Ember ne contacte que GitHub, pour ses mises à jour, et models.dev, pour les prix, sans envoyer tes données d'usage. Pour lire le quota Claude, il lance Claude Code, qui communique avec Anthropic.", "Ember only contacts GitHub, for its updates, and models.dev, for prices, without sending your usage data. To read the Claude quota, it runs Claude Code, which talks to Anthropic."))
-            SettingsRow(symbol: "hand.wave", tint: .orange, title: tr("Présentation d'Ember", "Ember tour"),
+            SettingsRow(symbol: "hand.wave", tint: EmberTokens.Colors.accent, title: tr("Présentation d'Ember", "Ember tour"),
                         detail: tr("Les écrans du premier lancement : tes IA, la barre des menus, les alertes, la flamme.", "The first-launch screens: your AIs, the menu bar, the alerts, the flame.")) {
                 Button(tr("Revoir", "Show again")) { AppDelegate.current?.showWelcome() }
             }

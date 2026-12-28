@@ -87,26 +87,6 @@ import Testing
         #expect(i.series.last?.0 == i.now)
     }
 
-    @Test func aPointIsAddedOnlyWhereTheSeriesCrossesThePace() {
-        let now = Date().timeIntervalSince1970
-        func info(_ readings: [(hoursAgo: Double, used: Double)]) -> QuotaInfo {
-            QuotaInfo(q: QuotaWindow(provider: "test", label: "5 h", usedPercent: readings.last!.used,
-                                     resetsAt: Date(timeIntervalSince1970: now + 3600), source: "live"),
-                      samples: readings.map { QuotaSample(provider: "test", label: "5 h", t: now - $0.hoursAgo * 3600, used: $0.used,
-                                                          resets: now + 3600, src: "live") })
-        }
-        // Four hours in: more used than the even pace at one hour (20 %), less at four (80 %).
-        let crossing = info([(3, 40), (0.01, 60)])
-        let added = crossing.seriesAndCrossings.filter { p in !crossing.series.contains { $0.0 == p.0 } }
-        #expect(added.count == 1)
-        if let p = added.first {
-            #expect(abs(p.1 - crossing.pace(at: p.0)) < 0.001)
-            #expect(p.0.timeIntervalSince1970 > now - 3 * 3600 && p.0.timeIntervalSince1970 < now)
-        }
-        let ahead = info([(3, 40), (0.01, 90)])
-        #expect(ahead.seriesAndCrossings.count == ahead.series.count)
-    }
-
     @Test func oldReadingHasNoProjectionNorFlatTail() {
         let i = weekly(readings: [(90_000, "live"), (86_400, "live")])
         #expect(i.isStale && i.projected == nil && !i.willRunOut)

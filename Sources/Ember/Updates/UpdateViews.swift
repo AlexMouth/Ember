@@ -9,7 +9,7 @@ struct UpdateRow: View {
         VStack(alignment: .leading, spacing: 8) {
             status
             if let warning = up.warning {
-                Text(warning).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(warning).font(.caption).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
             }
             if case .available(let v, _) = up.state {
                 if let openNotes {
@@ -25,11 +25,11 @@ struct UpdateRow: View {
         HStack(spacing: 8) {
             switch up.state {
             case .idle, .upToDate:
-                Text(up.state == .upToDate ? tr("Ember est à jour (v\(up.current))", "Ember is up to date (v\(up.current))") : "Version \(up.current)").foregroundStyle(.secondary)
+                Text(up.state == .upToDate ? tr("Ember est à jour (v\(up.current))", "Ember is up to date (v\(up.current))") : "Version \(up.current)").foregroundStyle(EmberTokens.Colors.muted)
                 Spacer()
                 Button(tr("Rechercher", "Check")) { up.check() }
             case .checking:
-                ProgressView().controlSize(.small); Text(tr("Recherche…", "Checking…")).foregroundStyle(.secondary); Spacer()
+                ProgressView().controlSize(.small); Text(tr("Recherche…", "Checking…")).foregroundStyle(EmberTokens.Colors.muted); Spacer()
             case .available(let v, _):
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(EmberTokens.Colors.accent).accessibilityHidden(true)
                 Text(tr("Version \(v) disponible", "Version \(v) available")).fontWeight(.medium)
@@ -37,12 +37,12 @@ struct UpdateRow: View {
                 Button(up.failed == v ? tr("Réessayer", "Try again") : tr("Mettre à jour", "Update")) { up.install() }.emberProminent().tint(EmberTokens.Colors.accent)
             case .downloading(let f):
                 ProgressView(value: f).frame(width: 90)
-                Text(tr("Téléchargement \(Int(f * 100)) %", "Downloading \(Int(f * 100))%")).foregroundStyle(.secondary).monospacedDigit(); Spacer()
+                Text(tr("Téléchargement \(Int(f * 100)) %", "Downloading \(Int(f * 100))%")).foregroundStyle(EmberTokens.Colors.muted).monospacedDigit(); Spacer()
             case .installing:
-                ProgressView().controlSize(.small); Text(tr("Installation, redémarrage…", "Installing, restarting…")).foregroundStyle(.secondary); Spacer()
+                ProgressView().controlSize(.small); Text(tr("Installation, redémarrage…", "Installing, restarting…")).foregroundStyle(EmberTokens.Colors.muted); Spacer()
             case .failed(let m):
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(EmberTokens.Colors.danger).accessibilityHidden(true)
-                Text(m).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(m).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(2)
                 Spacer()
                 Button(tr("Réessayer", "Try again")) { up.state = .idle; up.check() }
             }

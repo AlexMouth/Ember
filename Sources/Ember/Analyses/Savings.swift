@@ -101,7 +101,7 @@ struct SubscriptionValueCard: View {
             AnyView(VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Image(systemName: value.paysOff ? "checkmark.seal.fill" : "info.circle")
-                        .foregroundStyle(value.paysOff ? EmberTokens.Colors.success : Color.secondary).accessibilityHidden(true)
+                        .foregroundStyle(value.paysOff ? EmberTokens.Colors.success : EmberTokens.Colors.muted).accessibilityHidden(true)
                     Text(value.sentence).font(.callout).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
@@ -117,8 +117,8 @@ struct SubscriptionValueCard: View {
 
     private func fact(_ title: String, _ v: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(v).font(.title3.weight(.semibold)).monospacedDigit()
+            Text(title).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
+            Text(v).font(.ember(22)).monospacedDigit()
         }
     }
 }
@@ -131,7 +131,7 @@ struct ModelAdviceCard: View {
     var body: some View {
         Section_(title: tr("Conseil de modèle", "Model tip"), fold: "advice") {
             AnyView(HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Image(systemName: "lightbulb").foregroundStyle(.yellow).accessibilityHidden(true)
+                Image(systemName: "lightbulb").foregroundStyle(EmberTokens.Colors.accent).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(advice.sentence(onPlan: store.claudeOnPlan)).font(.callout)
                     Text(tr("Indicatif : \(ModelAdvice.cheaperName) suffit pour beaucoup de tâches, pas pour toutes.", "Indicative: \(ModelAdvice.cheaperName) is enough for many tasks, not all."))

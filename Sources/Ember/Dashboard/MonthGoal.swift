@@ -79,8 +79,8 @@ struct MonthGoalCard: View {
                 }
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(0.15))
-                        Capsule().fill(goal.onTrack ? EmberTokens.Colors.success : EmberTokens.Colors.warning).frame(width: g.size.width * min(ratio, 1))
+                        Capsule().fill(EmberTokens.Colors.track)
+                        Capsule().fill(goal.onTrack ? EmberTokens.Colors.accent : EmberTokens.Colors.hot).frame(width: g.size.width * min(ratio, 1))
                         Rectangle().fill(Color.primary.opacity(0.6)).frame(width: 2, height: 14)
                             .offset(x: g.size.width * min(mark, 1) - 1)
                     }
@@ -121,10 +121,10 @@ struct MonthGoalGroup: View {
             if store.monthGoal > 0 {
                 if let goal = store.monthGoalStatus {
                     Text(tr("Cible : \(money(goal.target)) ce mois-ci (mois dernier : \(money(goal.lastMonth))).", "Target: \(money(goal.target)) this month (last month: \(money(goal.lastMonth)))."))
-                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 10)
+                        .font(.caption).foregroundStyle(EmberTokens.Colors.muted).padding(.horizontal, 14).padding(.vertical, 10)
                 } else {
                     Text(tr("Pas encore de mois dernier complet : l'objectif s'affichera le mois prochain.", "No full last month yet: the goal will show next month."))
-                        .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 14).padding(.vertical, 10)
+                        .font(.caption).foregroundStyle(EmberTokens.Colors.muted).padding(.horizontal, 14).padding(.vertical, 10)
                 }
             }
         }

@@ -25,13 +25,6 @@ func spanText(_ t: TimeInterval) -> String {
 extension QuotaInfo {
     var isWeek: Bool { q.windowMinutes >= 1440 }
 
-    /// "Vide vers 01:20, 40 min avant le reset", when the quota runs out before the reset.
-    var emptyAlert: String? {
-        guard let out = runsOutAt, out < end else { return nil }
-        let t = quotaTime(out, week: isWeek), gap = spanText(end.timeIntervalSince(out))
-        return tr("Vide vers \(t), \(gap) avant le reset", "Empty around \(t), \(gap) before the reset")
-    }
-
     /// What to do: the pace that lasts until the reset, or what is left at the reset.
     var advice: String? {
         guard let p = projected else { return nil }
@@ -48,7 +41,7 @@ extension QuotaInfo {
         let cal = Calendar.current
         let step: Calendar.Component = isWeek ? .day : .hour
         let span = end.timeIntervalSince(start)
-        let every = isWeek ? max(1, Int((span / 86400 / 4).rounded(.up))) : max(1, Int((span / 3600 / 5).rounded(.up)))
+        let every = isWeek ? max(1, Int((span / 86400 / 7).rounded(.up))) : max(1, Int((span / 3600 / 5).rounded(.up)))
         guard var t = cal.dateInterval(of: step, for: start)?.end else { return [] }
         var out: [Date] = []
         while t < end.addingTimeInterval(-span * 0.2) {  // room for the "reset" label

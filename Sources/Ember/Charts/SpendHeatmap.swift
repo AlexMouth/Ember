@@ -51,18 +51,10 @@ struct SpendHeatmap: View {
         return 1 + min(3, Int((c / m).squareRoot() * 4))
     }
     static func fill(_ l: Int) -> Color {
-        l == 0 ? Color.primary.opacity(0.12) : ramp[l - 1]
+        l == 0 ? EmberTokens.Colors.track : ramp[l - 1]
     }
     /// The more expensive the day, the further from the background: darker in light mode, lighter in dark mode.
-    /// Each step has at least 1.4 times the contrast of the one before, empty squares included.
-    private static let ramp: [Color] = [(0xF5A04A, 0x8A4A0C), (0xD9730D, 0xBF690F), (0xAB4F06, 0xF09A2E), (0x6F2E03, 0xFFD08A)]
-        .map { (light: Int, dark: Int) -> Color in
-            Color(nsColor: NSColor(name: nil) { look in
-                let hex = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-                let red = CGFloat((hex >> 16) & 0xFF), green = CGFloat((hex >> 8) & 0xFF), blue = CGFloat(hex & 0xFF)
-                return NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
-            })
-        }
+    private static let ramp: [Color] = [Tone(0xFFB98F, 0x9A5A3C), Tone(0xF4713F, 0xD9773F), Tone(0xCF4326, 0xFFA26B), Tone(0x8E2415, 0xFFE0A0)].map(\.color)
 
     var body: some View {
         GeometryReader { g in
@@ -97,7 +89,7 @@ struct SpendHeatmap: View {
                 VStack(alignment: .leading, spacing: gap) {
                     Text(" ").font(.system(size: 11)).frame(height: Self.monthHeight)
                     ForEach(0..<7, id: \.self) { r in
-                        Text(r == 0 ? tr("L", "M") : r == 2 ? tr("M", "W") : r == 4 ? tr("V", "F") : "").font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 16, height: cell)
+                        Text(r == 0 ? tr("L", "M") : r == 2 ? tr("M", "W") : r == 4 ? tr("V", "F") : "").font(.system(size: 11)).foregroundStyle(EmberTokens.Colors.muted).frame(width: 16, height: cell)
                     }
                 }
                 .accessibilityHidden(true)
@@ -110,7 +102,7 @@ struct SpendHeatmap: View {
                             : cal.component(.month, from: first) != cal.component(.month, from: prevFirst)
                         VStack(spacing: gap) {
                             Text(newMonth && c < cols - 2 ? first.formatted(Date.FormatStyle(locale: Lang.locale).month(.abbreviated)) : "")
-                                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize().frame(width: cell, height: Self.monthHeight, alignment: .leading)
+                                .font(.system(size: 11)).foregroundStyle(EmberTokens.Colors.muted).fixedSize().frame(width: cell, height: Self.monthHeight, alignment: .leading)
                             ForEach(0..<7, id: \.self) { r in
                                 let i = c * 7 + r
                                 if i < days.count {
@@ -129,16 +121,16 @@ struct SpendHeatmap: View {
             }
             .zIndex(1)                                                        // the details go over the legend
             HStack(spacing: 4) {
-                Text(tr("moins", "less")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("moins", "less")).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 ForEach(0..<5, id: \.self) { l in RoundedRectangle(cornerRadius: 2).fill(Self.fill(l)).frame(width: 10, height: 10) }
-                Text(tr("plus", "more")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("plus", "more")).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                 Spacer(minLength: 12)
                 let help = selected == nil ? tr("Clique sur un jour pour n'afficher que lui.", "Click a day to show only that day.") : tr("Clique à nouveau dessus pour ne plus l'afficher seul.", "Click it again to stop showing it alone.")
                 ViewThatFits(in: .horizontal) {
                     Text(help + tr(" Au clavier : Tab, flèches et Entrée.", " With the keyboard: Tab, arrows and Return."))
                     Text(help)
                 }
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1)
             }
             .accessibilityHidden(true)
         }

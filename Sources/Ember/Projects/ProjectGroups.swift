@@ -80,15 +80,15 @@ struct ProjectGroupsCard: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(t.name.isEmpty ? tr("Sans groupe", "No group") : t.name)
-                                .font(.callout.weight(.medium)).foregroundStyle(t.name.isEmpty ? .secondary : .primary)
+                                .font(.callout.weight(.medium)).foregroundStyle(t.name.isEmpty ? EmberTokens.Colors.muted : EmberTokens.Colors.ink)
                                 .lineLimit(1).truncationMode(.middle)
                             Text(tr("\(t.projects) projet\(t.projects > 1 ? "s" : "")", "\(t.projects) project\(t.projects > 1 ? "s" : "")"))
-                                .font(.caption).foregroundStyle(.tertiary)
+                                .font(.caption).foregroundStyle(EmberTokens.Colors.faint)
                             Spacer(minLength: 12)
-                            Text(shareText(all > 0 ? t.cost / all : 0)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                            Text(shareText(all > 0 ? t.cost / all : 0)).font(.callout.monospacedDigit()).foregroundStyle(EmberTokens.Colors.muted)
                             Text(money(t.cost)).font(.callout.weight(.semibold).monospacedDigit()).frame(minWidth: 70, alignment: .trailing)
                         }
-                        shareBar(all > 0 ? t.cost / all : 0, t.name.isEmpty ? .secondary : tint)
+                        shareBar(all > 0 ? t.cost / all : 0, t.name.isEmpty ? EmberTokens.Colors.muted : tint)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -113,13 +113,13 @@ struct ProjectGroupsGroup: View {
         SettingsGroup(tr("Groupes de projets", "Project groups"),
                       footer: tr("Range tes projets dans des groupes (Perso, Client A…) : l'aperçu montre le total de chaque groupe, et la facture PDF peut porter sur un groupe entier.", "Sort your projects into groups (Personal, Client A…): the overview shows each group's total, and the PDF invoice can cover a whole group.")) {
             if sorted.isEmpty {
-                Text(tr("Aucun projet pour l'instant.", "No project yet.")).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(14)
+                Text(tr("Aucun projet pour l'instant.", "No project yet.")).foregroundStyle(EmberTokens.Colors.muted).frame(maxWidth: .infinity).padding(14)
             }
             ForEach(shown, id: \.key) { p in
                 SettingsRow(symbol: store.projectGroups[p.key] == nil ? "folder" : "folder.fill", title: p.name) {
                     HStack(spacing: 6) {
                         TextField(tr("Aucun groupe", "No group"), text: Binding { store.projectGroups[p.key] ?? "" } set: { store.setGroup($0, project: p.key) })
-                            .labelsHidden().frame(width: 150).textFieldStyle(.roundedBorder)
+                            .labelsHidden().frame(width: 150).emberField()
                             .accessibilityLabel(tr("Groupe de \(p.name)", "Group of \(p.name)"))
                         Menu {
                             ForEach(names, id: \.self) { n in Button(n) { store.setGroup(n, project: p.key) } }

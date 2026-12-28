@@ -9,10 +9,10 @@ struct SessionCurveView: View {
         let points = Array((s.curve ?? []).enumerated())
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(s.shownTitle ?? s.projectTitle).font(.headline).lineLimit(2).frame(maxWidth: 380, alignment: .leading)
-                if let project = s.projectBesideTitle { Text(project).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                Text(s.shownTitle ?? s.projectTitle).font(EmberTokens.Typography.cardTitle).lineLimit(2).frame(maxWidth: 380, alignment: .leading)
+                if let project = s.projectBesideTitle { Text(project).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1) }
                 Text(tr("\(s.messages) messages · \(money(s.cost)) · prix de chaque message", "\(s.messages) messages · \(money(s.cost)) · price of each message"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
             }
             Chart {
                 ForEach(points, id: \.offset) { p in
@@ -26,7 +26,7 @@ struct SessionCurveView: View {
                     // Many full-height lines would hide the curve: they become ticks at the bottom.
                     RuleMark(x: .value(tr("Résumé automatique", "Automatic summary"), Double(m.element.after) + 0.5),
                              yStart: .value("", 0), yEnd: .value("", (points.map(\.element).max() ?? 0) * (AutoSummary.crowded(s.summaries ?? []) ? 0.07 : 1)))
-                        .foregroundStyle(Color.secondary.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: AutoSummary.crowded(s.summaries ?? []) ? [] : [4, 3]))
+                        .foregroundStyle(EmberTokens.Colors.muted).lineStyle(StrokeStyle(lineWidth: 1, dash: AutoSummary.crowded(s.summaries ?? []) ? [] : [4, 3]))
                 }
             }
             .chartXScale(domain: 1...max(2, Double(s.mainMessages)))
@@ -47,12 +47,12 @@ struct SessionCurveView: View {
             .accessibilityLabel(tr("Prix de chaque message", "Price of each message"))
             .accessibilityValue(SessionCurve.sentences(s).joined(separator: " "))
             ForEach(SessionCurve.sentences(s), id: \.self) {
-                Text($0).font(.caption).foregroundStyle(.secondary)
+                Text($0).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     .fixedSize(horizontal: false, vertical: true).frame(width: 380, alignment: .leading)
             }
             if (s.curve?.count ?? 0) < s.mainMessages {
                 Text(tr("Chaque point est la moyenne de plusieurs messages.", "Each point is the average of several messages."))
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption2).foregroundStyle(EmberTokens.Colors.faint)
             }
         }
         .padding(16)
@@ -73,7 +73,7 @@ struct OpenedSessionView: View {
                 SessionCurveView(s: s)
             } else {
                 Text(tr("Cette conversation n'est pas encore lue, ou son journal a été supprimé.", "This conversation is not read yet, or its log was deleted."))
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).frame(width: 380, alignment: .leading).padding(16)
+                    .foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true).frame(width: 380, alignment: .leading).padding(16)
             }
             Button(tr("Fermer", "Close"), action: close).keyboardShortcut(.cancelAction).padding([.horizontal, .bottom], 16)
         }

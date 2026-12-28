@@ -95,17 +95,17 @@ struct ProjectInvoiceView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
                 Image(systemName: "flame.fill").foregroundStyle(EmberTokens.Colors.accent)
-                Text(tr("Relevé Ember", "Ember statement")).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                Text(tr("Relevé Ember", "Ember statement")).font(.system(size: 13, weight: .semibold)).foregroundStyle(EmberTokens.Colors.muted)
                 Spacer()
                 Text(tr("Créé le ", "Made on ") + Date().formatted(Date.FormatStyle(date: .long, time: .omitted, locale: Lang.locale)))
-                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                    .font(.system(size: 9)).foregroundStyle(EmberTokens.Colors.muted)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(data.title).font(.system(size: 22, weight: .bold)).lineLimit(1).truncationMode(.middle)
-                Text(monthName + (data.inProgress ? tr(" (en cours)", " (in progress)") : "")).font(.system(size: 13)).foregroundStyle(.secondary)
+                Text(monthName + (data.inProgress ? tr(" (en cours)", " (in progress)") : "")).font(.system(size: 13)).foregroundStyle(EmberTokens.Colors.muted)
                 if !data.projects.isEmpty {
                     Text(tr("Projets : ", "Projects: ") + data.projects.joined(separator: ", "))
-                        .font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(2)
+                        .font(.system(size: 9)).foregroundStyle(EmberTokens.Colors.muted).lineLimit(2)
                 }
             }
             HStack(spacing: 0) {
@@ -130,7 +130,7 @@ struct ProjectInvoiceView: View {
                     HStack(spacing: 8) {
                         Text(modelName(p.name)).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 6)
-                        Text(shareText(p.cost / data.total)).foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+                        Text(shareText(p.cost / data.total)).foregroundStyle(EmberTokens.Colors.muted).frame(width: 40, alignment: .trailing)
                         Text(money(p.cost)).monospacedDigit().frame(width: 70, alignment: .trailing)
                     }
                     .font(.system(size: 10))
@@ -138,7 +138,7 @@ struct ProjectInvoiceView: View {
             }
             Spacer(minLength: 0)
             Text(tr("Montants calculés par Ember à partir des journaux des IA, aux prix publics de l'API (équivalent API). Document indicatif, pas une facture officielle.", "Amounts computed by Ember from the AIs' logs, at public API prices (API equivalent). An indicative statement, not an official invoice."))
-                .font(.system(size: 8)).foregroundStyle(.secondary)
+                .font(.system(size: 8)).foregroundStyle(EmberTokens.Colors.muted)
         }
         .padding(40)
         .frame(width: MonthPDF.size.width, height: MonthPDF.size.height, alignment: .topLeading)
@@ -148,7 +148,7 @@ struct ProjectInvoiceView: View {
 
     func fact(_ title: String, _ value: String, big: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.system(size: 9)).foregroundStyle(.secondary)
+            Text(title).font(.system(size: 9)).foregroundStyle(EmberTokens.Colors.muted)
             Text(value).font(.system(size: big ? 20 : 13, weight: .semibold)).monospacedDigit().lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

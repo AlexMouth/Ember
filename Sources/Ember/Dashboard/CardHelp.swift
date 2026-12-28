@@ -112,7 +112,7 @@ struct HelpButton: View {
 
     var body: some View {
         Button { shown.on.toggle() } label: {
-            Image(systemName: "questionmark.circle").font(.callout).foregroundStyle(.tertiary)
+            Image(systemName: "questionmark.circle").font(.callout).foregroundStyle(EmberTokens.Colors.faint)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -121,7 +121,7 @@ struct HelpButton: View {
         .accessibilityHint(text)
         .popover(isPresented: $shown.on, arrowEdge: .bottom) {
             Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
-                .frame(width: 280, alignment: .leading).padding(14)
+                .frame(width: 280, alignment: .leading).padding(14).emberSheet()
         }
     }
 }

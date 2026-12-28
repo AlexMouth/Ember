@@ -10,7 +10,7 @@ let package = Package(
             // The signature is only published, next to the rules: the bundled copy is covered by the app's.
             exclude: ["Resources/price-rules.json.sig"],
             resources: [.copy("Resources/pricing.json"), .copy("Resources/pricing-fallbacks.json"),
-                        .copy("Resources/price-rules.json")],
+                        .copy("Resources/price-rules.json"), .copy("Resources/Fonts")],
             swiftSettings: []
         ),
         .testTarget(name: "EmberTests", dependencies: ["Ember"])

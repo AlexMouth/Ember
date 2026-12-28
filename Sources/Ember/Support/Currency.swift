@@ -65,9 +65,9 @@ struct CurrencySettings: View {
                     HStack(spacing: 6) {
                         TextField(tr("Taux", "Rate"), value: store.$euroRate, format: .number.precision(.fractionLength(0...4)).locale(Lang.locale))
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 80)
-                            .textFieldStyle(.roundedBorder)
+                            .emberField()
                             .accessibilityLabel(tr("Euros pour un dollar", "Euros for one dollar"))
-                        Text("€").foregroundStyle(.secondary)
+                        Text("€").foregroundStyle(EmberTokens.Colors.muted)
                     }
                 }
             }

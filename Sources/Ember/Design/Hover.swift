@@ -23,18 +23,19 @@ struct HoverTip: View {
     var title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(EmberTokens.Colors.muted)
             ForEach(lines.indices, id: \.self) { i in
                 HStack(spacing: 10) {
-                    Text(lines[i].0).font(.caption2).foregroundStyle(.secondary)
+                    Text(lines[i].0).font(.caption2).foregroundStyle(EmberTokens.Colors.muted)
                     Spacer(minLength: 6)
                     Text(lines[i].1).font(.caption.weight(.semibold).monospacedDigit())
                 }
             }
         }
         .padding(8).frame(minWidth: 130)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+        .emberInk()
+        .background(EmberTokens.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(EmberTokens.Colors.track, lineWidth: 1))
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
     }
 }

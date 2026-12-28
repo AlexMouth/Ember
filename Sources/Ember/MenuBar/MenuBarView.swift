@@ -1,85 +1,91 @@
 import SwiftUI
 
 struct MenuBarView: View {
+    static let width: CGFloat = 350
+
     @EnvironmentObject var store: Store
     var openDashboard: () -> Void = {}
     var openSettings: (SettingsPage?) -> Void = { _ in }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            header
+        let quotas = store.popQuotas ? store.popoverQuotas : nil
+        VStack(alignment: .leading, spacing: 12) {
+            header(quotas.flatMap(store.popoverBadge))
             UpdateBanner { openSettings(.about) }
-            if store.popQuotas {
-                let quotas = store.popoverQuotas
+            if let quotas {
                 if let hero = quotas.hero { QuotaHero(pid: hero) }
-                if !quotas.lines.isEmpty { QuotaLines(quotas: quotas, openDashboard: openDashboard) }
+                QuotaLines(quotas: quotas, openDashboard: openDashboard)
                 if quotas.hero == nil, store.liveClaude, store.providers.contains(where: { $0.id == "claude" && $0.installed }) {
                     QuotaMissing(provider: "claude")
                 }
             }
-            if store.popSessions {
-                let live = store.liveSessions
-                if live.count == 1, let s = live.first { SessionCard(s: s, longLimit: store.longAlert) }
-                else if live.count > 1 { LiveSessions(sessions: live) }
-            }
-            if showsSpend { spend }
+            let live = store.popSessions ? store.liveSessions : []
+            if showsSpend || !live.isEmpty { spend(live) }
             footer
         }
-        .padding(12).frame(width: 340)
-        .background(AmbientBackground(strength: 0.6))
+        .padding(16).frame(width: Self.width)
+        .emberInk()
+        .background(AmbientBackground(popover: true))
         .environment(\.inPopover, true)
     }
 
-    var header: some View {
+    func header(_ badge: (text: String, mood: QuotaVerdict.Mood)?) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "flame.fill").foregroundStyle(EmberTokens.Colors.accent).font(.title3).accessibilityHidden(true)
-            Text("Ember").font(.headline)
+            Text("Ember").font(.ember(16, bold: true))
             Spacer()
             ActivityReader(store) { a in
-                if a.refreshing { ProgressView().controlSize(.small) }
-                else if let t = a.lastRefresh {
-                    Text(t.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Lang.locale))).font(.caption).foregroundStyle(.tertiary)
-                        .help(tr("Dernière actualisation", "Last refresh"))
+                Button { store.refresh() } label: {
+                    if a.refreshing { ProgressView().controlSize(.small) } else { Image(systemName: "arrow.clockwise") }
                 }
-                Button { store.refresh() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help(tr("Actualiser", "Refresh")).accessibilityLabel(tr("Actualiser", "Refresh")).disabled(a.refreshing)
-                    .keyboardShortcut("r")
+                .buttonStyle(.borderless)
+                .help(tr("Actualiser", "Refresh") + (a.lastRefresh.map {
+                    " · " + tr("dernière actualisation à ", "last refresh at ") + $0.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: Lang.locale))
+                } ?? ""))
+                .accessibilityLabel(tr("Actualiser", "Refresh")).disabled(a.refreshing)
+                .keyboardShortcut("r")
             }
             DiscreetButton().buttonStyle(.borderless)
-            PauseMenu(compact: true).buttonStyle(.borderless)
-                .foregroundStyle(store.pausedUntil() == nil ? Color.secondary : EmberTokens.Colors.warning)
+            if let badge { MoodBadge(text: badge.text, mood: badge.mood) }
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 4)
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 2)
     }
 
     /// False when every part of the spend card is turned off or has nothing to show.
     var showsSpend: Bool {
-        store.popSpend || (store.popWeek && !store.records.isEmpty)
-            || (store.popAgents && store.providers.filter { !store.filtered(.month, provider: $0.id).isEmpty }.count > 1)
+        store.popSpend || (store.popWeek && !store.records.isEmpty) || (store.popAgents && spenders.count > 1)
     }
 
-    /// Spend: today and 30 days, then the busiest sources (top 4).
-    var spend: some View {
-        let month = store.filtered(.month)
-        let agents = store.providers.compactMap { p -> (ProviderInfo, Double)? in
+    /// The AIs used over 30 days, the dearest first.
+    var spenders: [(ai: ProviderInfo, cost: Double)] {
+        store.providers.compactMap { p -> (ai: ProviderInfo, cost: Double)? in
             let rs = store.filtered(.month, provider: p.id)
             return rs.isEmpty ? nil : (p, store.totalCost(rs))
-        }.sorted { $0.1 > $1.1 }
-        let maxCost = max(agents.first?.1 ?? 1, 0.0001)
-        return VStack(alignment: .leading, spacing: 10) {
-            let today = store.todayCost, usual = store.usualDay()
+        }.sorted { $0.cost > $1.cost }
+    }
+
+    /// Today beside the last seven days, the last 30, the AIs that cost the most, then what is running.
+    func spend(_ live: [SessionInfo]) -> some View {
+        let today = store.todayCost, usual = store.usualDay()
+        let week = store.popWeek && !store.records.isEmpty
+        let agents = store.popAgents ? spenders : []
+        return VStack(alignment: .leading, spacing: 11) {
+            if store.popSpend || week {
+                WeekChart(days: store.week(), usual: usual, today: store.popSpend ? today : nil, bars: week,
+                          note: Store.timesUsual(today, usual: usual),
+                          alarm: usual.map { UnusualDay.isUnusual(today: today, usual: $0) } ?? false)
+            }
             if store.popSpend {
-                HStack(alignment: .firstTextBaseline) {
-                    stat(tr("Aujourd'hui", "Today"), money(today), note: Store.timesUsual(today, usual: usual),
-                         alarm: usual.map { UnusualDay.isUnusual(today: today, usual: $0) } ?? false,
-                         help: usual.map { tr("Journée habituelle : \(money($0)), la médiane de tes jours avec dépense.",
-                                              "Usual day: \(money($0)), the median of your days with spend.") })
+                let month = store.filtered(.month)
+                rule
+                HStack {
+                    Text(tr("30 jours", "30 days")).foregroundStyle(EmberTokens.Colors.muted)
                     Spacer()
-                    stat(tr("30 jours", "30 days"), money(store.totalCost(month)))
-                    Spacer()
-                    stat(tr("Tokens 30 j", "Tokens 30 d"), compact(store.totalTokens(month)))
+                    Text(compact(store.totalTokens(month)) + " tokens").foregroundStyle(EmberTokens.Colors.muted)
+                    Text(money(store.totalCost(month))).fontWeight(.semibold).frame(minWidth: 70, alignment: .trailing)
                 }
+                .font(.callout).monospacedDigit().accessibilityElement(children: .combine)
                 let gaps = PriceGaps(month)
                 if !gaps.missing.isEmpty {
                     Button { openSettings(.data) } label: {
@@ -91,53 +97,97 @@ struct MenuBarView: View {
                     .accessibilityHint(tr("Ouvre les réglages des prix", "Opens the price settings"))
                 }
             }
-            if store.popWeek, !store.records.isEmpty { WeekChart(days: store.week(), usual: usual) }
-            if store.popAgents, agents.count > 1 {
-                if store.popSpend || store.popWeek { Divider() }
-                ForEach(agents.prefix(4), id: \.0.id) { p, c in
-                    HStack(spacing: 8) {
-                        ProviderIcon(id: p.id, symbol: p.symbol, size: 14)
-                        Text(p.name).font(.caption).lineLimit(1).frame(width: 92, alignment: .leading)
-                        shareBar(c / maxCost, color(for: p.id))
-                        Text(money(c)).font(.caption.monospacedDigit()).frame(width: 52, alignment: .trailing)
+            if agents.count > 1 {
+                ForEach(agents.prefix(4), id: \.ai.id) { p, c in
+                    HStack(spacing: 10) {
+                        Text(store.spokenName(p.id)).lineLimit(1).frame(width: 78, alignment: .leading)
+                        shareBar(c / max(agents[0].cost, 0.0001), color(for: p.id))
+                        Text(money(c)).monospacedDigit().frame(minWidth: 62, alignment: .trailing)
                     }
+                    .font(.callout)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(p.name).accessibilityValue(money(c))
                 }
             }
-        }
-        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
-        .emberCard()
-    }
-
-    /// `note` sits under the value, in orange when `alarm` is set.
-    func stat(_ title: String, _ value: String, note: String? = nil, alarm: Bool = false, help: String? = nil) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.system(size: 17, weight: .semibold, design: .rounded)).monospacedDigit().rollingNumber(value)
-            if let note {
-                Label { Text(note) } icon: { if alarm { Image(systemName: "exclamationmark.triangle.fill") } }
-                    .labelStyle(.titleAndIcon).font(.caption2.weight(alarm ? .semibold : .regular)).monospacedDigit()
-                    .foregroundStyle(alarm ? AnyShapeStyle(EmberTokens.Colors.warning) : AnyShapeStyle(.tertiary))
+            if !live.isEmpty {
+                if showsSpend { rule }
+                PopoverSessions(sessions: live, longLimit: store.longAlert)
             }
         }
-        .help(help ?? "")
-        .accessibilityElement(children: .combine)
+        .padding(EmberTokens.popoverPadding).frame(maxWidth: .infinity, alignment: .leading)
+        .emberCard(radius: EmberTokens.cornerRadius)
     }
+
+    private var rule: some View { Rectangle().fill(EmberTokens.Colors.divider).frame(height: 1).accessibilityHidden(true) }
 
     var footer: some View {
-        HStack {
-            Button { openDashboard() } label: {
-                Label(tr("Tableau de bord", "Dashboard"), systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity)
-            }
-            .emberProminent().tint(EmberTokens.Colors.accent).controlSize(.large).keyboardShortcut("d")
-            Button { openSettings(nil) } label: {
-                Label(tr("Réglages", "Settings"), systemImage: "gearshape")
-            }
-            .emberGlass().controlSize(.large).keyboardShortcut(",")
-            Button { NSApplication.shared.terminate(nil) } label: { Image(systemName: "power") }
-                .emberGlass().controlSize(.large)
+        HStack(spacing: 8) {
+            Button { openDashboard() } label: { Text(tr("Tableau de bord", "Dashboard")).frame(maxWidth: .infinity) }
+                .emberProminent().controlSize(.large).keyboardShortcut("d")
+            PauseMenu(compact: true).menuStyle(.borderlessButton).tint(store.pausedUntil() == nil ? EmberTokens.Colors.ink : EmberTokens.Colors.warning)
+                .foregroundStyle(store.pausedUntil() == nil ? EmberTokens.Colors.ink : EmberTokens.Colors.warning)
+                .modifier(SquareTile())
+            Button { openSettings(nil) } label: { Image(systemName: "slider.horizontal.3").modifier(SquareTile()) }
+                .buttonStyle(.plain)
+                .help(tr("Réglages", "Settings")).accessibilityLabel(tr("Réglages", "Settings")).keyboardShortcut(",")
+            Button { NSApplication.shared.terminate(nil) } label: { Image(systemName: "power").modifier(SquareTile()) }
+                .buttonStyle(.plain)
                 .help(tr("Quitter Ember", "Quit Ember")).accessibilityLabel(tr("Quitter Ember", "Quit Ember")).keyboardShortcut("q")
         }
+    }
+}
+
+/// The pale square behind an icon that acts.
+struct SquareTile: ViewModifier {
+    var side: CGFloat = 38
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        content.font(.system(size: 14, weight: .medium)).frame(width: side, height: side)
+            .background(Palette.inner.color, in: shape).contentShape(shape)
+    }
+}
+
+/// The conversations going on, from any AI.
+struct PopoverSessions: View {
+    @EnvironmentObject var store: Store
+    let sessions: [SessionInfo]
+    /// Size, in thousands of tokens, above which a conversation alone shows a hint; 0 hides it.
+    var longLimit = 0
+    static let shown = 4
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(sessions.prefix(Self.shown)) { s in
+                row(s)
+            }
+            if sessions.count > 1 {
+                HStack {
+                    let more = sessions.count - Self.shown
+                    if more > 0 { Text(tr("+ \(more) autre\(more > 1 ? "s" : "")", "+ \(more) more")) }
+                    Spacer()
+                    if let rate = store.parallelRate(sessions), rate > 0 { Text(tr("ensemble, ", "together, ") + cents(rate) + tr(" /min", "/min")) }
+                }
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted)
+                .help(tr("Ce que coûtent ces sessions ensemble, par minute, sur les 10 dernières minutes.", "What these sessions cost together, per minute, over the last 10 minutes."))
+            }
+            if sessions.count == 1, LongConversation.isLong(sessions[0], limit: longLimit) { LongConversationHint(s: sessions[0]) }
+        }
+    }
+
+    private func row(_ s: SessionInfo) -> some View {
+        let who = store.providerName(s.provider), cost = money(s.cost), time = durationText(s.active)
+        let facts = [who, modelName(s.model), compact(s.tokens) + " tokens", "\(s.messages) messages"]
+        let running = Text(tr(" en cours, \(time)", " running, \(time)")).foregroundStyle(EmberTokens.Colors.muted)
+        return HStack(spacing: 6) {
+            if sessions.count > 1 { Circle().fill(color(for: s.provider)).frame(width: 7, height: 7) }
+            (Text(s.projectTitle) + running).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 6)
+            Text(cost).monospacedDigit().fixedSize()
+        }
+        .font(.callout)
+        .help(facts.joined(separator: " · "))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("Session en cours, \(who), \(s.projectTitle)", "Current session, \(who), \(s.projectTitle)"))
+        .accessibilityValue(cost + ", " + time)
     }
 }

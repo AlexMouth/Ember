@@ -1,119 +1,157 @@
 import SwiftUI
 
-/// Shown when the live Claude reading fails: the level is then a guess, and a click fixes it or tries again.
-struct QuotaProblemButton: View {
-    @EnvironmentObject var store: Store
-    let pid: String
-    var compact = false
-    var body: some View {
-        if pid == "claude", store.liveClaude, let problem = store.liveProblem {
-            // A failed reading is usually temporary: ask again. The other problems need the user.
-            Button { if problem == .failed { store.retryLive() } else { problem.fix() } } label: {
-                let label = Label(tr("Estimation", "Estimate"), systemImage: "exclamationmark.triangle.fill")
-                if compact { label.labelStyle(.iconOnly) } else { label }
-            }
-            .buttonStyle(.plain).font(.caption.weight(.medium)).foregroundStyle(EmberTokens.Colors.warning)
-            .disabled(store.liveRetrying)
-            .help(store.liveStatus + tr("\nCliquer pour : ", "\nClick to: ") + (problem == .failed ? tr("Réessayer", "Retry") : problem.fixTitle))
-        }
-    }
-}
-
-/// The most critical AI, large: the big number is the window that runs out first.
+/// The most critical AI: its gauge, and what it means in one sentence.
 struct QuotaHero: View {
     @EnvironmentObject var store: Store
     let pid: String
 
     var body: some View {
-        let qs = store.quotaRows(pid)
-        let tight = QuotaRow.tightest(qs)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 6) {
-                ProviderIcon(id: pid, symbol: store.providers.first { $0.id == pid }?.symbol ?? "sparkles", size: 16)
-                Text(store.providerName(pid)).font(EmberTokens.Typography.cardTitle)
-                Spacer()
-                QuotaProblemButton(pid: pid)
-            }
-            if let t = tight {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(t.leftText)
-                        .font(EmberTokens.Typography.heroNumber).monospacedDigit()
-                        .rollingNumber(t.leftText, amount: t.left)
-                    Text(tr("% restant", "% left")).font(EmberTokens.Typography.body).foregroundStyle(.secondary)
-                    if qs.count > 1 { Text("· \(t.title)").font(EmberTokens.Typography.body).foregroundStyle(.tertiary) }
-                }
-            }
-            ForEach(qs) { q in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(q.title).font(.caption)
-                        Spacer()
-                        Text(q.reset).font(.caption).foregroundStyle(.tertiary)
-                        // With a single window, the big figure above already says it.
-                        if qs.count > 1 {
-                            Text(q.percentText).font(.caption.weight(.semibold)).monospacedDigit()
-                                .frame(minWidth: 34, alignment: .trailing)
-                        }
-                    }
-                    shareBar((q.left ?? 0) / 100, q.used.map(quotaColor) ?? .clear)
-                }
-                .help(q.estimated ? SessionEstimate.note : "")
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(store.providerName(pid)), \(q.title)")
-                .accessibilityValue(q.spoken)
-            }
+        let face = store.popoverFace(pid)
+        VStack(spacing: 0) {
+            ArcGauge(left: face.left, pace: face.pace, colors: gaugeColors(for: pid, hot: face.verdict.mood == .fast), guess: face.verdict.mood == .guess, width: 190)
+            Text(face.verdict.title).font(.ember(18)).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 14)
+            Text(face.verdict.detail).font(.callout).foregroundStyle(EmberTokens.Colors.muted).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 3)
         }
-        .padding(EmberTokens.cardPadding)
-        .emberHero(tint: tight?.used.map(quotaColor) ?? .gray, radius: EmberTokens.cardRadius)
+        .frame(maxWidth: .infinity).padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 4)
+        .help(face.guessed ? SessionEstimate.note : "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(store.providerName(pid) + ", " + face.window)
+        .accessibilityValue((face.left.map { String(format: tr("%.0f %% restants. ", "%.0f%% left. "), $0) } ?? "") + face.verdict.title + ". " + face.verdict.detail)
     }
 }
 
-/// The other AIs, one line each: icon, name, small bar, what is left. Details are in the tooltip.
+/// What the small window says of an AI.
+struct PopoverFace {
+    var left: Double?
+    var pace: Double?
+    var window: String
+    var verdict: QuotaVerdict
+    /// Id of the row shown large, left out of the lines below.
+    var row: String
+    /// The level comes from `SessionEstimate`.
+    var guessed = false
+}
+
+extension Store {
+    func popoverFace(_ pid: String) -> PopoverFace {
+        let name = spokenName(pid)
+        let urgent = urgentInfos(pid).first
+        let rows = quotaRows(pid)
+        // The estimated session leads only when it is closer to its limit and no real quota is running out.
+        if let tight = QuotaRow.tightest(rows), tight.estimated, urgent?.willRunOut != true {
+            let failed = liveProblem != nil && pid == "claude"
+            return PopoverFace(left: tight.left, window: tight.title,
+                               verdict: QuotaVerdict(mood: .guess,
+                                                     title: failed ? QuotaVerdict.unreadable(name) : tr("Ta session \(name), estimée d'après ta dépense", "Your \(name) session, estimated from your spend"),
+                                                     detail: tight.reset.capitalizedFirst),
+                               row: tight.id, guessed: true)
+        }
+        guard let i = urgent else {
+            return PopoverFace(window: rows.first?.title ?? "", verdict: QuotaVerdict(mood: .guess, title: QuotaVerdict.unreadable(name), detail: ""), row: rows.first?.id ?? "")
+        }
+        return PopoverFace(left: i.remaining, pace: i.isStale ? nil : i.expectedRemaining, window: i.q.title, verdict: .make(i, name: name), row: i.q.id)
+    }
+
+    /// The badge at the top of the small window. "All good" is only said when no other AI is about to run out.
+    func popoverBadge(_ quotas: PopoverQuotas) -> (text: String, mood: QuotaVerdict.Mood)? {
+        guard let hero = quotas.hero else { return nil }
+        let v = popoverFace(hero).verdict
+        if v.mood == .calm, let other = (quotas.lines + quotas.hidden).first(where: { urgentInfos($0).first?.willRunOut == true }) {
+            return (tr("\(spokenName(other)) : trop vite", "\(spokenName(other)): too fast"), .fast)
+        }
+        return (v.badge, v.mood)
+    }
+}
+
+/// The badge of a verdict, in its colours.
+struct MoodBadge: View {
+    let text: String
+    let mood: QuotaVerdict.Mood
+    var body: some View {
+        let (front, back): (Color, Color) = switch mood {
+        case .calm: (EmberTokens.Colors.success, EmberTokens.Colors.successBack)
+        case .fast, .empty: (EmberTokens.Colors.danger, EmberTokens.Colors.alertBack)
+        case .guess: (EmberTokens.Colors.ink, EmberTokens.Colors.track)
+        }
+        Text(text).font(.caption.weight(.semibold)).lineLimit(1).fixedSize().foregroundStyle(front)
+            .padding(.horizontal, 10).padding(.vertical, 4).background(back, in: Capsule())
+    }
+}
+
+/// The other quotas of that AI, then the other AIs, one line each. Details are in the tooltip.
 struct QuotaLines: View {
     @EnvironmentObject var store: Store
     let quotas: PopoverQuotas
     var openDashboard: () -> Void = {}
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(quotas.lines, id: \.self) { line($0) }
-            if !quotas.hidden.isEmpty { more }
-        }
-        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
-        .emberCard()
+    /// Lines of the hero's other windows, at most two.
+    private var windows: [QuotaRow] {
+        guard let hero = quotas.hero else { return [] }
+        let face = store.popoverFace(hero)
+        return Array(store.quotaRows(hero).filter { $0.id != face.row }.prefix(2))
     }
 
-    private func line(_ pid: String) -> some View {
-        let rows = store.quotaRows(pid)
-        let tight = QuotaRow.tightest(rows)
-        return HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                ProviderIcon(id: pid, symbol: store.providers.first { $0.id == pid }?.symbol ?? "sparkles", size: 14)
-                Text(store.providerName(pid)).font(.caption).lineLimit(1).frame(width: 92, alignment: .leading)
-                shareBar((tight?.left ?? 0) / 100, tight?.used.map(quotaColor) ?? .clear)
-                Text(tight?.percentText ?? "—").font(.caption.weight(.semibold)).monospacedDigit()
-                    .frame(minWidth: 40, alignment: .trailing)
-                    .rollingNumber(tight?.percentText ?? "—", amount: tight?.left)
+    var body: some View {
+        let problem = quotas.hero == "claude" ? store.liveProblem : nil
+        let windows = windows
+        if problem != nil || !windows.isEmpty || !quotas.lines.isEmpty || !quotas.hidden.isEmpty {
+            VStack(alignment: .leading, spacing: 11) {
+                if let problem { fix(problem) }
+                if let hero = quotas.hero {
+                    ForEach(windows) { r in
+                        let i = store.quotas(for: hero).first { $0.id == r.id }.map { store.info($0) }
+                        line(i?.q.scope ?? i?.shortTitle ?? tr("5 heures", "5 hours"), r, info: i, pid: hero, tip: r.title + " : " + r.percentText + " · " + r.reset)
+                    }
+                }
+                ForEach(quotas.lines, id: \.self) { other($0) }
+                if !quotas.hidden.isEmpty { more }
             }
-            .contentShape(Rectangle())
-            .help(rows.map { "\($0.title) : \($0.percentText) · \($0.reset)" }.joined(separator: "\n")
-                + (rows.contains(where: \.estimated) ? "\n" + SessionEstimate.note : ""))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel([store.providerName(pid), tight?.title].compactMap { $0 }.joined(separator: ", "))
-            .accessibilityValue(tight?.spoken ?? tr("niveau inconnu", "unknown level"))
-            QuotaProblemButton(pid: pid, compact: true)
+            .padding(EmberTokens.popoverPadding).frame(maxWidth: .infinity, alignment: .leading)
+            .emberCard(radius: EmberTokens.cornerRadius)
         }
+    }
+
+    /// The live reading failed: a failure is usually temporary, so ask again; the other problems need the user.
+    private func fix(_ problem: LiveError.Kind) -> some View {
+        Button { if problem == .failed { store.retryLive() } else { problem.fix() } } label: {
+            Text(problem == .failed ? tr("Réessayer maintenant", "Try again now") : problem.fixTitle).frame(maxWidth: .infinity)
+        }
+        .emberSoft().controlSize(.large).disabled(store.liveRetrying).help(store.liveStatus)
+    }
+
+    private func other(_ pid: String) -> some View {
+        let rows = store.quotaRows(pid)
+        let info = store.urgentInfos(pid).first
+        let row = rows.first { $0.id == info?.q.id } ?? QuotaRow.tightest(rows)
+        return line(store.spokenName(pid), row, info: info, pid: pid,
+                    tip: rows.map { "\($0.title) : \($0.percentText) · \($0.reset)" }.joined(separator: "\n")
+                        + (rows.contains(where: \.estimated) ? "\n" + SessionEstimate.note : ""))
+    }
+
+    private func line(_ name: String, _ row: QuotaRow?, info: QuotaInfo?, pid: String, tip: String) -> some View {
+        HStack(spacing: 10) {
+            Text(name).font(.callout).lineLimit(1).frame(width: 78, alignment: .leading)
+            LevelBar(value: (row?.left ?? 0) / 100, colors: [color(for: pid)], mark: info.flatMap { $0.isStale ? nil : $0.expectedRemaining / 100 })
+            Text(row?.percentText ?? "—").font(.callout.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(info?.willRunOut == true ? EmberTokens.Colors.danger : EmberTokens.Colors.ink)
+                .frame(minWidth: 46, alignment: .trailing)
+                .rollingNumber(row?.percentText ?? "—", amount: row?.left)
+        }
+        .contentShape(Rectangle())
+        .help(tip)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([store.providerName(pid), row?.title].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue((row?.spoken ?? tr("niveau inconnu", "unknown level"))
+            + (info?.willRunOut == true ? tr(", trop vite", ", too fast") : ""))
     }
 
     private var more: some View {
         let n = quotas.hidden.count, names = quotas.hidden.map(store.providerName).joined(separator: ", ")
         return Button(action: openDashboard) {
-            HStack(spacing: 8) {
-                Text("…").font(.caption.weight(.bold)).frame(width: 14)
-                Text(tr("\(n) autre\(n > 1 ? "s" : "") IA", "\(n) more")).font(.caption)
-                Spacer()
-            }
-            .foregroundStyle(.secondary).contentShape(Rectangle())
+            Text(tr("et \(n) autre\(n > 1 ? "s" : "") IA", "and \(n) more")).font(.callout).foregroundStyle(EmberTokens.Colors.muted)
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(names)
         .accessibilityLabel(tr("\(n) autre\(n > 1 ? "s" : "") IA : \(names)", "\(n) more: \(names)"))

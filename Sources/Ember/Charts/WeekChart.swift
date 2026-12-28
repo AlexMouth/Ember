@@ -11,68 +11,73 @@ extension Store {
     }
 }
 
-/// The last 7 days as small bars, today last. The title gives the total or, under the pointer, the spend of one day:
-/// a floating bubble could be cut by the edges of the popover.
+/// Today's spend beside the last 7 days as small bars, today last. Under the pointer, a bar puts its own day in the place
+/// of today: a floating bubble could be cut by the edges of the popover.
 struct WeekChart: View {
     let days: [(date: Date, cost: Double)]
     /// The cost of a usual day, drawn as a dashed line; nil without enough history.
     var usual: Double? = nil
+    /// Today's spend, nil to show the total of the week instead.
+    var today: Double? = nil
+    var bars = true
+    /// Beside today's figure: "2× d'habitude".
+    var note: String? = nil
+    var alarm = false
     @StateObject private var hover = WeekHover()
 
-    static let height: CGFloat = 36
+    static let height: CGFloat = 46
 
     var body: some View {
         let total = days.reduce(0) { $0 + $1.cost }
         let top = max(days.map(\.cost).max() ?? 0, usual ?? 0)
         let day = hover.index.flatMap { days.indices.contains($0) ? days[$0] : nil }
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(day.map { Self.name($0.date) } ?? tr("7 derniers jours", "Last 7 days")).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Text(money(day?.cost ?? total)).monospacedDigit()
-            }
-            .font(.caption)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(tr("7 derniers jours", "Last 7 days")).accessibilityValue(money(total))
-            HStack(spacing: 0) {
-                ForEach(days.indices, id: \.self) { i in column(i, top: top) }
-            }
-            .overlay(alignment: .top) {
-                if let usual, usual > 0 {
-                    UsualLine().stroke(Color.primary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-                        .frame(height: 1)
-                        .offset(y: Self.height - Self.barHeight(usual, top: top))
-                        .allowsHitTesting(false)
-                        .help(tr("Journée habituelle : \(money(usual))", "Usual day: \(money(usual))"))
-                        .accessibilityLabel(tr("Journée habituelle", "Usual day")).accessibilityValue(money(usual))
+        let shown = day?.cost ?? today ?? total
+        HStack(alignment: .bottom, spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(day.map { Self.name($0.date) } ?? (today == nil ? tr("7 derniers jours", "Last 7 days") : tr("Aujourd'hui", "Today")))
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).minimumScaleFactor(0.8)
+                Text(money(shown)).font(.ember(24)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+                    .rollingNumber(money(shown), amount: shown)
+                if let note, day == nil, today != nil {
+                    Text(note).font(.caption.weight(alarm ? .semibold : .regular)).lineLimit(1).minimumScaleFactor(0.8)
+                        .foregroundStyle(alarm ? EmberTokens.Colors.danger : EmberTokens.Colors.muted)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(usual.map { tr("Journée habituelle : \(money($0)), la médiane de tes jours avec dépense.",
+                                 "Usual day: \(money($0)), the median of your days with spend.") } ?? "")
+            .accessibilityElement(children: .combine)
+            if bars {
+                HStack(spacing: 0) {
+                    ForEach(days.indices, id: \.self) { i in column(i, top: top) }
+                }
+                .frame(width: 154)
+                .overlay(alignment: .top) {
+                    if let usual, usual > 0 {
+                        UsualLine().stroke(EmberTokens.Colors.muted.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                            .frame(height: 1)
+                            .offset(y: Self.height - Self.barHeight(usual, top: top))
+                            .allowsHitTesting(false)
+                            .accessibilityLabel(tr("Journée habituelle", "Usual day")).accessibilityValue(money(usual))
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(tr("Dépense par jour", "Spend per day"))
+            }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(tr("Dépense par jour", "Spend per day"))
         .onDisappear { hover.index = nil }  // closing the popover may not end the hover
     }
 
     /// The whole column reacts to the pointer, not only its bar.
     private func column(_ i: Int, top: Double) -> some View {
         let d = days[i], today = i == days.count - 1
-        return VStack(spacing: 4) {
-            Group {
-                if d.cost > 0 {
-                    UnevenRoundedRectangle(topLeadingRadius: 4, topTrailingRadius: 4)
-                        .fill(EmberTokens.Colors.accent).frame(width: 24, height: Self.barHeight(d.cost, top: top))
-                        .opacity(hover.index == nil || hover.index == i ? 1 : 0.4)
-                } else {
-                    Rectangle().fill(Color.primary.opacity(0.2)).frame(width: 24, height: 1)
-                }
-            }
-            .frame(height: Self.height, alignment: .bottom)
-            Text(today ? tr("auj.", "today") : d.date.formatted(Date.FormatStyle(locale: Lang.locale).weekday(.abbreviated)))
-                .font(.caption2.weight(today ? .semibold : .regular))
-                .foregroundStyle(today || hover.index == i ? .primary : .secondary)
-                .lineLimit(1)
+        return ZStack(alignment: .bottom) {
+            Color.clear
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(today || hover.index == i ? EmberTokens.Colors.accent : EmberTokens.Colors.quiet.opacity(0.6))
+                .frame(width: 14, height: max(4, Self.barHeight(d.cost, top: top)))
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity).frame(height: Self.height)
         .contentShape(Rectangle())
         .onHover { inside in
             if inside { hover.index = i } else if hover.index == i { hover.index = nil }

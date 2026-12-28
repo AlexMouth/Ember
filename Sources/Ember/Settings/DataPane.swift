@@ -49,13 +49,13 @@ struct PriceOrigin: View {
             let short = r.key.split(separator: "/").last.map(String.init) ?? r.key
             if r.approximate { return (EmberTokens.Colors.warning, "equal.circle", tr("Approché : prix de \(short)", "Approximate: price of \(short)")) }
             if let other = r.billedAs?.split(separator: "/").last {
-                return (.blue, "arrow.triangle.branch", tr("Prix de \(other)", "Price of \(other)"))
+                return (EmberTokens.Colors.info, "arrow.triangle.branch", tr("Prix de \(other)", "Price of \(other)"))
             }
             let suffix = entry(r.key).map { " · \($0)" } ?? ""
             switch r.source {
-            case .custom: return (.purple, "pencil.circle.fill", tr("Personnalisé", "Custom") + suffix)
-            case .modelsDev: return (.blue, "globe", "models.dev" + suffix)
-            case .builtin: return (.teal, "shippingbox.fill", tr("Intégré à Ember", "Built into Ember") + suffix)
+            case .custom: return (EmberTokens.Colors.info, "pencil.circle.fill", tr("Personnalisé", "Custom") + suffix)
+            case .modelsDev: return (EmberTokens.Colors.info, "globe", "models.dev" + suffix)
+            case .builtin: return (EmberTokens.Colors.info, "shippingbox.fill", tr("Intégré à Ember", "Built into Ember") + suffix)
             }
         }()
         Label { Text(t).lineLimit(1).truncationMode(.middle) } icon: { Image(systemName: s) }
@@ -75,25 +75,23 @@ struct DataPane: View {
         let approx = rows.filter { $0.price?.approximate == true }
 
         HStack(spacing: 10) {
-            tile(money(rows.reduce(0) { $0 + $1.cost }), allTime ? tr("Dépense totale", "Total spend") : tr("Dépense sur 30 jours", "Spend over 30 days"), .green)
-            tile(compact(rows.reduce(0) { $0 + $1.tokens }), "Tokens", .blue)
-            tile("\(rows.count)", rows.count > 1 ? tr("Modèles utilisés", "Models used") : tr("Modèle utilisé", "Model used"), .indigo)
-            tile("\(unpriced.count + approx.count)", tr("Prix à vérifier", "Prices to check"), unpriced.isEmpty && approx.isEmpty ? .secondary : EmberTokens.Colors.warning)
+            tile(money(rows.reduce(0) { $0 + $1.cost }), allTime ? tr("Dépense totale", "Total spend") : tr("Dépense sur 30 jours", "Spend over 30 days"), .primary)
+            tile(compact(rows.reduce(0) { $0 + $1.tokens }), "Tokens", .primary)
+            tile("\(rows.count)", rows.count > 1 ? tr("Modèles utilisés", "Models used") : tr("Modèle utilisé", "Model used"), .primary)
+            tile("\(unpriced.count + approx.count)", tr("Prix à vérifier", "Prices to check"), unpriced.isEmpty && approx.isEmpty ? .primary : EmberTokens.Colors.warning)
         }
 
         SettingsGroup(title: tr("Prix des modèles utilisés", "Prices of models used"),
                       footer: tr("Prix en USD par million de tokens. Ordre de priorité : tes prix personnalisés, puis models.dev, puis les prix intégrés à Ember, puis le prix d'un modèle de la même famille (≈). Un modèle sans prix est compté 0 $. Les prix affichés sont les prix actuels : chaque usage est compté au prix connu de son jour. Certaines requêtes longues et le mode rapide de Claude coûtent plus cher : Ember en tient compte pour les modèles indiqués dans le README, sauf si tu as fixé leur prix.", "Prices in USD per million tokens. Priority order: your custom prices, then models.dev, then the prices built into Ember, then the price of a model from the same family (≈). A model with no price counts as $0. The prices shown are today's: each usage is counted at the price known on its day. Some long requests and Claude's fast mode cost more: Ember accounts for this for the models listed in the README, unless you set their price.")) {
-            Picker(tr("Période", "Period"), selection: $flags.pricesAllTime) {
-                Text(tr("30 jours", "30 days")).tag(false)
-                Text(tr("Tout", "All")).tag(true)
+            PillPicker(title: tr("Période", "Period"), options: [false, true], selection: $flags.pricesAllTime, compact: true) {
+                $0 ? tr("Tout", "All") : tr("30 jours", "30 days")
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
         } content: {
             if rows.isEmpty && store.records.isEmpty && store.refreshing {
                 ProgressView(tr("Lecture des journaux…", "Reading logs…")).controlSize(.small)
                     .frame(maxWidth: .infinity).padding(20)
             } else if rows.isEmpty {
-                Text(tr("Aucune consommation sur cette période.", "No usage in this period.")).foregroundStyle(.secondary)
+                Text(tr("Aucune consommation sur cette période.", "No usage in this period.")).foregroundStyle(EmberTokens.Colors.muted)
                     .frame(maxWidth: .infinity).padding(20)
             } else {
                 priceTable(rows)
@@ -102,16 +100,16 @@ struct DataPane: View {
 
         SettingsGroup(tr("Actualiser les prix", "Update prices"),
                       footer: tr("Ember télécharge la liste publique de models.dev, sans rien envoyer sur ton usage. Un nouveau prix s'applique à partir du jour où Ember l'a vu : les usages plus anciens gardent leur prix. Si tu désactives l'option, Ember garde les prix déjà connus.", "Ember downloads the public list from models.dev, without sending anything about your usage. A new price applies from the day Ember saw it: older usage keeps its price. If you turn this off, Ember keeps the prices it already knows.")) {
-            SettingsRow(symbol: "clock.arrow.circlepath", tint: .blue, title: tr("Actualiser chaque jour", "Update every day"),
+            SettingsRow(symbol: "clock.arrow.circlepath", tint: EmberTokens.Colors.accent, title: tr("Actualiser chaque jour", "Update every day"),
                         detail: tr("Sans attendre une nouvelle version d'Ember.", "Without waiting for a new version of Ember.")) {
                 Toggle(tr("Actualiser les prix chaque jour", "Update prices every day"), isOn: store.$autoPrices).labelsHidden().toggleStyle(.switch)
                     .onChange(of: store.autoPrices) { _, on in if on { store.refreshPrices() } }
             }
-            SettingsRow(symbol: "globe", tint: .blue, title: tr("Source des prix publics", "Public price source"),
+            SettingsRow(symbol: "globe", tint: EmberTokens.Colors.accent, title: tr("Source des prix publics", "Public price source"),
                         detail: priceSourcesText) {
                 Link("models.dev", destination: URL(string: "https://models.dev")!)
             }
-            SettingsRow(symbol: "calendar", tint: .blue, title: tr("Dernière vérification", "Last check"),
+            SettingsRow(symbol: "calendar", tint: EmberTokens.Colors.accent, title: tr("Dernière vérification", "Last check"),
                         detail: Pricing.shared.checked.date?.formatted(Date.RelativeFormatStyle(presentation: .named, locale: Lang.locale)).capitalizedFirst ?? tr("Jamais", "Never")) {
                 if store.pricesUpdating {
                     ProgressView().controlSize(.small)
@@ -126,13 +124,13 @@ struct DataPane: View {
 
         SettingsGroup(tr("Modifier les prix", "Edit prices"),
                       footer: tr("Format : {\"nom-du-modele\": [entrée, sortie, cache lu, cache écrit]}, en USD par million de tokens, nom insensible à la casse. « Cache écrit » est le prix d'un cache gardé 5 minutes : celui d'une heure en découle (× 1,6). Tes prix remplacent tous les autres.", "Format: {\"model-name\": [input, output, cache read, cache write]}, in USD per million tokens, name not case-sensitive. “Cache write” is the price of a cache kept 5 minutes: the 1-hour one follows from it (× 1.6). Your prices replace all others.")) {
-            SettingsRow(symbol: "pencil", tint: .purple, title: tr("Mes prix personnalisés", "My custom prices"),
+            SettingsRow(symbol: "pencil", tint: EmberTokens.Colors.accent, title: tr("Mes prix personnalisés", "My custom prices"),
                         detail: tr("pricing-overrides.json, dans le dossier de données d'Ember.", "pricing-overrides.json, in Ember's data folder.")) {
                 Button(tr("Ouvrir…", "Open…")) {
                     if let u = Pricing.shared.ensureOverridesFile() { NSWorkspace.shared.open(u) }
                 }
             }
-            SettingsRow(symbol: "arrow.triangle.2.circlepath", tint: .purple, title: tr("Appliquer les modifications", "Apply changes"),
+            SettingsRow(symbol: "arrow.triangle.2.circlepath", tint: EmberTokens.Colors.accent, title: tr("Appliquer les modifications", "Apply changes"),
                         detail: !flags.pricesReloaded ? tr("Relit le fichier et recalcule tous les coûts.", "Reads the file again and recalculates all costs.")
                             : Pricing.shared.problems.isEmpty ? tr("Prix rechargés, coûts recalculés.", "Prices reloaded, costs recalculated.")
                             : tr("Fichier relu, avec des erreurs : coûts recalculés sans les prix ignorés.", "File read again, with errors: costs recalculated without the ignored prices.")) {
@@ -184,13 +182,12 @@ struct DataPane: View {
 
     private func tile(_ value: String, _ label: String, _ color: Color) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(color == .secondary ? .primary : color)
-            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(value).font(.ember(22)).monospacedDigit().foregroundStyle(color == .primary ? EmberTokens.Colors.ink : color)
+            Text(label).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .emberCard(radius: EmberTokens.cornerRadius)
     }
 
     private func priceTable(_ rows: [ModelPriceRow]) -> some View {
@@ -200,10 +197,10 @@ struct DataPane: View {
                 Text(tr("Modèle", "Model")).gridColumnAlignment(.leading)
                 Text(tr("Entrée", "Input")); Text(tr("Sortie", "Output")); Text(tr("Cache lu", "Cache read")); Text(tr("Cache écrit", "Cache write")); Text(allTime ? tr("Coût", "Cost") : tr("Coût 30 j", "Cost 30d"))
             }
-            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            .font(.caption.weight(.medium)).foregroundStyle(EmberTokens.Colors.muted)
             .padding(.vertical, 8)
             ForEach(rows) { r in
-                Divider().gridCellUnsizedAxes(.horizontal)
+                Hairline().gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
@@ -227,7 +224,7 @@ struct DataPane: View {
                     .frame(width: w, alignment: .trailing)
                     VStack(alignment: .trailing, spacing: 3) {
                         Text(money(r.cost)).font(.callout.weight(.semibold))
-                        Text(compact(r.tokens) + " tok").font(.caption).foregroundStyle(.secondary)
+                        Text(compact(r.tokens) + " tok").font(.caption).foregroundStyle(EmberTokens.Colors.muted)
                     }
                     .frame(width: 70, alignment: .trailing)
                 }
@@ -241,7 +238,7 @@ struct DataPane: View {
 
     private func price(_ v: Double?) -> some View {
         Text(v.map(perMillion) ?? "—").font(.callout)
-            .foregroundStyle(v == nil ? .tertiary : .primary)
+            .foregroundStyle(v == nil ? EmberTokens.Colors.faint : EmberTokens.Colors.ink)
             .help(tr("USD par million de tokens", "USD per million tokens"))
     }
 }

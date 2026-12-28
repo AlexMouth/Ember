@@ -20,7 +20,7 @@ struct SessionHistory: View {
                     controls(search: period.count > 1 || list.isSearching, export: all)
                     if all.isEmpty {
                         Text(tr("Aucune session ne correspond à « \(list.query.trimmingCharacters(in: .whitespaces)) ».", "No session matches “\(list.query.trimmingCharacters(in: .whitespaces))”."))
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(EmberTokens.Colors.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(shown) { s in
@@ -29,7 +29,7 @@ struct SessionHistory: View {
                             pinButton(s, pinned: pins.contains(s.id))
                             if let command = SessionResume.command(s) { resumeButton(s, command) }
                         }
-                        if s.id != shown.last?.id { Divider() }
+                        if s.id != shown.last?.id { Hairline() }
                     }
                     if all.count > least {
                         let more = min(all.count - shown.count, ListLength.step)
@@ -44,7 +44,7 @@ struct SessionHistory: View {
                     }
                     Text(tr("Le coût et les tokens portent sur toute la session, même si elle dépasse la période choisie. Le modèle est celui du dernier message", "Cost and tokens cover the whole session, even if it goes beyond the chosen period. The model is the one of the last message")
                          + (ui.model == nil ? "." : tr(" : le filtre par modèle ne s'applique pas ici.", ": the model filter doesn't apply here.")))
-                        .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                        .font(.caption2).foregroundStyle(EmberTokens.Colors.faint).fixedSize(horizontal: false, vertical: true)
                 })
             }
         }
@@ -56,7 +56,7 @@ struct SessionHistory: View {
             if search {
                 TextField(tr("Rechercher dans les sessions", "Search sessions"), text: $list.query, prompt: Text(Discreet.hides ? tr("Projet ou modèle", "Project or model")
                     : tr("Titre, projet ou modèle", "Title, project or model")))
-                    .textFieldStyle(.roundedBorder).labelsHidden().frame(maxWidth: 260)
+                    .emberField().labelsHidden().frame(maxWidth: 260)
                 if list.isSearching {
                     Button(tr("Effacer", "Clear")) { list.query = "" }.buttonStyle(.borderless).fixedSize()
                         .accessibilityLabel(tr("Effacer la recherche", "Clear search"))
@@ -85,7 +85,7 @@ struct SessionHistory: View {
                 .help(tr("Voir le prix de chaque message", "See the price of each message"))
                 .accessibilityHint(tr("Affiche le prix de chaque message.", "Shows the price of each message."))
                 .popover(isPresented: Binding(get: { list.curveOf == s.id }, set: { if !$0 && list.curveOf == s.id { list.curveOf = nil } }),
-                         arrowEdge: .trailing) { SessionCurveView(s: s) }
+                         arrowEdge: .trailing) { SessionCurveView(s: s).emberSheet() }
         } else {
             row(s)
         }
@@ -94,7 +94,7 @@ struct SessionHistory: View {
     private func pinButton(_ s: SessionInfo, pinned: Bool) -> some View {
         let title = pinned ? tr("Ne plus garder en haut", "Stop keeping at the top") : tr("Garder en haut de la liste", "Keep at the top of the list")
         return Button { withAnimation(reduceMotion ? nil : .snappy) { store.togglePin(s.id) } } label: {
-            Image(systemName: pinned ? "star.fill" : "star").frame(width: 18).foregroundStyle(pinned ? Color.yellow : Color.secondary)
+            Image(systemName: pinned ? "star.fill" : "star").frame(width: 18).foregroundStyle(pinned ? Palette.gaugeStart.color : EmberTokens.Colors.muted)
         }
         .buttonStyle(.borderless).help(title).accessibilityLabel(title)
     }
@@ -107,7 +107,7 @@ struct SessionHistory: View {
             list.showCopied(s.id)
         } label: {
             Image(systemName: copied ? "checkmark" : "arrow.uturn.forward.circle").frame(width: 18)
-                .foregroundStyle(copied ? EmberTokens.Colors.success : Color.secondary)
+                .foregroundStyle(copied ? EmberTokens.Colors.success : EmberTokens.Colors.muted)
         }
         .buttonStyle(.borderless)
         .help(copied ? tr("Commande copiée : colle-la dans un terminal", "Command copied: paste it in a terminal")
@@ -124,7 +124,7 @@ struct SessionHistory: View {
                     }
                     Text(s.shownTitle ?? s.projectTitle).font(.callout.weight(.medium)).lineLimit(1).help(s.shownTitle ?? "")
                     if let project = s.projectBesideTitle {
-                        Text(project).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160, alignment: .leading).fixedSize()
+                        Text(project).font(.caption).foregroundStyle(EmberTokens.Colors.muted).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160, alignment: .leading).fixedSize()
                     }
                 }
                 HStack(spacing: 10) {
@@ -134,9 +134,9 @@ struct SessionHistory: View {
                         .accessibilityLabel(tr("Temps actif : ", "Active time: ") + durationText(s.active))
                     Label(compact(s.tokens), systemImage: "circle.grid.2x2").fixedSize()
                         .accessibilityLabel(compact(s.tokens) + " tokens")
-                    Text(modelName(s.model)).lineLimit(1).foregroundStyle(.tertiary).help(s.model)
+                    Text(modelName(s.model)).lineLimit(1).foregroundStyle(EmberTokens.Colors.faint).help(s.model)
                 }
-                .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+                .font(.caption).foregroundStyle(EmberTokens.Colors.muted).labelStyle(.titleAndIcon)
             }
             .frame(maxWidth: .infinity, alignment: .leading)  // a Spacer would take half of the width from the title
             Text(money(s.cost)).fixedSize().font(.callout.weight(.semibold)).monospacedDigit()

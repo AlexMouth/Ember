@@ -210,12 +210,12 @@ struct ToolCostCard: View {
                 ForEach(rows) { r in
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 8) {
-                            Image(systemName: r.id == ToolCost.other ? "ellipsis" : ToolFamily.symbol(r.id)).foregroundStyle(.secondary).frame(width: 20)
+                            Image(systemName: r.id == ToolCost.other ? "ellipsis" : ToolFamily.symbol(r.id)).foregroundStyle(EmberTokens.Colors.muted).frame(width: 20)
                                 .accessibilityHidden(true)
                             Text(ToolCost.name(r)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 8)
                             Text("≈ " + money(r.cost)).monospacedDigit()
-                            Text(smallPct(r.share * 100, short: true)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(width: 44, alignment: .trailing)
+                            Text(smallPct(r.share * 100, short: true)).font(.caption.monospacedDigit()).foregroundStyle(EmberTokens.Colors.muted).frame(width: 44, alignment: .trailing)
                         }
                         shareBar(r.share, EmberTokens.Colors.accent)
                     }
@@ -223,7 +223,7 @@ struct ToolCostCard: View {
                 }
                 Text(tr("Estimation d'après la taille des échanges : les journaux ne donnent pas de prix par outil. Le calcul porte sur les conversations entières de la période.",
                         "Estimated from the size of the exchanges: the logs give no price by tool. It covers the whole conversations of the period."))
-                    .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+                    .font(.caption2).foregroundStyle(EmberTokens.Colors.faint).fixedSize(horizontal: false, vertical: true)
             })
         }
     }

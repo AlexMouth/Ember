@@ -87,6 +87,7 @@ struct AlertLogList: View {
         let list = flags.alertLogAll ? all : Array(all.prefix(AlertLog.shown))
         SettingsGroup(title: nil,
                       footer: tr("Les \(AlertLog.keep) dernières alertes reçues, gardées sur ce Mac seulement.", "The last \(AlertLog.keep) alerts received, kept on this Mac only."),
+                      headless: all.isEmpty,
                       accessory: {
                           if !all.isEmpty {
                               Button(tr("Vider", "Clear")) { store.clearAlertLog(); flags.alertLogAll = false }
@@ -120,9 +121,9 @@ struct AlertLogRow: View {
                 Text(AlertLog.shortTitle(e.title)).font(.callout.weight(.medium)).lineLimit(1)
                 Spacer(minLength: 8)
                 Text(e.at.formatted(Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated).hour().minute()))
-                    .font(.caption).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                    .font(.caption).foregroundStyle(EmberTokens.Colors.muted).monospacedDigit().fixedSize()
             }
-            Text(e.body).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(e.body).font(.caption).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14).padding(.vertical, 9)
         .accessibilityElement(children: .combine)

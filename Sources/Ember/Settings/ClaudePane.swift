@@ -17,7 +17,7 @@ struct ClaudePane: View {
                         detail: store.subscriptionValue.map(\.sentence) ?? tr("Par mois (Pro : \(amount(20, digits: 0)), Max : \(amount(100, digits: 0)) ou \(amount(200, digits: 0))).", "Per month (Pro: \(amount(20, digits: 0)), Max: \(amount(100, digits: 0)) or \(amount(200, digits: 0))).")) {
                 TextField(tr("Aucun", "None"), value: Currency.current.input(store.$subscriptionPrice), format: Currency.current.field)
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
-                    .textFieldStyle(.roundedBorder)
+                    .emberField()
                     .accessibilityLabel(tr("Prix de l'abonnement Claude", "Claude subscription price"))
             }
             SettingsRow(symbol: "arrow.triangle.2.circlepath", title: tr("Jour de renouvellement", "Renewal day"),
@@ -54,8 +54,8 @@ struct ClaudePane: View {
                 .background(color.gradient, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
-                Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(EmberTokens.Typography.cardTitle)
+                Text(detail).font(.callout).foregroundStyle(EmberTokens.Colors.muted).fixedSize(horizontal: false, vertical: true)
                 if let problem = store.liveProblem {
                     HStack {
                         Button(problem.fixTitle) { problem.fix() }.emberProminent().tint(EmberTokens.Colors.accent)

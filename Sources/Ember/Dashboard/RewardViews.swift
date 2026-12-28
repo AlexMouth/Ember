@@ -21,7 +21,7 @@ struct BadgeRows: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(family)).font(.callout.weight(.medium))
-                Text(nextText(row)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Text(nextText(row)).font(.caption).foregroundStyle(EmberTokens.Colors.muted).monospacedDigit()
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -50,19 +50,19 @@ struct BadgeDot: View {
     let date: Date?
 
     var tint: Color {
-        switch badge.family { case .quiet: .teal; case .budget: .blue; case .month: .orange }
+        switch badge.family { case .quiet: Palette.cursor.color; case .budget: Palette.codex.color; case .month: EmberTokens.Colors.accent }
     }
 
     var body: some View {
         let f = min(Double(badge.progress) / Double(badge.goal), 1)
         ZStack {
-            Circle().fill(badge.earned ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(Color.secondary.opacity(0.1)))
+            Circle().fill(badge.earned ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(EmberTokens.Colors.track))
             if !badge.earned && f > 0 {
                 Circle().trim(from: 0, to: f).stroke(tint.opacity(0.7), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90)).padding(1)
             }
             Image(systemName: badge.symbol).font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(badge.earned ? AnyShapeStyle(.white) : AnyShapeStyle(Color.secondary.opacity(0.45)))
+                .foregroundStyle(badge.earned ? AnyShapeStyle(.white) : AnyShapeStyle(EmberTokens.Colors.quiet))
         }
         .frame(width: 28, height: 28)
         .help(badge.title + " — " + caption)
@@ -110,8 +110,8 @@ struct EmberRain: View {
                 let r = 1.6 + 1.6 * (1 - p)
                 let fade = min(1, (Self.length - t) / 1.2) * max(0, 1 - p)
                 let rect = CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)
-                ctx.fill(Circle().path(in: rect.insetBy(dx: -r, dy: -r)), with: .color(.orange.opacity(0.18 * fade)))
-                ctx.fill(Circle().path(in: rect), with: .color((i % 3 == 0 ? Color.yellow : .orange).opacity(0.9 * fade)))
+                ctx.fill(Circle().path(in: rect.insetBy(dx: -r, dy: -r)), with: .color(EmberTokens.Colors.accent.opacity(0.18 * fade)))
+                ctx.fill(Circle().path(in: rect), with: .color((i % 3 == 0 ? Palette.gaugeStart.color : EmberTokens.Colors.accent).opacity(0.9 * fade)))
             }
         }
         .allowsHitTesting(false)
@@ -126,16 +126,16 @@ struct MonthWinBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "flame.fill").font(.title2).foregroundStyle(.orange.gradient)
+            Image(systemName: "flame.fill").font(.title2).foregroundStyle(EmberTokens.Colors.accent)
             VStack(alignment: .leading, spacing: 2) {
-                Text(tr("Mois réussi !", "Month won!")).font(.headline)
+                Text(tr("Mois réussi !", "Month won!")).font(EmberTokens.Typography.cardTitle)
                 Text(tr("Objectif tenu en \(Day.date(win.month + "-01").map(monthName) ?? win.month).", "Goal met in \(Day.date(win.month + "-01").map(monthName) ?? win.month)."))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(EmberTokens.Colors.muted)
             }
             Spacer()
         }
         .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.orange.opacity(0.1)))
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(EmberTokens.Colors.alertBack))
         .overlay(EmberRain(still: still))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .combine)

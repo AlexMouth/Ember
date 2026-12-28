@@ -32,9 +32,9 @@ A refresh starts from the timer or from `FileWatcher`, when an AI writes to its 
 | `Models/` | plain values used everywhere: usage record, conversation, AI, filter |
 | `Providers/` | one file per AI, plus discovery, file cache and folder watching |
 | `Pricing/` | prices, price history, rules for long requests and fast mode |
-| `Design/` | colors, spacing, cards, badges, chart tooltip: no view sets its own |
+| `Design/` | colors (`Tone.swift`: every color, light and dark), title font, spacing, cards, buttons, gauges, chart tooltip: no view sets its own |
 | `Support/` | language, currency, dates, number formats |
-| `Resources/` | built-in prices and price rules |
+| `Resources/` | built-in prices and price rules, the Outfit font (SIL Open Font License) |
 
 ## Where to change what
 

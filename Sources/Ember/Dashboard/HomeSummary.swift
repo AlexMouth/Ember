@@ -44,13 +44,3 @@ enum HomeSummary {
         return records.lazy.filter { $0.day >= from && $0.day <= to }.reduce(0) { $0 + cost($1) }
     }
 }
-
-struct HomeSummaryLine: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.title3.weight(.medium)).foregroundStyle(.primary)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
