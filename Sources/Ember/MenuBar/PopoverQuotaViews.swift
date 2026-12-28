@@ -102,7 +102,7 @@ struct QuotaLines: View {
                 if let hero = quotas.hero {
                     ForEach(windows) { r in
                         let i = store.quotas(for: hero).first { $0.id == r.id }.map { store.info($0) }
-                        line(i?.shortTitle ?? tr("5 heures", "5 hours"), r, info: i, pid: hero, tip: r.title + " : " + r.percentText + " · " + r.reset)
+                        line(i?.q.scope ?? i?.shortTitle ?? tr("5 heures", "5 hours"), r, info: i, pid: hero, tip: r.title + " : " + r.percentText + " · " + r.reset)
                     }
                 }
                 ForEach(quotas.lines, id: \.self) { other($0) }

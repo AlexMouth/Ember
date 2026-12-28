@@ -68,9 +68,9 @@ struct QuotaVerdict: Equatable {
 
     /// "mercredi vers 23 h" for a week, "vers 17:40" for a session.
     static func roughTime(_ d: Date, week: Bool, now: Date, calendar cal: Calendar = .current) -> String {
-        guard week else { return tr("vers ", "around ") + quotaTime(d, week: false) }
+        guard week else { return tr("vers\u{00A0}", "around\u{00A0}") + quotaTime(d, week: false) }
         let hour = cal.dateInterval(of: .hour, for: d.addingTimeInterval(1800))?.start ?? d
-        let at = tr("vers ", "around ") + hourName(cal.component(.hour, from: hour))
+        let at = tr("vers\u{00A0}", "around\u{00A0}") + hourName(cal.component(.hour, from: hour))
         if cal.isDate(hour, inSameDayAs: now) { return tr("aujourd'hui ", "today ") + at }
         let day = Date.FormatStyle(locale: Lang.locale)
         // Beyond a week the name of the day would point to the wrong one.

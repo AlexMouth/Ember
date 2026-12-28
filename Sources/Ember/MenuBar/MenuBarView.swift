@@ -124,7 +124,7 @@ struct MenuBarView: View {
         HStack(spacing: 8) {
             Button { openDashboard() } label: { Text(tr("Tableau de bord", "Dashboard")).frame(maxWidth: .infinity) }
                 .emberProminent().controlSize(.large).keyboardShortcut("d")
-            PauseMenu(compact: true).menuStyle(.borderlessButton)
+            PauseMenu(compact: true).menuStyle(.borderlessButton).tint(store.pausedUntil() == nil ? EmberTokens.Colors.ink : EmberTokens.Colors.warning)
                 .foregroundStyle(store.pausedUntil() == nil ? EmberTokens.Colors.ink : EmberTokens.Colors.warning)
                 .modifier(SquareTile())
             Button { openSettings(nil) } label: { Image(systemName: "slider.horizontal.3").modifier(SquareTile()) }
