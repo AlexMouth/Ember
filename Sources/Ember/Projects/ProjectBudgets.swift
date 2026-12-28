@@ -109,7 +109,7 @@ struct ProjectBudgetsGroup: View {
                         TextField(tr("Aucun", "None"), value: Currency.current.input(Binding { store.projectBudgets[p.key] ?? 0 } set: { store.setBudget($0, project: p.key) }),
                                   format: Currency.current.field)
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
-                            .textFieldStyle(.roundedBorder)
+                            .emberField()
                             .accessibilityLabel(tr("Budget de \(p.name)", "Budget for \(p.name)"))
                         Button { store.setBudget(nil, project: p.key) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).help(tr("Retirer ce budget", "Remove this budget"))

@@ -142,4 +142,11 @@ import Testing
         #expect(SpendGrouping.suited(days: 7) == .day && SpendGrouping.suited(days: 30) == .day)
         #expect(SpendGrouping.suited(days: 90) == .week && SpendGrouping.suited(days: 400) == .month)
     }
+
+    @Test func aFewDatesUnderTheBars() {
+        let days = (0..<30).map { Date(timeIntervalSince1970: Double($0) * 86_400) }
+        #expect(SpendChart.labelled(days + days) == [0, 6, 12, 18, 24].map { days[$0] })
+        #expect(SpendChart.labelled(Array(days.prefix(3))) == Array(days.prefix(3)))
+        #expect(SpendChart.labelled([]).isEmpty)
+    }
 }

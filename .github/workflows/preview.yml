@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        only: ["window-", "popover-general,settings-general,settings-menuBar,settings-alerts,settings-data,settings-claude,settings-about,welcome-,search,export,filters,session-curve,update-found"]
+        only: ["window-overview,window-gemini,window-claude", "popover-general,settings-,welcome-", "search,export,filters-,session,update-found,spend-,calendar-980"]
     runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
@@ -37,4 +37,4 @@ jobs:
           python3 .github/preview_data.py "$CFFIXED_USER_HOME"
           EMBER_LANG=fr perl -e 'alarm 900; exec @ARGV' "$RUNNER_TEMP/ember/Ember.app/Contents/MacOS/Ember" --snapshot "$RUNNER_TEMP/shots" --only "${{ matrix.only }}" || true
           cd "$RUNNER_TEMP/shots"; ls -la
-          for f in *.png; do sips -Z 1500 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null; echo "IMG ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"; done
+          rm -f flame*; for f in *.png; do sips -Z 1500 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null; echo "IMG ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"; done

@@ -79,7 +79,12 @@ struct QuotaChart: View {
         // Days by name within a week, by date beyond.
         let base = Date.FormatStyle(locale: Lang.locale)
         let fmt: Date.FormatStyle = info.q.windowMinutes > 7 * 1440 ? base.day().month(.abbreviated) : info.isWeek ? base.weekday(.abbreviated) : base.hour().minute()
-        let readings = points(info.outline)
+        // Two points almost at the same place make the smooth curve overshoot.
+        let gap = info.end.timeIntervalSince(info.start) / 400
+        let readings = points(info.outline.reduce(into: []) { kept, p in
+            if let last = kept.last, p.0.timeIntervalSince(last.0) < gap { return }
+            kept.append(p)
+        })
         Chart {
             if let e = projEnd, e.1 <= 0, e.0 < info.end {
                 RectangleMark(xStart: .value("a", e.0), xEnd: .value("b", info.end), yStart: .value("c", 0), yEnd: .value("d", 100))

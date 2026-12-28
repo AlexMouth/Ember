@@ -17,7 +17,7 @@ struct ClaudePane: View {
                         detail: store.subscriptionValue.map(\.sentence) ?? tr("Par mois (Pro : \(amount(20, digits: 0)), Max : \(amount(100, digits: 0)) ou \(amount(200, digits: 0))).", "Per month (Pro: \(amount(20, digits: 0)), Max: \(amount(100, digits: 0)) or \(amount(200, digits: 0))).")) {
                 TextField(tr("Aucun", "None"), value: Currency.current.input(store.$subscriptionPrice), format: Currency.current.field)
                     .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
-                    .textFieldStyle(.roundedBorder)
+                    .emberField()
                     .accessibilityLabel(tr("Prix de l'abonnement Claude", "Claude subscription price"))
             }
             SettingsRow(symbol: "arrow.triangle.2.circlepath", title: tr("Jour de renouvellement", "Renewal day"),

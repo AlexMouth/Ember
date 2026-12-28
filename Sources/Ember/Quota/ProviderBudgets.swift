@@ -72,7 +72,7 @@ struct ProviderBudgetsGroup: View {
                         TextField(tr("Aucun", "None"), value: Currency.current.input(Binding { store.providerBudgets[p.id] ?? 0 } set: { store.setBudget($0, provider: p.id) }),
                                   format: Currency.current.field)
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
-                            .textFieldStyle(.roundedBorder)
+                            .emberField()
                             .accessibilityLabel(tr("Budget de \(p.name)", "Budget for \(p.name)"))
                         Button { store.setBudget(nil, provider: p.id) } label: { Image(systemName: "minus.circle") }
                             .buttonStyle(.borderless).help(tr("Retirer ce budget", "Remove this budget"))

@@ -75,7 +75,7 @@ struct AlertsPane: View {
                     SettingsRow(symbol: "dollarsign.circle", title: "Budget", detail: tr("En équivalent API.", "As API-equivalent cost.")) {
                         TextField(tr("Aucun", "None"), value: Currency.current.input(store.$monthlyBudget), format: Currency.current.field)
                             .labelsHidden().multilineTextAlignment(.trailing).frame(width: 110)
-                            .textFieldStyle(.roundedBorder)
+                            .emberField()
                             .accessibilityLabel(tr("Budget mensuel", "Monthly budget"))
                     }
                     VStack(alignment: .leading, spacing: 8) {

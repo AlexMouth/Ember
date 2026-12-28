@@ -119,7 +119,7 @@ struct ProjectGroupsGroup: View {
                 SettingsRow(symbol: store.projectGroups[p.key] == nil ? "folder" : "folder.fill", title: p.name) {
                     HStack(spacing: 6) {
                         TextField(tr("Aucun groupe", "No group"), text: Binding { store.projectGroups[p.key] ?? "" } set: { store.setGroup($0, project: p.key) })
-                            .labelsHidden().frame(width: 150).textFieldStyle(.roundedBorder)
+                            .labelsHidden().frame(width: 150).emberField()
                             .accessibilityLabel(tr("Groupe de \(p.name)", "Group of \(p.name)"))
                         Menu {
                             ForEach(names, id: \.self) { n in Button(n) { store.setGroup(n, project: p.key) } }

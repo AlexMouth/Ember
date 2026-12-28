@@ -258,7 +258,7 @@ struct WelcomeView: View {
                               value: Binding { Welcome.budgets.contains(store.monthlyBudget) || store.monthlyBudget <= 0 ? nil : Currency.current.shown(store.monthlyBudget) }
                                   set: { if let v = $0 { store.monthlyBudget = max(Currency.current.stored(v), 0) } },
                               format: Currency.current.field, prompt: Text(tr("Autre", "Other")))
-                        .textFieldStyle(.roundedBorder).controlSize(.large).frame(width: 86)
+                        .emberField().controlSize(.large).frame(width: 86)
                 }
             }
             .padding(14).emberCard(radius: EmberTokens.cornerRadius)

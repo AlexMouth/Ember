@@ -49,7 +49,7 @@ struct DayNoteEditor: View {
             DatePicker(tr("Jour", "Day"), selection: $form.date, in: ...Date(), displayedComponents: .date)
                 .onChange(of: form.date) { _, d in form.text = store.dayNotes[Day.string(d)] ?? "" }
             TextField(tr("Ex. : nouveau projet, mise en ligne, vacances", "E.g.: new project, launch, holidays"), text: $form.text)
-                .textFieldStyle(.roundedBorder).frame(width: 280)
+                .emberField().frame(width: 280)
                 .onSubmit(save)
             HStack {
                 if store.dayNotes[Day.string(form.date)] != nil {

@@ -145,9 +145,22 @@ struct EmberButtonStyle: ButtonStyle {
     }
 }
 
+struct EmberFieldStyle: TextFieldStyle {
+    func _body(configuration: TextField<Self._Label>) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        configuration.textFieldStyle(.plain)
+            .padding(.horizontal, 9).padding(.vertical, 5)
+            .background(EmberTokens.Colors.inner, in: shape)
+            .overlay(shape.strokeBorder(EmberTokens.Colors.track))
+    }
+}
+
 extension View {
     func emberProminent() -> some View { buttonStyle(EmberButtonStyle(prominent: true)) }
     func emberSoft() -> some View { buttonStyle(EmberButtonStyle()) }
+
+    /// A field to type in: the system's own is black in dark mode.
+    func emberField() -> some View { textFieldStyle(EmberFieldStyle()) }
 
     /// The one card surface of the app, which fades in once.
     func emberCard(radius: CGFloat = EmberTokens.cardRadius, tint: Color? = nil) -> some View {

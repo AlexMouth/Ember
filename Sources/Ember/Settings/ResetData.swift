@@ -81,7 +81,7 @@ struct ResetConfirmSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(.init(tr("Pour confirmer, tape **\(Self.word)** ci-dessous.", "To confirm, type **\(Self.word)** below."))).font(.callout)
                 TextField(Self.word, text: $flags.resetTyped)
-                    .textFieldStyle(.roundedBorder)
+                    .emberField()
                     .onSubmit { if matches { erase() } }
                     .accessibilityLabel(tr("Mot de confirmation", "Confirmation word"))
             }

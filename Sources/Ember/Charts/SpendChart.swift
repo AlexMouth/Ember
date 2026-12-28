@@ -252,7 +252,16 @@ struct SpendChart: View {
             .chartForegroundStyleScale(domain: series.map(\.0), range: series.map(\.1))
             .chartLegend(.hidden)
             .chartYAxis { quietAxis }
-            .chartXAxis { AxisMarks(preset: .aligned, values: .automatic(desiredCount: 5)) { _ in AxisValueLabel().foregroundStyle(EmberTokens.Colors.muted) } }
+            .chartXAxis {
+                AxisMarks(values: Self.labelled(pts.map(\.date))) { v in
+                    AxisValueLabel(anchor: .topLeading) {
+                        if let d = v.as(Date.self) {
+                            Text(d.formatted(unit == .month ? Date.FormatStyle(locale: Lang.locale).month(.abbreviated) : Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated)))
+                                .font(.caption2).foregroundStyle(EmberTokens.Colors.muted).fixedSize()
+                        }
+                    }
+                }
+            }
             .chartOverlay { proxy in
                 ChartTipLayer(proxy: proxy, picked: $hover.date, snap: { bucket($0, in: pts) }, tip: { bucketTip($0, pts) })
             }
@@ -275,12 +284,18 @@ struct SpendChart: View {
                                bottomTrailingRadius: bottom ? 4 : 0, topTrailingRadius: top ? 5 : 0, style: .continuous)
     }
 
+    /// The bars whose date is written: five at most, evenly spread, none too close to the right edge.
+    static func labelled(_ dates: [Date]) -> [Date] {
+        let all = Set(dates).sorted(), step = max(1, Int((Double(all.count) / 5).rounded(.up)))
+        return all.enumerated().filter { $0.offset % step == 0 && (step == 1 || $0.offset + step / 2 < all.count) }.map(\.element)
+    }
+
     /// Faint lines and small amounts: the bars speak first.
     @AxisContentBuilder var quietAxis: some AxisContent {
         AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
             AxisGridLine().foregroundStyle(EmberTokens.Colors.track.opacity(0.7))
             AxisValueLabel {
-                if let d = v.as(Double.self) { Text(amount(d, digits: 0)).font(.caption2).foregroundStyle(EmberTokens.Colors.muted) }
+                if let d = v.as(Double.self) { Text(amount(d, digits: d.rounded() == d ? 0 : 2)).font(.caption2).foregroundStyle(EmberTokens.Colors.muted) }
             }
         }
     }

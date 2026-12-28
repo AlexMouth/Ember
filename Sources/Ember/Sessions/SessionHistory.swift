@@ -56,7 +56,7 @@ struct SessionHistory: View {
             if search {
                 TextField(tr("Rechercher dans les sessions", "Search sessions"), text: $list.query, prompt: Text(Discreet.hides ? tr("Projet ou modèle", "Project or model")
                     : tr("Titre, projet ou modèle", "Title, project or model")))
-                    .textFieldStyle(.roundedBorder).labelsHidden().frame(maxWidth: 260)
+                    .emberField().labelsHidden().frame(maxWidth: 260)
                 if list.isSearching {
                     Button(tr("Effacer", "Clear")) { list.query = "" }.buttonStyle(.borderless).fixedSize()
                         .accessibilityLabel(tr("Effacer la recherche", "Clear search"))
