@@ -158,18 +158,7 @@ struct PopoverSessions: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             ForEach(sessions.prefix(Self.shown)) { s in
-                HStack(spacing: 6) {
-                    if sessions.count > 1 { Circle().fill(color(for: s.provider)).frame(width: 7, height: 7) }
-                    (Text(s.projectTitle) + Text(tr(" en cours, ", " running, ") + durationText(s.active)).foregroundStyle(EmberTokens.Colors.muted))
-                        .lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 6)
-                    Text(money(s.cost)).monospacedDigit().fixedSize()
-                }
-                .font(.callout)
-                .help([store.providerName(s.provider), modelName(s.model), compact(s.tokens) + " tokens", "\(s.messages) messages"].joined(separator: " · "))
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(tr("Session en cours, ", "Current session, ") + store.providerName(s.provider) + ", " + s.projectTitle)
-                .accessibilityValue(money(s.cost) + ", " + durationText(s.active))
+                row(s)
             }
             if sessions.count > 1 {
                 HStack {
@@ -183,5 +172,22 @@ struct PopoverSessions: View {
             }
             if sessions.count == 1, LongConversation.isLong(sessions[0], limit: longLimit) { LongConversationHint(s: sessions[0]) }
         }
+    }
+
+    private func row(_ s: SessionInfo) -> some View {
+        let who = store.providerName(s.provider), cost = money(s.cost), time = durationText(s.active)
+        let facts = [who, modelName(s.model), compact(s.tokens) + " tokens", "\(s.messages) messages"]
+        let running = Text(tr(" en cours, \(time)", " running, \(time)")).foregroundStyle(EmberTokens.Colors.muted)
+        return HStack(spacing: 6) {
+            if sessions.count > 1 { Circle().fill(color(for: s.provider)).frame(width: 7, height: 7) }
+            (Text(s.projectTitle) + running).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 6)
+            Text(cost).monospacedDigit().fixedSize()
+        }
+        .font(.callout)
+        .help(facts.joined(separator: " · "))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("Session en cours, \(who), \(s.projectTitle)", "Current session, \(who), \(s.projectTitle)"))
+        .accessibilityValue(cost + ", " + time)
     }
 }
