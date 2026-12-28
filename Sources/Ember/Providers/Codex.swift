@@ -19,7 +19,7 @@ struct Codex: UsageProvider {
         var unread: [String] = []
         var latestQuota: (Double, [QuotaWindow])?
         for f in rollouts {
-            let (es, ok) = cache.read(f) { parse(f) }
+            let (es, ok) = Self.entries(of: f, cache: cache)
             if !ok { unread.append(f) }
             out.entries += es
             // Quota snapshots are cached as a pseudo-entry in the same file cache.
@@ -120,30 +120,37 @@ struct Codex: UsageProvider {
         }
     }
 
-    /// Feeds each line of a rollout to `body`; .zst files are decompressed as a stream.
-    private func eachRolloutLine(_ path: String, _ body: (Substring) -> Void) -> Bool {
-        if path.hasSuffix(".zst") {
-            guard let z = Codex.zstd else { return false }
-            return streamLines(z, ["-dc", path], body)
+    /// The usage of a rollout. A `.jsonl` grows while Codex works: only what was added is read.
+    /// A `.zst` never changes again: it is decompressed as a stream, once. `ok` is false when it cannot be read.
+    static func entries(of path: String, cache: FileCache) -> (entries: [Entry], ok: Bool) {
+        guard path.hasSuffix(".zst") else {
+            return cache.resumedEntries(for: path) { resume(lines: $0, unfinished: $1, before: $2, path: path) }
         }
-        return readLines(path, body)
+        return cache.read(path) {
+            guard let z = zstd else { return nil }
+            var reader = Reader(path: path)
+            return streamLines(z, ["-dc", path], { reader.read($0) }) ? reader.result : nil
+        }
     }
 
-    /// Nil when the file cannot be read.
-    private func parse(_ path: String) -> [Entry]? {
-        var lines: [Substring] = []
-        // Only lines that can matter are kept, so memory stays small even for long sessions.
-        guard eachRolloutLine(path, { line in
-            if line.contains("\"token_count\"") || line.contains("\"session_meta\"") || line.contains("\"turn_context\"")
-                || line.contains("\"thread_settings_applied\"") {
-                lines.append(line)
-            }
-        }) else { return nil }
-        return Codex.parse(lines: lines, path: path)
+    /// Reads new lines after those of `before`. The state left out the unfinished line, so its entries go first.
+    static func resume(lines: Data, unfinished: Data, before: (entries: [Entry], state: Data)?, path: String)
+        -> (entries: [Entry], state: Data?) {
+        var reader = Reader(path: path)
+        if let before {
+            // Same version of the cache, so this only fails on a damaged file: nil makes the next change read it in full.
+            guard let state = try? JSONDecoder().decode(State.self, from: before.state), state.count <= before.entries.count
+            else { return (before.entries, nil) }
+            reader = Reader(path: path, state: state, entries: Array(before.entries.prefix(state.count)))
+        }
+        RawLine.each(in: lines) { reader.read($0) }
+        let state = try? JSONEncoder().encode(reader.state)
+        RawLine.each(in: unfinished) { reader.read($0) }
+        return (reader.result, state)
     }
 
     /// Running totals of a session.
-    private struct Total: Equatable {
+    private struct Total: Codable, Equatable {
         var input = 0, cached = 0, cacheWrite = 0, output = 0
 
         init(_ d: [String: Any]) {
@@ -164,44 +171,89 @@ struct Codex: UsageProvider {
         }
     }
 
-    /// One entry each time the running total changes, so a session counts on the right days and models.
-    static func parse<S: Sequence>(lines: S, path: String) -> [Entry] where S.Element == Substring {
-        let id = Codex.sessionID(path)
-        var cwd: String?, model: String?, ts = 0.0
+    /// What the lines read so far say about the next ones.
+    private struct State: Codable {
+        var cwd: String?
+        var model: String?
+        var ts = 0.0
         var fast = false  // the service tier stays until changed
         var total: Total?
         var quota: Entry?
-        var es: [Entry] = []
-        for line in lines {
-            let isTok = line.contains("\"token_count\"")
-            let isMeta = line.contains("\"session_meta\"") || line.contains("\"turn_context\"")
-                || line.contains("\"thread_settings_applied\"")
-            guard isTok || isMeta, let d = json(line) else { continue }
-            if let t = d["timestamp"] as? String, let dt = Day.parse(t) { ts = dt.timeIntervalSince1970 }
-            guard let p = d["payload"] as? [String: Any] else { continue }
+        /// Entries made so far: they come first among those of the file.
+        var count = 0
+    }
+
+    /// One entry each time the running total changes, so a session counts on the right days and models.
+    static func parse<S: Sequence>(lines: S, path: String) -> [Entry] where S.Element == Substring {
+        var reader = Reader(path: path)
+        for line in lines { reader.read(line) }
+        return reader.result
+    }
+
+    /// Reads a rollout line by line, from its start or from where `state` left it.
+    private struct Reader {
+        private let id: String, path: String
+        private(set) var state: State
+        private var es: [Entry]
+
+        init(path: String, state: State = State(), entries: [Entry] = []) {
+            id = Codex.sessionID(path)
+            self.path = path
+            self.state = state
+            es = entries
+        }
+
+        /// The usage, then the last quota.
+        var result: [Entry] {
+            var all = es
+            let cwd = state.cwd ?? "", project = shortProject(cwd)
+            for i in all.indices {
+                all[i].project = project
+                all[i].dir = cwd.isEmpty ? nil : cwd
+            }
+            if let quota = state.quota { all.append(quota) }
+            return all
+        }
+
+        mutating func read(_ line: Substring) {
+            guard line.contains("\"token_count\"") || line.contains("\"session_meta\"") || line.contains("\"turn_context\"")
+                    || line.contains("\"thread_settings_applied\""), let d = json(line) else { return }
+            take(d)
+        }
+
+        mutating func read(_ line: RawLine) {
+            guard line.contains("\"token_count\"") || line.contains("\"session_meta\"") || line.contains("\"turn_context\"")
+                    || line.contains("\"thread_settings_applied\""), let d = line.json else { return }
+            take(d)
+        }
+
+        private mutating func take(_ d: [String: Any]) {
+            if let t = d["timestamp"] as? String, let dt = Day.parse(t) { state.ts = dt.timeIntervalSince1970 }
+            guard let p = d["payload"] as? [String: Any] else { return }
             // A forked session also holds the header of its parent, after its own.
-            if d["type"] as? String == "session_meta", cwd == nil { cwd = p["cwd"] as? String }
+            if d["type"] as? String == "session_meta", state.cwd == nil { state.cwd = p["cwd"] as? String }
             if d["type"] as? String == "turn_context", let m = p["model"] as? String {
-                if model == nil { for i in es.indices { es[i].model = m } }
-                model = m
+                if state.model == nil { for i in es.indices { es[i].model = m } }
+                state.model = m
             }
             if p["type"] as? String == "thread_settings_applied", let s = p["thread_settings"] as? [String: Any] {
                 // Codex sends its fast mode as the "priority" tier; a missing tier means the usual one.
-                fast = ["priority", "fast"].contains(s["service_tier"] as? String ?? "")
+                state.fast = ["priority", "fast"].contains(s["service_tier"] as? String ?? "")
             }
-            guard p["type"] as? String == "token_count" else { continue }
+            guard p["type"] as? String == "token_count" else { return }
             if let info = p["info"] as? [String: Any], let new = (info["total_token_usage"] as? [String: Any]).map(Total.init),
-               new != total {
+               new != state.total {
                 // After a reset, only the last request is known to be new.
                 let last = (info["last_token_usage"] as? [String: Any]).map(Total.init)
-                let used = total.map { new.since($0) ?? last ?? new } ?? new
-                total = new
+                let used = state.total.map { new.since($0) ?? last ?? new } ?? new
+                state.total = new
                 // Its input counts the whole prompt, cache included. Known only when one request was made since.
                 es.append(Entry(
-                    key: "codex|\(id)|\(es.count)", ts: ts, model: model ?? "gpt-5", project: "",
+                    key: "codex|\(id)|\(es.count)", ts: state.ts, model: state.model ?? "gpt-5", project: "",
                     input: max(0, used.input - used.cached), output: used.output,
                     cacheRead: used.cached, cacheWrite: used.cacheWrite,
-                    prompt: used == last ? used.input : nil, fast: fast ? true : nil))
+                    prompt: used == last ? used.input : nil, fast: state.fast ? true : nil))
+                state.count = es.count
             }
             if let rl = p["rate_limits"] as? [String: Any] {
                 var w: [(String, Double, Double?)] = []
@@ -213,15 +265,10 @@ struct Codex: UsageProvider {
                     }
                 }
                 if !w.isEmpty {
-                    quota = Entry(key: "quota|" + path, ts: ts, model: Codex.encodeQuota(w), project: "",
+                    state.quota = Entry(key: "quota|" + path, ts: state.ts, model: Codex.encodeQuota(w), project: "",
                                   input: 0, output: 0, cacheRead: 0, cacheWrite: 0)
                 }
             }
         }
-        for i in es.indices {
-            es[i].project = shortProject(cwd ?? "")
-            es[i].dir = cwd.flatMap { $0.isEmpty ? nil : $0 }
-        }
-        return es + [quota].compactMap { $0 }
     }
 }

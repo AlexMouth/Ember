@@ -12,6 +12,8 @@ final class FileCache: @unchecked Sendable {
         var inode: UInt64? = nil
         var tailHash: UInt64? = nil
         var format: Int? = nil
+        /// Where the parser stood at `offset`, for logs whose lines only make sense after the previous ones.
+        var state: Data? = nil
     }
     /// Raised when a parser reads something new: files cached before are parsed again in full.
     static let format = 7
@@ -49,7 +51,8 @@ final class FileCache: @unchecked Sendable {
         for k in s.keys {
             pool.share(&s[k]!.entries)
             // Logs read bit by bit are kept in time order (see `ClaudeCode.merge`); older caches were not.
-            if s[k]!.offset != nil { s[k]!.entries.sort(by: Entry.inTime) }
+            // Those with a parser state keep their own order, which the state relies on.
+            if s[k]!.offset != nil, s[k]!.state == nil { s[k]!.entries.sort(by: Entry.inTime) }
         }
         return s
     }
@@ -125,6 +128,41 @@ final class FileCache: @unchecked Sendable {
                               tailHash: Self.tailHash(data, upTo: consumed), format: Self.format)
         lock.lock(); store[path] = file; dirty = true; lock.unlock()
         return entries
+    }
+
+    /// Same as `appendedEntries` for a log whose lines depend on the previous ones (running totals): the parser
+    /// goes on from the state it left. `parse` gets the complete new lines, the unfinished last one, and what it
+    /// returned the last time, nil when the file is read from its start. The state it returns must leave the
+    /// unfinished line out: it is read again next time. As in `read`, `ok` is false when the file cannot be read.
+    func resumedEntries(for path: String, parse: (_ lines: Data, _ unfinished: Data, _ before: (entries: [Entry], state: Data)?)
+                        -> (entries: [Entry], state: Data?)) -> (entries: [Entry], ok: Bool) {
+        let attrs = FileStat(path)
+        let sig = Self.signature(attrs)
+        lock.lock()
+        let cached = store[path]
+        lock.unlock()
+        let current = cached?.format == Self.format
+        if let c = cached, current, c.sig == sig { return (c.entries, true) }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe) else {
+            return (cached?.entries ?? [], !FileManager.default.fileExists(atPath: path))
+        }
+        var start = 0, before: (entries: [Entry], state: Data)?
+        if let c = cached, current, let state = c.state, let off = c.offset, off <= data.count, c.inode == attrs?.inode,
+           c.tailHash == Self.tailHash(data, upTo: off) {
+            start = off
+            before = (c.entries, state)
+        }
+        let fresh = data[(data.startIndex + start)...]
+        let cut = fresh.lastIndex(of: 0x0A).map { $0 + 1 } ?? fresh.startIndex
+        let consumed = cut - data.startIndex
+        var parsed = parse(fresh[..<cut], fresh[cut...], before)
+        lock.lock()
+        pool.share(&parsed.entries)
+        store[path] = CachedFile(sig: sig, entries: parsed.entries, offset: consumed, inode: attrs?.inode,
+                                 tailHash: Self.tailHash(data, upTo: consumed), format: Self.format, state: parsed.state)
+        dirty = true
+        lock.unlock()
+        return (parsed.entries, true)
     }
 
     /// Drops cached files under `prefix` that no longer exist on disk. Their usage moves to the history.
