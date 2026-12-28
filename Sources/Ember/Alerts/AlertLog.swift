@@ -87,6 +87,7 @@ struct AlertLogList: View {
         let list = flags.alertLogAll ? all : Array(all.prefix(AlertLog.shown))
         SettingsGroup(title: nil,
                       footer: tr("Les \(AlertLog.keep) dernières alertes reçues, gardées sur ce Mac seulement.", "The last \(AlertLog.keep) alerts received, kept on this Mac only."),
+                      headless: all.isEmpty,
                       accessory: {
                           if !all.isEmpty {
                               Button(tr("Vider", "Clear")) { store.clearAlertLog(); flags.alertLogAll = false }

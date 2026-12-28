@@ -438,7 +438,7 @@ private struct Selected: ViewModifier {
     var radius: CGFloat = 12
     func body(content: Content) -> some View {
         content.emberCard(radius: radius, tint: on ? EmberTokens.Colors.accent : nil)
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(on ? EmberTokens.Colors.accent : .clear, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(on ? EmberTokens.Colors.accent : EmberTokens.Colors.track, lineWidth: on ? 1.5 : 1))
             .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

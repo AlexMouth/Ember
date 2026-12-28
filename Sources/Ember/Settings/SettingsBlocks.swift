@@ -4,12 +4,14 @@ import SwiftUI
 struct SettingsGroup<Content: View, Accessory: View>: View {
     var title: String? = nil
     var footer: String? = nil
+    /// No line on top for an accessory that has nothing to show.
+    var headless = false
     @ViewBuilder var accessory: Accessory
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if title != nil || Accessory.self != EmptyView.self {
+            if !headless && (title != nil || Accessory.self != EmptyView.self) {
                 HStack(alignment: .firstTextBaseline) {
                     if let title { Text(title).font(EmberTokens.Typography.cardTitle).accessibilityAddTraits(.isHeader) }
                     Spacer()
