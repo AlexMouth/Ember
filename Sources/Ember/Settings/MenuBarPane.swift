@@ -34,12 +34,12 @@ struct MenuBarPane: View {
             }
         }
         SettingsGroup(tr("Apparence", "Appearance")) {
-            SettingsRow(symbol: "flame", tint: .orange, title: tr("Flamme vivante", "Living flame"),
+            SettingsRow(symbol: "flame", tint: EmberTokens.Colors.accent, title: tr("Flamme vivante", "Living flame"),
                         detail: tr("La flamme grandit avec la dépense du jour, comparée à une journée habituelle : braises tant que rien n'est dépensé, petite un jour calme, grande un jour chargé. Orange dès 1,5 fois une journée habituelle, rouge dès 3 fois.",
                                    "The flame grows with today's spend, next to a usual day: embers while nothing is spent, small on a calm day, big on a busy one. Orange from 1.5 times a usual day, red from 3 times.")) {
                 Toggle(tr("Flamme vivante", "Living flame"), isOn: store.$menuLive).labelsHidden().toggleStyle(.switch)
             }
-            SettingsRow(symbol: "flame.fill", tint: .green, title: tr("Flamme colorée selon le quota", "Flame colored by quota"),
+            SettingsRow(symbol: "flame.fill", tint: EmberTokens.Colors.accent, title: tr("Flamme colorée selon le quota", "Flame colored by quota"),
                         detail: tr("Verte tant que tout va bien, orange dès 80 % utilisés, rouge dès 95 %.", "Green while all is well, orange from 80% used, red from 95%.")) {
                 Toggle(tr("Flamme colorée selon le quota", "Flame colored by quota"), isOn: store.$menuTint).labelsHidden().toggleStyle(.switch)
             }
@@ -72,7 +72,6 @@ struct MenuBarPreview: View {
     /// Shown instead of the real item.
     var example: MenuBarState?
     @EnvironmentObject var store: Store
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let state = example ?? store.menuBar
@@ -95,19 +94,17 @@ struct MenuBarPreview: View {
             .font(.system(size: 13))
             .padding(.horizontal, 14)
             .frame(height: 26)
-            .background(.ultraThinMaterial)
+            .background(Palette.card.color)
             Spacer(minLength: 0)
         }
         .frame(height: 92)
         .background(
-            LinearGradient(colors: scheme == .dark ? [Color(red: 0.16, green: 0.2, blue: 0.36), Color(red: 0.36, green: 0.18, blue: 0.3)]
-                                                   : [Color(red: 0.62, green: 0.75, blue: 0.95), Color(red: 0.95, green: 0.74, blue: 0.68)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: Palette.sky.map(\.color), startPoint: .top, endPoint: .bottom)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .clipShape(RoundedRectangle(cornerRadius: EmberTokens.cornerRadius, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: EmberTokens.cornerRadius, style: .continuous).strokeBorder(Palette.cardLine.color))
         .overlay(alignment: .bottomLeading) {
-            Text(example == nil ? tr("Aperçu en direct", "Live preview") : tr("Exemple", "Example")).font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.85)).padding(10)
+            Text(example == nil ? tr("Aperçu en direct", "Live preview") : tr("Exemple", "Example")).font(.caption.weight(.medium)).foregroundStyle(EmberTokens.Colors.ink).padding(12)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("Aperçu de la barre des menus : \(t.isEmpty ? "flamme seule" : t)", "Menu bar preview: \(t.isEmpty ? "flame only" : t)"))

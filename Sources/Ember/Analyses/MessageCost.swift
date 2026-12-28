@@ -119,7 +119,7 @@ struct MessageCostCard: View {
                             .fill(tint.opacity(current ? 0.45 : 1))
                             .frame(height: max(2, 22 * v / max(top, 0.0001)))
                     } else {
-                        Rectangle().fill(Color.primary.opacity(0.15)).frame(height: 1)
+                        Rectangle().fill(EmberTokens.Colors.track).frame(height: 1)
                     }
                 }
                 .frame(maxWidth: 14).frame(height: 22, alignment: .bottom)

@@ -4,6 +4,7 @@ final class DashState: ObservableObject {
     @Published var period = Period() {
         didSet {
             if picked?.day != period { picked = nil }  // changed by hand: nothing to go back to
+            if grouping != nil { grouping = nil }  // days suit a week, not two years
             save()
         }
     }
@@ -16,7 +17,8 @@ final class DashState: ObservableObject {
             save()
         }
     }
-    @Published var mode = tr("Mois", "Month")
+    /// Bars of the spend chart: days, weeks or months; nil picks what suits the period.
+    @Published var grouping: SpendGrouping?
     @Published var export: ExportOptions?
     /// Conversation asked for from an alert.
     @Published var opened: OpenedSession?

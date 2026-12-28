@@ -117,4 +117,29 @@ import Testing
         let (_, hours) = Store.aggregate([(ClaudeCode(), ScanOutput(entries: [e("1", "a"), e("2", "b"), e("3", "b")]))])
         #expect(Dictionary(hours.map { ($0.model, $0.tokens) }, uniquingKeysWith: +) == ["a": 5, "b": 10])
     }
+
+    @Test func spendAddsUpDayAfterDay() throws {
+        let span = Comparison.Span(from: try #require(Day.date("2026-05-01")), to: try #require(Day.date("2026-05-31")))
+        let rs = [r("2026-05-01", 2), r("2026-05-03", 1), r("2026-05-03", 4), r("2026-05-20", 100)]
+        // Stops today, in the middle of the period.
+        #expect(Comparison.running(rs, over: span, now: try at("2026-05-04", 9)) { Double($0.input) } == [2, 2, 7, 7])
+        #expect(Comparison.running(rs, over: span, now: try at("2026-06-10", 9)) { Double($0.input) }.count == 31)
+    }
+
+    @Test func theGapInOneSentence() {
+        func say(_ a: [Double], _ b: [Double], _ partial: Bool = false) -> String { Comparison.verdict(a: a, b: b, name: "Avril", partial: partial) }
+        #expect(say([50, 100], [60, 150]) == "50 % de plus que « Avril »")
+        #expect(say([50, 100], [60, 80]) == "20 % de moins que « Avril »")
+        #expect(say([100], [101]) == "Presque autant que « Avril »")
+        #expect(say([10], [40]) == "4 fois plus que « Avril »")
+        // The running period is only compared with the same number of days.
+        #expect(say([10, 20, 90], [15, 30], true) == "50 % de plus que « Avril », au même stade")
+        #expect(say([], [1]) == "Rien à comparer")
+        #expect(say([0], [1]) == "Aucune dépense sur « Avril »")
+    }
+
+    @Test func barsSuitThePeriod() {
+        #expect(SpendGrouping.suited(days: 7) == .day && SpendGrouping.suited(days: 30) == .day)
+        #expect(SpendGrouping.suited(days: 90) == .week && SpendGrouping.suited(days: 400) == .month)
+    }
 }

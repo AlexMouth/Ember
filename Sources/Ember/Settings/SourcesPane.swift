@@ -10,13 +10,12 @@ struct SourcesView: View {
         })
         let top = store.all.providers.filter { if case .active = $0.status { true } else { false } }
             .compactMap { costs[$0.id] }.max() ?? 0
-        let list = VStack(alignment: .leading, spacing: 10) {
-                Text(tr("IA détectées sur ce Mac", "AI tools found on this Mac")).font(.title3.weight(.semibold))
+        let list = LazyVGrid(columns: OverviewPage.twoColumns, alignment: .leading, spacing: gridSpacing) {
                 ForEach(store.all.providers.filter { $0.status != .notInstalled }) { p in
                     HStack(alignment: .top, spacing: 12) {
                         ProviderIcon(id: p.id, symbol: p.symbol, size: 24)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(p.name).font(.callout.weight(.semibold))
+                            Text(p.name).font(EmberTokens.Typography.cardTitle)
                             switch p.status {
                             case .active(let n):
                                 HStack(spacing: 5) { Circle().fill(p.installed ? EmberTokens.Colors.success : .secondary).frame(width: 6, height: 6); Text(p.installed ? tr("Suivi actif · \(n) série\(n > 1 ? "s" : "")", "Tracking · \(n) series")
@@ -40,13 +39,13 @@ struct SourcesView: View {
                             Text(money(costs[p.id] ?? 0)).font(.callout.weight(.semibold)).monospacedDigit()
                         }
                     }
-                    .padding(12).frame(maxWidth: .infinity, alignment: .leading).emberCard(radius: EmberTokens.cornerRadius)
+                    .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).emberCard()
                 }
         }
         .task { await LogSizes.shared.refresh() }
         // In the window, the page already scrolls, is padded and has its background.
         if period != nil { return AnyView(list.frame(maxWidth: .infinity, alignment: .leading)) }
-        return AnyView((SnapshotMode.on ? AnyView(list.padding(20)) : AnyView(ScrollView { list.padding(20) })).background(AmbientBackground(strength: 0.7)))
+        return AnyView((SnapshotMode.on ? AnyView(list.padding(20)) : AnyView(ScrollView { list.padding(20) })).background(AmbientBackground()))
     }
 }
 
@@ -117,7 +116,7 @@ struct SourcesPane: View {
         Text(tr("Ce qui est masqué est toujours lu et conservé, mais ne compte plus dans les totaux, les budgets ni l'export. Les quotas d'une IA masquée disparaissent aussi de la barre des menus et des alertes.", "Hidden items are still read and kept, but no longer count in totals, budgets or exports. A hidden AI's quotas also leave the menu bar and alerts."))
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 4)
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading).emberCard(radius: EmberTokens.cornerRadius)
     }
 
     private func badge(_ t: String, _ c: Color) -> some View {

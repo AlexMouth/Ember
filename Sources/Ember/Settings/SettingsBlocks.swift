@@ -1,20 +1,6 @@
 import SwiftUI
 
-/// System Settings–style icon: white glyph on a rounded colour tile.
-struct SettingsIcon: View {
-    let page: SettingsPage
-    var size: CGFloat = 22
-    var body: some View {
-        Image(systemName: page.symbol)
-            .font(.system(size: size * 0.5, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: size, height: size)
-            .background(page.tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
-            .accessibilityHidden(true)
-    }
-}
-
-/// Rounded group of rows separated by hairlines, with an optional title and footnote.
+/// A card of rows separated by hairlines, with an optional title and footnote inside it.
 struct SettingsGroup<Content: View, Accessory: View>: View {
     var title: String? = nil
     var footer: String? = nil
@@ -22,24 +8,25 @@ struct SettingsGroup<Content: View, Accessory: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 0) {
             if title != nil || Accessory.self != EmptyView.self {
                 HStack(alignment: .firstTextBaseline) {
-                    if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary) }
+                    if let title { Text(title).font(EmberTokens.Typography.cardTitle).accessibilityAddTraits(.isHeader) }
                     Spacer()
                     accessory
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 8)
             }
-            _VariadicView.Tree(Divided()) { content }
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.045)))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+            _VariadicView.Tree(Divided()) { content }.padding(.horizontal, 8)
             if let footer {
                 Text(footer).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 10)
             }
         }
+        .padding(.vertical, title == nil ? 6 : 0).padding(.bottom, title == nil ? 0 : 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .emberCard()
     }
 
     struct Divided: _VariadicView_UnaryViewRoot {
@@ -48,7 +35,7 @@ struct SettingsGroup<Content: View, Accessory: View>: View {
             VStack(spacing: 0) {
                 ForEach(children) { child in
                     child
-                    if child.id != last { Divider().padding(.leading, 14) }
+                    if child.id != last { Rectangle().fill(EmberTokens.Colors.divider).frame(height: 1).padding(.horizontal, 14).accessibilityHidden(true) }
                 }
             }
         }
@@ -64,7 +51,7 @@ extension SettingsGroup where Accessory == EmptyView {
 /// One line of a group: optional symbol, title, explanation underneath, control on the right.
 struct SettingsRow<Control: View>: View {
     var symbol: String? = nil
-    var tint: Color = .secondary
+    var tint: Color = EmberTokens.Colors.muted
     let title: String
     var detail: String? = nil
     @ViewBuilder var control: Control
@@ -76,7 +63,7 @@ struct SettingsRow<Control: View>: View {
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(title).fontWeight(.medium)
                 if let detail {
                     Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -90,7 +77,7 @@ struct SettingsRow<Control: View>: View {
 }
 
 extension SettingsRow where Control == EmptyView {
-    init(symbol: String? = nil, tint: Color = .secondary, title: String, detail: String? = nil) {
+    init(symbol: String? = nil, tint: Color = EmberTokens.Colors.muted, title: String, detail: String? = nil) {
         self.init(symbol: symbol, tint: tint, title: title, detail: detail) { EmptyView() }
     }
 }

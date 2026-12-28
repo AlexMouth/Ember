@@ -45,7 +45,7 @@ struct DayNoteEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(tr("Note sur un jour", "Note on a day")).font(.headline)
+            Text(tr("Note sur un jour", "Note on a day")).font(EmberTokens.Typography.cardTitle)
             DatePicker(tr("Jour", "Day"), selection: $form.date, in: ...Date(), displayedComponents: .date)
                 .onChange(of: form.date) { _, d in form.text = store.dayNotes[Day.string(d)] ?? "" }
             TextField(tr("Ex. : nouveau projet, mise en ligne, vacances", "E.g.: new project, launch, holidays"), text: $form.text)
@@ -53,11 +53,11 @@ struct DayNoteEditor: View {
                 .onSubmit(save)
             HStack {
                 if store.dayNotes[Day.string(form.date)] != nil {
-                    Button(tr("Supprimer", "Delete"), role: .destructive) { store.setNote(nil, day: Day.string(form.date)); done() }
+                    Button(tr("Supprimer", "Delete"), role: .destructive) { store.setNote(nil, day: Day.string(form.date)); done() }.emberSoft()
                 }
                 Spacer()
-                Button(tr("Annuler", "Cancel")) { done() }.keyboardShortcut(.cancelAction)
-                Button(tr("Enregistrer", "Save"), action: save).keyboardShortcut(.defaultAction)
+                Button(tr("Annuler", "Cancel")) { done() }.emberSoft().keyboardShortcut(.cancelAction)
+                Button(tr("Enregistrer", "Save"), action: save).emberProminent().keyboardShortcut(.defaultAction)
             }
         }
         .padding(14)
@@ -88,7 +88,7 @@ struct DayNoteButton: View {
             .help(tr("Écrire une note sur un jour", "Write a note on a day"))
             .accessibilityLabel(tr("Écrire une note sur un jour", "Write a note on a day"))
             .popover(isPresented: $shown.on, arrowEdge: .bottom) {
-                DayNoteEditor(day: day) { shown.on = false }
+                DayNoteEditor(day: day) { shown.on = false }.emberSheet()
             }
     }
 }

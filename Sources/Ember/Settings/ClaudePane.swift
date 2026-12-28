@@ -54,7 +54,7 @@ struct ClaudePane: View {
                 .background(color.gradient, in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
+                Text(title).font(EmberTokens.Typography.cardTitle)
                 Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let problem = store.liveProblem {
                     HStack {

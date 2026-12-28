@@ -63,21 +63,4 @@ struct QuotaInfo {
             i == 0 || i == all.count - 1 || all[i].1 != all[i - 1].1 || all[i].1 != all[i + 1].1
         }.map { all[$0] }
     }
-
-    /// The outline, plus a point wherever it crosses the even pace between two readings:
-    /// without it, the areas ahead of and behind the pace overlap there.
-    var seriesAndCrossings: [(Date, Double)] {
-        var out: [(Date, Double)] = []
-        for p in outline {
-            if let last = out.last {
-                let before = last.1 - pace(at: last.0), after = p.1 - pace(at: p.0)
-                if before * after < 0 {
-                    let t = last.0.addingTimeInterval(p.0.timeIntervalSince(last.0) * before / (before - after))
-                    out.append((t, pace(at: t)))
-                }
-            }
-            out.append(p)
-        }
-        return out
-    }
 }

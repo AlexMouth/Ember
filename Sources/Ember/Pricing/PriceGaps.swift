@@ -41,9 +41,9 @@ struct PriceNotice: View {
                 }
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button(tr("Voir les prix", "See prices")) { AppDelegate.current?.showSettings(.data) }.emberGlass()
+                Button(tr("Voir les prix", "See prices")) { AppDelegate.current?.showSettings(.data) }.emberSoft()
             }
-            .padding(14).emberCard(radius: 14)
+            .padding(16).emberCard(radius: EmberTokens.cornerRadius)
         }
     }
 }

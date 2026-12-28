@@ -82,7 +82,7 @@ struct AlertsPane: View {
                         HStack(alignment: .firstTextBaseline) {
                             Text(tr("Ce mois-ci", "This month")).foregroundStyle(.secondary)
                             Spacer()
-                            Text(money(spent)).font(.title3.weight(.semibold)).monospacedDigit()
+                            Text(money(spent)).font(.ember(22)).monospacedDigit()
                             if budget > 0 { Text(tr("sur \(money(budget))", "of \(money(budget))")).foregroundStyle(.secondary) }
                         }
                         if budget > 0 {
@@ -259,12 +259,12 @@ struct FoldSection<Content: View>: View {
 
     var body: some View {
         let open = flags.openAlerts.contains(section)
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 0) {
             Button { withAnimation(.easeInOut(duration: 0.2)) { flags.toggle(section) } } label: {
                 HStack(spacing: 12) {
                     Image(systemName: section.symbol).foregroundStyle(.secondary).frame(width: 20)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(section.title).fontWeight(.medium)
+                        Text(section.title).font(EmberTokens.Typography.cardTitle)
                         Text(store.summary(of: section)).font(.caption).foregroundStyle(.secondary)
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     }
@@ -272,18 +272,16 @@ struct FoldSection<Content: View>: View {
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .padding(.horizontal, 14).padding(.vertical, 10)
-                .frame(minHeight: 44)
+                .padding(.horizontal, 22).padding(.vertical, 14)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.045)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
             .accessibilityValue(open ? tr("déplié", "expanded") : tr("replié", "collapsed"))
             if open {
-                VStack(alignment: .leading, spacing: 20) { content }
-                    .padding(.leading, 14).padding(.bottom, 14)
+                VStack(alignment: .leading, spacing: 12) { content }
+                    .padding(.horizontal, 12).padding(.bottom, 12)
             }
         }
+        .emberCard()
     }
 }

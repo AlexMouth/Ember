@@ -40,7 +40,7 @@ struct UpdateCheckView: View {
             HStack(alignment: .top, spacing: 14) {
                 Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 52, height: 52).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(text.title).font(.headline).accessibilityAddTraits(.isHeader)
+                    Text(text.title).font(EmberTokens.Typography.cardTitle).accessibilityAddTraits(.isHeader)
                     Text(text.detail).font(.callout).foregroundStyle(.secondary).monospacedDigit()
                     if let warning = up.warning { Text(warning).font(.caption).foregroundStyle(.secondary) }
                     progress.padding(.top, 4)
@@ -53,6 +53,7 @@ struct UpdateCheckView: View {
         }
         .padding(20)
         .frame(width: 400)
+        .emberSoft().emberSheet()
     }
 
     @ViewBuilder private var progress: some View {

@@ -11,14 +11,10 @@ extension AppDelegate {
             let w = NSWindow(contentViewController: NSHostingController(rootView: DashboardView(ui: dashState).environmentObject(store).environment(\.locale, Lang.locale)))
             w.title = "Ember"
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-            w.setContentSize(NSSize(width: 900, height: 620))
+            w.setContentSize(NSSize(width: 1180, height: 780))
             w.isReleasedWhenClosed = false
-            // Before macOS 26 the page scrolls under the toolbar, which needs the system's backing to stay readable.
-            // From macOS 26 that backing covered the top of the floating sidebar; the system's edge blur keeps it readable.
-            if #available(macOS 26, *) { w.titlebarAppearsTransparent = true } else { w.titlebarAppearsTransparent = false }
+            w.titlebarAppearsTransparent = true  // the sky goes up to the buttons of the window
             w.titleVisibility = .hidden
-            w.isOpaque = false
-            w.backgroundColor = .clear
             w.center()
             w.delegate = self
             dashboard = w
@@ -111,7 +107,7 @@ extension AppDelegate {
             w.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
-            w.setContentSize(NSSize(width: 880, height: 640))
+            w.setContentSize(NSSize(width: 900, height: 700))
             w.contentMinSize = NSSize(width: 780, height: 540)
             w.isReleasedWhenClosed = false
             w.center()

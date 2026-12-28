@@ -65,7 +65,7 @@ struct QuickSearchView: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.opacity(0.28).ignoresSafeArea()
+            Rectangle().fill(.ultraThinMaterial).overlay(Palette.shadow.color).ignoresSafeArea()
                 .contentShape(Rectangle()).onTapGesture { state.close() }
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
@@ -74,8 +74,8 @@ struct QuickSearchView: View {
                     TextField(tr("Conversation, projet, page ou réglage", "Conversation, project, page or setting"), text: $state.query)
                         .textFieldStyle(.plain).font(.title3).focused($typing)
                 }
-                .padding(.horizontal, 16).padding(.vertical, 14)
-                Divider()
+                .padding(.horizontal, 20).padding(.vertical, 18)
+                Rectangle().fill(EmberTokens.Colors.divider).frame(height: 1)
                 if state.results.isEmpty {
                     Text(tr("Rien trouvé.", "Nothing found.")).foregroundStyle(.secondary).padding(24)
                 } else {
@@ -83,10 +83,10 @@ struct QuickSearchView: View {
                 }
             }
             .frame(width: 560)
-            .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous))
+            .background(EmberTokens.Colors.panel, in: RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous).strokeBorder(Color.primary.opacity(0.15)))
-            .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
+            .overlay(RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous).strokeBorder(Palette.cardLine.color))
+            .shadow(color: Palette.shadow.color, radius: 28, y: 14)
             .padding(.top, 60)
         }
         .onAppear { typing = true }
@@ -131,7 +131,7 @@ struct QuickSearchView: View {
                 }
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
-            .background(on ? EmberTokens.Colors.accent.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(on ? EmberTokens.Colors.accent.opacity(0.2) : .clear, in: RoundedRectangle(cornerRadius: EmberTokens.controlRadius, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

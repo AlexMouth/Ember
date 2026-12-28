@@ -51,18 +51,10 @@ struct SpendHeatmap: View {
         return 1 + min(3, Int((c / m).squareRoot() * 4))
     }
     static func fill(_ l: Int) -> Color {
-        l == 0 ? Color.primary.opacity(0.12) : ramp[l - 1]
+        l == 0 ? EmberTokens.Colors.track : ramp[l - 1]
     }
     /// The more expensive the day, the further from the background: darker in light mode, lighter in dark mode.
-    /// Each step has at least 1.4 times the contrast of the one before, empty squares included.
-    private static let ramp: [Color] = [(0xF5A04A, 0x8A4A0C), (0xD9730D, 0xBF690F), (0xAB4F06, 0xF09A2E), (0x6F2E03, 0xFFD08A)]
-        .map { (light: Int, dark: Int) -> Color in
-            Color(nsColor: NSColor(name: nil) { look in
-                let hex = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-                let red = CGFloat((hex >> 16) & 0xFF), green = CGFloat((hex >> 8) & 0xFF), blue = CGFloat(hex & 0xFF)
-                return NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
-            })
-        }
+    private static let ramp: [Color] = [Tone(0xFFB98F, 0x9A5A3C), Tone(0xF4713F, 0xD9773F), Tone(0xCF4326, 0xFFA26B), Tone(0x8E2415, 0xFFE0A0)].map(\.color)
 
     var body: some View {
         GeometryReader { g in

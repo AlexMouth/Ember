@@ -85,7 +85,7 @@ struct SessionHistory: View {
                 .help(tr("Voir le prix de chaque message", "See the price of each message"))
                 .accessibilityHint(tr("Affiche le prix de chaque message.", "Shows the price of each message."))
                 .popover(isPresented: Binding(get: { list.curveOf == s.id }, set: { if !$0 && list.curveOf == s.id { list.curveOf = nil } }),
-                         arrowEdge: .trailing) { SessionCurveView(s: s) }
+                         arrowEdge: .trailing) { SessionCurveView(s: s).emberSheet() }
         } else {
             row(s)
         }
@@ -94,7 +94,7 @@ struct SessionHistory: View {
     private func pinButton(_ s: SessionInfo, pinned: Bool) -> some View {
         let title = pinned ? tr("Ne plus garder en haut", "Stop keeping at the top") : tr("Garder en haut de la liste", "Keep at the top of the list")
         return Button { withAnimation(reduceMotion ? nil : .snappy) { store.togglePin(s.id) } } label: {
-            Image(systemName: pinned ? "star.fill" : "star").frame(width: 18).foregroundStyle(pinned ? Color.yellow : Color.secondary)
+            Image(systemName: pinned ? "star.fill" : "star").frame(width: 18).foregroundStyle(pinned ? Palette.gaugeStart.color : EmberTokens.Colors.muted)
         }
         .buttonStyle(.borderless).help(title).accessibilityLabel(title)
     }
@@ -107,7 +107,7 @@ struct SessionHistory: View {
             list.showCopied(s.id)
         } label: {
             Image(systemName: copied ? "checkmark" : "arrow.uturn.forward.circle").frame(width: 18)
-                .foregroundStyle(copied ? EmberTokens.Colors.success : Color.secondary)
+                .foregroundStyle(copied ? EmberTokens.Colors.success : EmberTokens.Colors.muted)
         }
         .buttonStyle(.borderless)
         .help(copied ? tr("Commande copiée : colle-la dans un terminal", "Command copied: paste it in a terminal")

@@ -85,7 +85,7 @@ struct PriceHistoryCard: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(c.spent > 0 ? signedMoney(c.effect) : "—").font(.callout.monospacedDigit().weight(.semibold))
-                    .foregroundStyle(c.spent > 0 ? (up ? EmberTokens.Colors.danger : EmberTokens.Colors.success) : Color.secondary)
+                    .foregroundStyle(c.spent > 0 ? (up ? EmberTokens.Colors.danger : EmberTokens.Colors.success) : EmberTokens.Colors.muted)
                 Text(c.spent > 0 ? tr("sur \(money(c.spent)) dépensés depuis", "on \(money(c.spent)) spent since") : tr("pas utilisé depuis", "not used since"))
                     .font(.caption).foregroundStyle(.secondary)
             }

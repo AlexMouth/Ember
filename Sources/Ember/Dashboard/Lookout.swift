@@ -78,7 +78,7 @@ struct LookoutCard: View {
             AnyView(VStack(alignment: .leading, spacing: 12) {
                 ForEach(items) { item in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        Image(systemName: item.symbol).foregroundStyle(item.urgent ? EmberTokens.Colors.warning : Color.secondary)
+                        Image(systemName: item.symbol).foregroundStyle(item.urgent ? EmberTokens.Colors.warning : EmberTokens.Colors.muted)
                             .frame(width: 18)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(item.title).font(.callout.weight(.semibold))
@@ -92,7 +92,7 @@ struct LookoutCard: View {
                     .accessibilityElement(children: .combine)
                 }
                 Button(tr("Voir les analyses détaillées", "See the detailed analyses"), action: openAnalyses)
-                    .buttonStyle(.link).font(.callout)
+                    .emberSoft()
             })
         }
     }

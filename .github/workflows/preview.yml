@@ -1,0 +1,33 @@
+# Temporary: builds the branch and takes pictures of every screen with made-up data. Removed before the merge.
+name: Preview
+on:
+  push:
+    branches: [claude/project-thread-oj9mmd]
+permissions:
+  contents: read
+concurrency:
+  group: preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build
+        run: ARCHS="arm64" BUILD_DIR="$RUNNER_TEMP/ember" ./scripts/build_app.sh 2>&1 | grep -E "error|warning:|Compiling|Build" | grep -v "^\[" | sort -u | tail -150; test -x "$RUNNER_TEMP/ember/Ember.app/Contents/MacOS/Ember"
+      - name: Pictures
+        run: |
+          export CFFIXED_USER_HOME="$RUNNER_TEMP/home"
+          mkdir -p "$RUNNER_TEMP/shots"
+          python3 .github/preview_data.py "$CFFIXED_USER_HOME"
+          EMBER_LANG=fr perl -e 'alarm 600; exec @ARGV' "$RUNNER_TEMP/ember/Ember.app/Contents/MacOS/Ember" --snapshot "$RUNNER_TEMP/shots" || true
+          ls "$RUNNER_TEMP/shots" | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots
+      - name: Tests
+        run: ./scripts/test.sh 2>&1 | grep -vE "passed after|started\.$" | tail -80; exit ${pipestatus[1]:-${PIPESTATUS[0]}}

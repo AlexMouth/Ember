@@ -42,12 +42,12 @@ struct HomeTests {
     @Test func layoutKeepsOrderAndHiddenCards() {
         #expect(HomeLayout("") == HomeLayout.standard)
         var l = HomeLayout.standard
-        l.move(.money, by: -1)
+        l.move(.small, by: -1)
         l.hidden.insert(.lookout)
         let back = HomeLayout(l.text)
         #expect(back == l)
         #expect(back.visible.first == .limits)
-        #expect(back.visible.firstIndex(of: .money)! < back.visible.firstIndex(of: .small)!)
+        #expect(back.order.firstIndex(of: .small)! < back.order.firstIndex(of: .lookout)!)
         // The first visible card can't go higher; hidden cards are skipped when moving.
         #expect(!back.canMove(.limits, by: -1))
         #expect(!back.canMove(.analyses, by: 1))
@@ -56,7 +56,7 @@ struct HomeTests {
     @Test func layoutForgivesUnknownAndMissingCards() {
         let l = HomeLayout("money,nope,-limits,money")
         #expect(l.order.firstIndex(of: .money)! < l.order.firstIndex(of: .limits)!)
-        #expect(l.order.first == .lookout)  // missing: back at its usual place
+        #expect(l.order.firstIndex(of: .lookout) == HomeLayout.standard.order.firstIndex(of: .lookout))  // missing: back at its usual place
         #expect(l.hidden == [.limits])
         #expect(Set(l.order) == Set(HomeCard.allCases))
         #expect(l.order.count == HomeCard.allCases.count)

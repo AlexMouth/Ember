@@ -27,7 +27,7 @@ struct ExportSheet: View {
         let projects = Dictionary(store.records.map { ($0.projectKey, $0.project) }, uniquingKeysWith: { a, _ in a })
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(tr("Exporter en CSV", "Export to CSV")).font(.title3.weight(.semibold))
+                Text(tr("Exporter en CSV", "Export to CSV")).font(.ember(22))
                 Text(tr("Une ligne par jour, agent, modèle et projet, avec les tokens et le coût. Le chemin des projets n'est pas exporté.", "One row per day, agent, model and project, with tokens and cost. Project paths aren't exported."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -49,13 +49,13 @@ struct ExportSheet: View {
                      : tr("\(rows.count) ligne\(rows.count > 1 ? "s" : "") · \(money(store.totalCost(rows)))", "\(rows.count) row\(rows.count > 1 ? "s" : "") · \(money(store.totalCost(rows)))"))
                     .font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                Button(tr("Annuler", "Cancel"), role: .cancel, action: close).keyboardShortcut(.cancelAction)
-                Button(tr("Exporter…", "Export…")) { if store.export(rows) { close() } }
+                Button(tr("Annuler", "Cancel"), role: .cancel, action: close).emberSoft().keyboardShortcut(.cancelAction)
+                Button(tr("Exporter…", "Export…")) { if store.export(rows) { close() } }.emberProminent()
                     .keyboardShortcut(.defaultAction).disabled(rows.isEmpty)
             }
         }
-        .padding(20)
-        .frame(width: 460)
+        .padding(24)
+        .frame(width: 480)
     }
 
     private func values(_ key: KeyPath<UsageRecord, String>) -> [String] {

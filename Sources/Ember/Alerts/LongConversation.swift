@@ -79,7 +79,7 @@ struct LongConversationHint: View {
             }
         }
         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-        .background(EmberTokens.Colors.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(EmberTokens.Colors.alertBack, in: RoundedRectangle(cornerRadius: EmberTokens.controlRadius, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }

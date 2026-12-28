@@ -39,6 +39,19 @@ enum SpendStyle: String, CaseIterable, Identifiable {
     }
 }
 
+/// How long each bar of the spend chart is.
+enum SpendGrouping: CaseIterable, Hashable {
+    case day, week, month
+    var title: String {
+        switch self { case .day: tr("Jour", "Day"); case .week: tr("Semaine", "Week"); case .month: tr("Mois", "Month") }
+    }
+    var unit: Calendar.Component {
+        switch self { case .day: .day; case .week: .weekOfYear; case .month: .month }
+    }
+    /// Between a handful of bars and a few dozen.
+    static func suited(days: Int) -> SpendGrouping { days <= 45 ? .day : days <= 240 ? .week : .month }
+}
+
 final class ChartSel: ObservableObject {
     @Published var label: String?
     @Published var day: Int?
@@ -53,7 +66,7 @@ struct ChartStat: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption).foregroundStyle(.secondary)
             Text(value)
-                .font(big ? .system(size: 22, weight: .semibold, design: .rounded) : .system(size: 15, weight: .semibold, design: .rounded))
+                .font(.ember(big ? 24 : 16, bold: !big))
                 .monospacedDigit().foregroundStyle(tint)
         }
         .accessibilityElement(children: .combine)
@@ -68,6 +81,8 @@ struct SpendChart: View {
     var stacked: Bool
     var provider: String? = nil
     var styleOverride: SpendStyle? = nil
+    /// The total of the period and its figures, at the head of the card.
+    var facts: SpendFacts? = nil
     @AppStorage("spendStyle") private var styleRaw = SpendStyle.stacked.rawValue
     @StateObject private var hover = HoverState()
     @StateObject private var sel = ChartSel()
@@ -84,7 +99,13 @@ struct SpendChart: View {
     }
 
     var style: SpendStyle { styleOverride ?? SpendStyle(rawValue: styleRaw) ?? .stacked }
-    var unit: Calendar.Component { ui.mode == tr("Jour", "Day") ? .day : ui.mode == tr("Semaine", "Week") ? .weekOfYear : .month }
+    var grouping: SpendGrouping {
+        if let g = ui.grouping { return g }
+        let d = ui.period.days()
+        guard let first = d.from ?? data.map(\.day).min(), let from = Day.date(first), let to = Day.date(d.to ?? Day.string(Date())) else { return .day }
+        return .suited(days: (Calendar.current.dateComponents([.day], from: from, to: to).day ?? 0) + 1)
+    }
+    var unit: Calendar.Component { grouping.unit }
 
     // MARK: data
 
@@ -115,10 +136,11 @@ struct SpendChart: View {
             series = ids.map { (store.providerName($0), color(for: $0)) }
                 .sorted { (seriesCost[$0.0] ?? 0, $1.0) > (seriesCost[$1.0] ?? 0, $0.0) }
         } else {
-            let palette: [Color] = [.orange, .purple, .teal]
+            let base = color(for: provider ?? "claude")
+            let palette = [base, base.opacity(0.62), base.opacity(0.36)]
             var seen = Set<String>()  // two dated versions of a model share a name
             series = topModels.map(modelName).filter { seen.insert($0).inserted }.enumerated().map { ($0.element, palette[$0.offset % palette.count]) }
-            if seriesCost[tr("Autres", "Others"), default: 0] > 0 { series.append((tr("Autres", "Others"), .gray)) }
+            if seriesCost[tr("Autres", "Others"), default: 0] > 0 { series.append((tr("Autres", "Others"), EmberTokens.Colors.quiet)) }
         }
         // A point without a legend entry (an tr("Autres", "Others") that costs nothing) would get a color of its own.
         let names = series.map(\.0)
@@ -148,55 +170,41 @@ struct SpendChart: View {
     // MARK: body
 
     var body: some View {
-        let trailing: String = switch style {
-        case .cumulative: Date().formatted(Date.FormatStyle(locale: Lang.locale).month(.wide).year()).capitalizedFirst
-        case .heatmap: tr("par jour", "per day")
-        default: tr("USD équivalent API", "USD API equivalent")
-        }
-        return Section_(title: tr("Dépense", "Spend"), trailing: trailing) {
-            AnyView(VStack(alignment: .leading, spacing: 12) {
-                // The style and the grouping, always in view: no trip to the settings.
-                HStack(spacing: 12) {
-                    if styleOverride == nil { stylePicker }
-                    Spacer(minLength: 0)
-                    if style == .stacked || style == .focus { modePicker }
-                    if style == .stacked { DayNoteButton() }
-                }
+        Section_(title: tr("Valeur consommée", "Value used"), trailing: ui.period.heroName + tr(", au prix de l'API", ", at API prices"),
+                 help: CardHelp.text(for: tr("Dépense équiv. API", "Spend, API equiv."))) {
+            AnyView(VStack(alignment: .leading, spacing: 14) {
+                if let facts { SpendHeader(spend: facts) }
                 switch style {
                 case .stacked: stackedView
                 case .cumulative: cumulativeView
                 case .heatmap: heatmapView
                 case .focus: focusView
                 }
+                // The style and the grouping, always in view: no trip to the settings.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { stylePicker; Spacer(minLength: 0); modePicker }
+                    VStack(alignment: .leading, spacing: 8) { stylePicker; modePicker }
+                }
             })
         }
     }
 
-    var stylePicker: some View {
-        HStack(spacing: 2) {
-            ForEach(SpendStyle.allCases) { st in
-                let on = st == style
-                Button { styleRaw = st.rawValue } label: {
-                    Label(st.short, systemImage: st.symbol)
-                        .font(.caption.weight(.medium)).lineLimit(1)
-                        .padding(.horizontal, 9).padding(.vertical, 4)
-                        .background(on ? Color.primary.opacity(0.12) : Color.clear, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(on ? Color.primary : Color.secondary)
-                .help(st.detail)
-                .accessibilityAddTraits(on ? .isSelected : [])
-            }
+    @ViewBuilder var stylePicker: some View {
+        if styleOverride == nil {
+            PillPicker(title: tr("Type de graphique", "Chart type"), options: SpendStyle.allCases,
+                       selection: Binding { style } set: { styleRaw = $0.rawValue }, compact: true) { $0.short }
+                .help(style.detail)
         }
-        .padding(2)
-        .background(Color.primary.opacity(0.05), in: Capsule())
-        .fixedSize()
     }
 
-    var modePicker: some View {
-        Picker(tr("Regrouper par", "Group by"), selection: $ui.mode) { ForEach([tr("Jour", "Day"), tr("Semaine", "Week"), tr("Mois", "Month")], id: \.self) { Text($0) } }
-            .pickerStyle(.segmented).frame(width: 200).labelsHidden().fixedSize()
+    @ViewBuilder var modePicker: some View {
+        HStack(spacing: 8) {
+            if style == .stacked || style == .focus {
+                PillPicker(title: tr("Regrouper par", "Group by"), options: SpendGrouping.allCases,
+                           selection: Binding { grouping } set: { ui.grouping = $0 }, compact: true) { $0.title }
+            }
+            if style == .stacked { DayNoteButton() }
+        }
     }
 
     var empty: some View {
@@ -207,36 +215,34 @@ struct SpendChart: View {
 
     @ViewBuilder var stackedView: some View {
         let (pts, series) = points(split: true)
-        let t = totals(pts)
-        let (cur, avg) = stats(t)
-        let (dt, dc) = deltaText(cur, avg)
-        HStack(alignment: .bottom, spacing: 24) {
-            ChartStat(label: currentLabel, value: money(cur), big: true)
-            ChartStat(label: tr("vs moyenne", "vs average"), value: dt, tint: dc)
-            ChartStat(label: tr("Moyenne / ", "Average / ") + (unit == .day ? tr("jour", "day") : unit == .weekOfYear ? tr("semaine", "week") : tr("mois", "month")), value: money(avg))
-            Spacer()
+        let avg = stats(totals(pts)).avg
+        let ends = Self.ends(pts)
+        // The colours of the chart, with what each one cost.
+        if series.count > 1 {
+            FlowLegend(items: series.map { name, color in (name, color, money(pts.reduce(0) { $0 + ($1.source == name ? $1.cost : 0) })) })
         }
         if pts.isEmpty { empty } else {
             Chart {
                 ForEach(pts) { p in
-                    BarMark(x: .value("Date", p.date, unit: unit), y: .value("USD", p.cost))
+                    BarMark(x: .value("Date", p.date, unit: unit), y: .value("USD", p.cost), width: .ratio(0.62))
                         .foregroundStyle(by: .value("Source", p.source))
+                        .clipShape(Self.barShape(top: ends.top.contains(p.id), bottom: ends.bottom.contains(p.id)))
                         .accessibilityLabel(bucketText(p.date) + ", " + p.source)
                         .accessibilityValue(money(p.cost))
                 }
                 if avg > 0 {
                     RuleMark(y: .value(tr("Moyenne", "Average"), avg))
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(EmberTokens.Colors.muted)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                         .accessibilityLabel(tr("Moyenne", "Average"))
                         .accessibilityValue(money(avg))
                 }
                 ForEach(noteBuckets(pts), id: \.date) { n in
                     RuleMark(x: .value("Date", n.date, unit: unit))
-                        .foregroundStyle(Color.purple.opacity(0.45))
+                        .foregroundStyle(EmberTokens.Colors.info.opacity(0.6))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 3]))
                         .annotation(position: .top, spacing: 2) {
-                            Image(systemName: "note.text").font(.system(size: 9)).foregroundStyle(.purple)
+                            Image(systemName: "note.text").font(.system(size: 9)).foregroundStyle(EmberTokens.Colors.info)
                         }
                         .accessibilityLabel(tr("Note", "Note") + ", " + bucketText(n.date))
                         .accessibilityValue(n.texts.joined(separator: ", "))
@@ -244,11 +250,37 @@ struct SpendChart: View {
                 hoverRule()
             }
             .chartForegroundStyleScale(domain: series.map(\.0), range: series.map(\.1))
-            .chartLegend(position: .bottom, alignment: .leading)
+            .chartLegend(.hidden)
+            .chartYAxis { quietAxis }
             .chartOverlay { proxy in
                 ChartTipLayer(proxy: proxy, picked: $hover.date, snap: { bucket($0, in: pts) }, tip: { bucketTip($0, pts) })
             }
             .frame(height: 220)
+        }
+    }
+
+    /// First and last piece of each bar, the only ones with round corners.
+    static func ends(_ pts: [Pt]) -> (top: Set<String>, bottom: Set<String>) {
+        var top: [Date: String] = [:], bottom: [Date: String] = [:]
+        for p in pts where p.cost > 0 {
+            if bottom[p.date] == nil { bottom[p.date] = p.id }
+            top[p.date] = p.id
+        }
+        return (Set(top.values), Set(bottom.values))
+    }
+
+    static func barShape(top: Bool, bottom: Bool) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: top ? 5 : 0, bottomLeadingRadius: bottom ? 4 : 0,
+                               bottomTrailingRadius: bottom ? 4 : 0, topTrailingRadius: top ? 5 : 0, style: .continuous)
+    }
+
+    /// Faint lines and small amounts: the bars speak first.
+    @AxisContentBuilder var quietAxis: some AxisContent {
+        AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in
+            AxisGridLine().foregroundStyle(EmberTokens.Colors.track.opacity(0.7))
+            AxisValueLabel {
+                if let d = v.as(Double.self) { Text(amount(d, digits: 0)).font(.caption2).foregroundStyle(EmberTokens.Colors.muted) }
+            }
         }
     }
 
@@ -373,7 +405,7 @@ struct SpendChart: View {
         Chart {
             ForEach(m.prev, id: \.0) { p in
                 LineMark(x: .value(tr("Jour", "Day"), p.0), y: .value("USD", p.1), series: .value(tr("Série", "Series"), tr("Mois dernier", "Last month")))
-                    .foregroundStyle(Color.secondary.opacity(0.45))
+                    .foregroundStyle(EmberTokens.Colors.quiet)
                     .lineStyle(StrokeStyle(lineWidth: 1.5))
                     .interpolationMethod(.monotone)
             }
@@ -402,7 +434,7 @@ struct SpendChart: View {
             PointMark(x: .value(tr("Jour", "Day"), m.today), y: .value("USD", spent)).foregroundStyle(EmberTokens.Colors.accent).symbolSize(45)
             if budget > 0 {
                 RuleMark(y: .value("Budget", budget))
-                    .foregroundStyle(EmberTokens.Colors.danger.opacity(0.6))
+                    .foregroundStyle(EmberTokens.Colors.danger.opacity(0.7))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [2, 4]))
                     .annotation(position: .top, alignment: .leading) {
                         Text("budget " + money(budget)).font(.caption2).foregroundStyle(.secondary)
@@ -426,7 +458,7 @@ struct SpendChart: View {
         HStack(spacing: 14) {
             legend(EmberTokens.Colors.accent, tr("Ce mois", "This month"))
             legend(EmberTokens.Colors.accent.opacity(0.8), f.hasRange ? tr("Projection et fourchette", "Projection and range") : "Projection", dashed: true)
-            legend(Color.secondary.opacity(0.45), tr("Mois dernier", "Last month"))
+            legend(EmberTokens.Colors.quiet, tr("Mois dernier", "Last month"))
         }
     }
 
@@ -485,5 +517,24 @@ struct SpendChart: View {
                 .map { (name: $0.key, cost: store.totalCost($0.value)) }
         }
         SpendHeatmap(details: details, selected: ui.period.onlyDay) { ui.pick($0) }
+    }
+}
+
+/// Names of the colours of a chart with their amounts, on as many lines as needed.
+struct FlowLegend: View {
+    let items: [(name: String, color: Color, value: String)]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130, maximum: 240), spacing: 14, alignment: .leading)], alignment: .leading, spacing: 5) {
+            ForEach(items, id: \.name) { i in
+                HStack(spacing: 6) {
+                    Circle().fill(i.color).frame(width: 9, height: 9)
+                    Text(i.name).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    Text(i.value).monospacedDigit().lineLimit(1).fixedSize()
+                }
+                .font(.callout)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }

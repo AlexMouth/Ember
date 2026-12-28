@@ -2,16 +2,19 @@ import SwiftUI
 
 /// The sizes, spacings and fonts every screen shares. Colours are in `EmberColors.swift`.
 enum EmberTokens {
-    static let cardRadius: CGFloat = 14
-    static let heroRadius: CGFloat = 20
-    /// Smaller surfaces: a card inside a card, a compact row.
-    static let cornerRadius: CGFloat = 12
-    static let cardPadding = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
-    static let sectionSpacing: CGFloat = 20
+    static let cardRadius: CGFloat = 24
+    /// Smaller surfaces: a card inside a card, a card of the small window.
+    static let cornerRadius: CGFloat = 18
+    /// Buttons, fields and rows.
+    static let controlRadius: CGFloat = 12
+    static let cardPadding = EdgeInsets(top: 20, leading: 22, bottom: 22, trailing: 22)
+    static let popoverPadding = EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)
+    static let sectionSpacing: CGFloat = 18
 
     enum Typography {
-        static let heroNumber = Font.system(size: 34, weight: .semibold, design: .rounded)
-        static let cardTitle = Font.callout.weight(.semibold)
+        static let verdict = Font.ember(28)
+        static let heroNumber = Font.ember(38)
+        static let cardTitle = Font.ember(16, bold: true)
         static let body = Font.callout
         // A font carries no colour: `emberCaption()` and `emberCaption2()` add the right one.
         static let caption = Font.caption
@@ -19,30 +22,63 @@ enum EmberTokens {
     }
 }
 
-/// Native-feeling grouped surface: glass or system control background, hairline border, continuous corners.
+struct InsideCardKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// True below a card: another card there is a lighter surface, without a shadow of its own.
+    var insideCard: Bool {
+        get { self[InsideCardKey.self] }
+        set { self[InsideCardKey.self] = newValue }
+    }
+}
+
+/// A sheet of frosted glass over the sky: pale fill, thin bright edge, soft shadow.
 struct CardStyle: ViewModifier {
     var radius: CGFloat = EmberTokens.cardRadius
     var tint: Color? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.insideCard) private var inside
+    @Environment(\.inPopover) private var inPopover
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if reduceTransparency || contrast == .increased || SnapshotMode.solidCards {
-            // Solid surface with a defined border: no glass, nothing shows through.
-            content
-                .background((tint ?? .clear).opacity(0.12), in: shape)
-                .background(EmberTokens.Colors.surface, in: shape)
-                .overlay(shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.15), lineWidth: contrast == .increased ? 1 : 0.5))
-        } else if #available(macOS 26, *) {
-            // Liquid Glass surface, lightly tinted so it refracts the ambient backdrop.
-            content.glassEffect(tint.map { .regular.tint($0.opacity(0.16)) } ?? .regular, in: shape)
-        } else {
-            content
-                .background((tint ?? .primary).opacity(tint == nil ? 0.06 : 0.1), in: shape)
-                .background(.thinMaterial, in: shape)
-                .overlay(shape.strokeBorder(EmberTokens.Colors.divider, lineWidth: 0.5))
+        let strong = contrast == .increased
+        content
+            .environment(\.insideCard, true)
+            .background((tint ?? .clear).opacity(0.14), in: shape)
+            .background {
+                if inside {
+                    shape.fill(Palette.inner.color)
+                } else if reduceTransparency || strong {
+                    // Solid surface with a defined border: nothing shows through.
+                    shape.fill(Palette.panel.color)
+                } else {
+                    if !inPopover { CardShadow(radius: radius) }
+                    shape.fill(Palette.card.color)
+                }
+            }
+            .overlay {
+                if strong { shape.strokeBorder(EmberTokens.Colors.ink.opacity(0.45), lineWidth: 1) }
+                else if !inside { shape.strokeBorder(Palette.cardLine.color, lineWidth: 1) }
+            }
+    }
+}
+
+/// The shadow alone, cut out where the card is: a card lets the sky through, and would show its own shadow.
+private struct CardShadow: View {
+    let radius: CGFloat
+    private static let room: CGFloat = 44
+
+    var body: some View {
+        Canvas { ctx, size in
+            let card = CGRect(origin: .zero, size: size).insetBy(dx: Self.room, dy: Self.room)
+            ctx.clip(to: Path(roundedRect: card, cornerRadius: radius, style: .continuous), options: .inverse)
+            ctx.addFilter(.shadow(color: Palette.shadow.color, radius: 14, x: 0, y: 14, options: .shadowOnly))
+            ctx.fill(Path(roundedRect: card.insetBy(dx: 12, dy: 8), cornerRadius: radius, style: .continuous), with: .color(.black))
         }
+        .padding(-Self.room)
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -78,35 +114,60 @@ struct RollingNumber: ViewModifier {
     }
 }
 
-extension View {
-    @ViewBuilder func emberProminent() -> some View {
-        if #available(macOS 26, *) { buttonStyle(.glassProminent) } else { buttonStyle(.borderedProminent) }
-    }
-    @ViewBuilder func emberGlass() -> some View {
-        if #available(macOS 26, *) { buttonStyle(.glass) } else { buttonStyle(.bordered) }
-    }
+/// The buttons of the app: a dark one for the main action, pale ones for the rest.
+struct EmberButtonStyle: ButtonStyle {
+    var prominent = false
+    func makeBody(configuration: Configuration) -> some View { Face(prominent: prominent, configuration: configuration) }
 
-    /// The one card surface of the app: glass (or a solid fill when transparency is reduced) that fades in once.
+    private struct Face: View {
+        let prominent: Bool
+        let configuration: Configuration
+        @Environment(\.controlSize) private var size
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.colorSchemeContrast) private var contrast
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            let large = size == .large, small = size == .small || size == .mini
+            let shape = RoundedRectangle(cornerRadius: large ? 14 : small ? 8 : 10, style: .continuous)
+            configuration.label
+                .font(large ? .body.weight(.semibold) : small ? .caption.weight(.semibold) : .callout.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(prominent ? Palette.buttonText.color : EmberTokens.Colors.ink)
+                .padding(.horizontal, large ? 16 : small ? 9 : 12).padding(.vertical, large ? 10 : small ? 4 : 6)
+                .background(prominent ? Palette.button.color : Palette.softButton.color, in: shape)
+                .overlay { if contrast == .increased { shape.strokeBorder(EmberTokens.Colors.ink.opacity(0.6)) } }
+                .contentShape(shape)
+                .opacity(!enabled ? 0.45 : configuration.isPressed ? 0.8 : 1)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+        }
+    }
+}
+
+extension View {
+    func emberProminent() -> some View { buttonStyle(EmberButtonStyle(prominent: true)) }
+    func emberSoft() -> some View { buttonStyle(EmberButtonStyle()) }
+
+    /// The one card surface of the app, which fades in once.
     func emberCard(radius: CGFloat = EmberTokens.cardRadius, tint: Color? = nil) -> some View {
         modifier(CardStyle(radius: radius, tint: tint)).modifier(CardAppear())
     }
 
-    /// A card with this view as its header and `content` below it.
+    /// A card with this view as its header and `content` below it. Side by side, cards share the height of the tallest.
     func emberSection<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             self
             content()
         }
-        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .emberCard()
     }
 
-    /// The large surface at the head of a page or of the popover, washed with its colour.
-    func emberHero(tint: Color = EmberTokens.Colors.accent, radius: CGFloat = EmberTokens.heroRadius) -> some View {
-        frame(maxWidth: .infinity, alignment: .leading)
-            .background(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-            .emberCard(radius: radius)
+    /// Something to act on, inside a card.
+    func emberAlertBox() -> some View {
+        padding(14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(EmberTokens.Colors.alertBack, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     /// Small secondary text under a figure or next to a title.

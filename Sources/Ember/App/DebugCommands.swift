@@ -46,10 +46,10 @@ extension EmberApp {
                         let ui = DashState()
                         @MainActor func save<V: View>(_ v: V, _ name: String, w: CGFloat, dark: Bool = true) {
                             let r = ImageRenderer(content: v.environmentObject(store).frame(width: w)
-                                .padding(0).background(dark ? Color(white: 0.11) : Color(white: 0.96))
+                                .emberInk().background(AmbientBackground())
                                 .environment(\.colorScheme, dark ? .dark : .light).environment(\.locale, Lang.locale))
                             r.scale = 2
-                            // Glass makes the renderer produce an HDR image, which looks grey once saved: back to plain sRGB.
+                            // Always plain sRGB, whatever the screen.
                             if let raw = r.cgImage, let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
                                let cg = CIContext().createCGImage(CIImage(cgImage: raw), from: CGRect(x: 0, y: 0, width: raw.width, height: raw.height),
                                                                   format: .RGBA8, colorSpace: sRGB),
@@ -57,7 +57,7 @@ extension EmberApp {
                                 try? png.write(to: URL(fileURLWithPath: dir + "/" + name + ".png"))
                             }
                         }
-                        save(MenuBarView(), "popover-general", w: 340)
+                        save(MenuBarView(), "popover-general", w: MenuBarView.width)
                         save(OverviewPage(data: store.filtered(.all), ui: ui).padding(20), "overview", w: 980)
                         save(ProviderPage(id: "claude", data: store.filtered(.all, provider: "claude"), ui: ui).padding(20), "claude", w: 980)
                         save(ProviderPage(id: "codex", data: store.filtered(.all, provider: "codex"), ui: ui).padding(20), "codex", w: 980)
@@ -66,7 +66,7 @@ extension EmberApp {
                             save(SpendChart(data: store.filtered(.all), ui: ui, stacked: true, styleOverride: s).padding(20), "spend-" + s.rawValue, w: 980)
                         }
                         save(ProviderPage(id: "claude", data: store.filtered(.all, provider: "claude"), ui: ui).padding(20), "claude-light", w: 980, dark: false)
-                        save(MenuBarView(), "popover-general-light", w: 340, dark: false)
+                        save(MenuBarView(), "popover-general-light", w: MenuBarView.width, dark: false)
                         // Native controls (switches, menus, fields) only draw in a window, kept off screen.
                         @MainActor func saveWindow<V: View>(_ v: V, _ name: String, w: CGFloat, h: CGFloat, dark: Bool = true) {
                             let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: w, height: h),
@@ -74,7 +74,7 @@ extension EmberApp {
                             window.isReleasedWhenClosed = false
                             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
                             let view = NSHostingView(rootView: v.environmentObject(store).frame(width: w, height: h)
-                                .background(Color(nsColor: .windowBackgroundColor)).environment(\.locale, Lang.locale))
+                                .emberInk().background(AmbientBackground()).environment(\.locale, Lang.locale))
                             window.contentView = view
                             window.orderBack(nil)
                             RunLoop.main.run(until: Date().addingTimeInterval(1.5))
@@ -85,6 +85,21 @@ extension EmberApp {
                             }
                             window.close()
                         }
+                        @MainActor func rankings(_ ui: DashState) -> some View {
+                            SplitRow(shares: [1, 1], breakpoint: 700) {
+                                Rankings.projects(store, ui, provider: nil, title: tr("Projets", "Projects"))
+                                Rankings.models(store, ui, provider: nil, title: tr("Modèles", "Models"))
+                            }
+                            .padding(20)
+                        }
+                        // The whole window, one picture a page.
+                        for page in ["overview", "claude", "codex", "gemini", "analyses", "compare", "sources"] {
+                            for dark in [false, true] {
+                                let shown = DashState()
+                                shown.sel = page
+                                saveWindow(DashboardView(ui: shown), "window-" + page + (dark ? "" : "-light"), w: 1180, h: page == "sources" ? 1000 : 1500, dark: dark)
+                            }
+                        }
                         for (w, dark) in [(560.0, false), (980.0, false), (980.0, true)] {
                             saveWindow(SpendChart(data: store.filtered(.all), ui: ui, stacked: true, styleOverride: .heatmap).padding(20),
                                        "calendar-\(Int(w))" + (dark ? "" : "-light"), w: w, h: 420, dark: dark)
@@ -93,7 +108,9 @@ extension EmberApp {
                             let flags = SettingsFlags()
                             flags.pane = p
                             flags.openAlerts = []
-                            saveWindow(SettingsView(flags: flags), "settings-" + p.rawValue, w: 880, h: p == .alerts ? 760 : 1500)
+                            for dark in [false, true] {
+                                saveWindow(SettingsView(flags: flags), "settings-" + p.rawValue + (dark ? "" : "-light"), w: 900, h: p == .alerts ? 760 : 1200, dark: dark)
+                            }
                             guard p == .alerts else { continue }
                             flags.openAlerts = Set(AlertSection.allCases)
                             saveWindow(SettingsView(flags: flags), "settings-alerts-open", w: 880, h: 3600)
@@ -101,15 +118,12 @@ extension EmberApp {
                         for dark in [false, true] {
                             let mode = dark ? "" : "-light"
                             save(AnalysesPage(data: store.filtered(.all), ui: ui).padding(20), "analyses" + mode, w: 980, dark: dark)
-                            SnapshotMode.solidCards = true
                             saveWindow(ComparePage().padding(20), "compare" + mode, w: 980, h: 900, dark: dark)
                             saveWindow(SourcesView(period: ui.period).padding(20), "sources" + mode, w: 980, h: 900, dark: dark)
                             // No model chosen: the projects show their time.
                             for w in [600.0, 980.0] {
-                                saveWindow(Rankings(ui: ui, provider: nil, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: EmberTokens.Colors.accent).padding(20),
-                                           "rankings-time-\(Int(w))" + mode, w: w, h: 420, dark: dark)
+                                saveWindow(rankings(ui), "rankings-time-\(Int(w))" + mode, w: w, h: 420, dark: dark)
                             }
-                            SnapshotMode.solidCards = false
                         }
                         for (name, query) in [("", ""), ("-query", "budget")] {
                             let search = QuickSearchState()
@@ -117,14 +131,12 @@ extension EmberApp {
                             search.query = query
                             saveWindow(QuickSearchView(state: search) { _ in }, "search" + name, w: 900, h: 600, dark: !query.isEmpty)
                         }
-                        SnapshotMode.solidCards = true
                         for step in Welcome.Step.allCases {
                             for dark in [false, true] {
                                 saveWindow(WelcomeView(step: step) { _ in }, "welcome-\(step.rawValue)" + (dark ? "" : "-light"),
                                            w: WelcomeView.size.width, h: WelcomeView.size.height, dark: dark)
                             }
                         }
-                        SnapshotMode.solidCards = false
                         for h in 0...4 {
                             let img = FlameIcon.image(level: MenuBarState.heatLevel(h), remaining: nil, dimmed: false, heat: h)
                             if let t = img?.tiffRepresentation, let rep = NSBitmapImageRep(data: t) {
@@ -138,13 +150,12 @@ extension EmberApp {
                         filtered.period.range = .custom
                         for (w, dark) in [(600.0, false), (900.0, true)] {
                             saveWindow(FilterBar(ui: filtered, isEmpty: !dark).padding(20), "filters-\(Int(w))", w: w, h: 160, dark: dark)
-                            save(Rankings(ui: filtered, provider: nil, models: tr("Modèles", "Models"), projects: tr("Projets", "Projects"), tint: EmberTokens.Colors.accent).padding(20),
-                                 "rankings-\(Int(w))", w: w, dark: dark)
+                            save(rankings(filtered), "rankings-\(Int(w))", w: w, dark: dark)
                         }
                         save(OverviewPage(data: store.filtered(filtered.filter(provider: nil)), ui: filtered).padding(20),
                              "overview-filtered", w: 980)
                         saveWindow(ExportSheet(options: ExportOptions(period: filtered.period, project: filtered.project), close: {}),
-                                   "export", w: 460, h: 420)
+                                   "export", w: 480, h: 440)
                         let sessions = SessionListState()
                         saveWindow(SessionHistory(ui: ui, list: sessions).padding(20), "sessions", w: 600, h: 520)
                         Discreet.$forced.withValue(true) {

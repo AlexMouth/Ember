@@ -3,7 +3,10 @@ import SwiftUI
 
 struct QuotaChart: View {
     let info: QuotaInfo
-    var height: CGFloat = 160
+    /// The AI, for the "without Claude" zone.
+    let name: String
+    var colors: [Color] = EmberTokens.Colors.hotGauge
+    var height: CGFloat = 180
     @StateObject private var hover = HoverState()
 
     struct P: Identifiable { let id: Int; let t: Date; let v: Double; let pace: Double }
@@ -41,72 +44,62 @@ struct QuotaChart: View {
         return HS(t: p.t, v: p.v, pace: p.pace, future: false)
     }
 
-    /// "empty HH:MM" above the red point, drawn over the chart so no line crosses it.
+    /// Name of the stretch without any quota, written inside it, or above its start when it is too narrow.
     @ViewBuilder private func emptyLabel(_ proxy: ChartProxy) -> some View {
         if let e = projEnd, e.1 <= 0, e.0 < info.end, let frame = proxy.plotFrame {
             GeometryReader { geo in
                 let plot = geo[frame]
                 if let x = proxy.position(forX: e.0) {
-                    Text(tr("vide ", "empty ") + quotaTime(e.0, week: info.isWeek))
-                        .font(.system(size: 10, weight: .semibold)).foregroundStyle(EmberTokens.Colors.danger)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(.regularMaterial, in: Capsule())
-                        .fixedSize()
-                        .position(x: min(max(plot.minX + x, plot.minX + 34), plot.maxX - 34), y: plot.maxY - 16)
-                        .allowsHitTesting(false)
+                    let room = plot.width - x
+                    if room >= 84 {
+                        VStack(spacing: 1) {
+                            Text(QuotaVerdict.spanHours(info.end.timeIntervalSince(e.0))).font(.ember(17, bold: true))
+                            Text(tr("sans \(name)", "without \(name)")).font(.caption)
+                        }
+                        .foregroundStyle(EmberTokens.Colors.danger).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(width: room - 8)
+                        .position(x: plot.minX + x + room / 2, y: plot.minY + 30)
+                    } else {
+                        Text(tr("vide ", "empty ") + quotaTime(e.0, week: info.isWeek))
+                            .font(.caption2.weight(.semibold)).foregroundStyle(EmberTokens.Colors.danger)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(EmberTokens.Colors.panel, in: Capsule())
+                            .fixedSize()
+                            .position(x: min(max(plot.minX + x, plot.minX + 40), plot.maxX - 40), y: plot.maxY - 16)
+                    }
                 }
             }
+            .allowsHitTesting(false)
         }
     }
 
+    private var line: Color { colors.last ?? EmberTokens.Colors.accent }
+
     var body: some View {
-        let fmt: Date.FormatStyle = info.q.windowMinutes >= 1440 ? Date.FormatStyle(locale: Lang.locale).day().month(.abbreviated) : Date.FormatStyle(locale: Lang.locale).hour().minute()
+        // Days by name within a week, by date beyond.
+        let base = Date.FormatStyle(locale: Lang.locale)
+        let fmt: Date.FormatStyle = info.q.windowMinutes > 7 * 1440 ? base.day().month(.abbreviated) : info.isWeek ? base.weekday(.abbreviated) : base.hour().minute()
+        let readings = points(info.outline)
         Chart {
-            ForEach(points(info.seriesAndCrossings)) { p in
-                AreaMark(x: .value("t", p.t), yStart: .value("a", p.pace), yEnd: .value("b", max(p.v, p.pace)), series: .value("s", "ahead"))
-                    .foregroundStyle(EmberTokens.Colors.success.opacity(0.28))
-                AreaMark(x: .value("t", p.t), yStart: .value("a", min(p.v, p.pace)), yEnd: .value("b", p.pace), series: .value("s", "behind"))
-                    .foregroundStyle(EmberTokens.Colors.danger.opacity(0.25))
-            }
-            LineMark(x: .value("t", info.start), y: .value("v", 100), series: .value("s", "pace"))
-                .foregroundStyle(Color.secondary.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            LineMark(x: .value("t", info.end), y: .value("v", 0), series: .value("s", "pace"))
-                .foregroundStyle(Color.secondary.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-            ForEach(points(info.outline)) { p in
-                LineMark(x: .value("t", p.t), y: .value("v", p.v), series: .value("s", "actual"))
-                    .foregroundStyle(EmberTokens.Colors.accent).lineStyle(StrokeStyle(lineWidth: 2))
-            }
-            if let e = projEnd {
-                // Between the forecast and the even pace: red while it falls behind, green while it stays ahead.
-                let behind = e.1 < info.pace(at: e.0)
-                ForEach(Array([(info.now, info.remaining), e].enumerated()), id: \.offset) { _, p in
-                    AreaMark(x: .value("t", p.0), yStart: .value("a", min(p.1, info.pace(at: p.0))), yEnd: .value("b", max(p.1, info.pace(at: p.0))),
-                             series: .value("s", "forecast"))
-                        .foregroundStyle((behind ? EmberTokens.Colors.danger : EmberTokens.Colors.success).opacity(0.13))
-                }
-                LineMark(x: .value("t", info.now), y: .value("v", info.remaining), series: .value("s", "proj"))
-                    .foregroundStyle(EmberTokens.Colors.accent.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                LineMark(x: .value("t", e.0), y: .value("v", e.1), series: .value("s", "proj"))
-                    .foregroundStyle(EmberTokens.Colors.accent.opacity(0.8)).lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-            }
             if let e = projEnd, e.1 <= 0, e.0 < info.end {
-                PointMark(x: .value("t", e.0), y: .value("v", 0)).foregroundStyle(EmberTokens.Colors.danger).symbolSize(40)
+                RectangleMark(xStart: .value("a", e.0), xEnd: .value("b", info.end), yStart: .value("c", 0), yEnd: .value("d", 100))
+                    .foregroundStyle(EmberTokens.Colors.alertBack).cornerRadius(10)
             }
-            RuleMark(x: .value("now", info.now)).foregroundStyle(EmberTokens.Colors.accent.opacity(0.45))
-                .annotation(position: .top, alignment: .center, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-                    Text(tr("Maintenant", "Now")).font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
-                }
-            PointMark(x: .value("t", info.isStale ? info.readAt ?? info.now : info.now), y: .value("v", info.remaining)).foregroundStyle(EmberTokens.Colors.accent).symbolSize(40)
-            if let h = hover.date, let s = hoverSample(h) {
-                RuleMark(x: .value("t", s.t)).foregroundStyle(Color.primary.opacity(0.35))
-                    .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        HoverTip(lines: [(s.future ? tr("Prévu", "Forecast") : tr("Restant", "Left"), decimal(s.v) + Lang.percent),
-                                         (tr("Attendu", "On pace"), decimal(s.pace) + Lang.percent),
-                                         (tr("Écart", "Gap"), decimal(s.v - s.pace, signed: true) + " pts")],
-                                 title: s.t.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Lang.locale)) + (s.future ? " · projection" : ""))
-                    }
-                PointMark(x: .value("t", s.t), y: .value("v", s.v)).foregroundStyle(s.future ? EmberTokens.Colors.accent.opacity(0.8) : Color.primary).symbolSize(36)
+            ForEach(readings) { p in
+                AreaMark(x: .value("t", p.t), yStart: .value("a", 0), yEnd: .value("b", p.v), series: .value("s", "left"))
+                    .foregroundStyle(LinearGradient(colors: [line.opacity(0.5), line.opacity(0.06)], startPoint: .top, endPoint: .bottom))
+                    .interpolationMethod(.monotone)
             }
+            pace
+            ForEach(readings) { p in
+                LineMark(x: .value("t", p.t), y: .value("v", p.v), series: .value("s", "actual"))
+                    .foregroundStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+                    .lineStyle(StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+                    .interpolationMethod(.monotone)
+            }
+            projection
+            nowPoint
+            hovered
         }
         .chartOverlay { proxy in
             ZStack(alignment: .topLeading) {
@@ -117,25 +110,64 @@ struct QuotaChart: View {
         .chartXScale(domain: info.start...info.end)
         .chartYScale(domain: 0...100)
         .chartYAxis {
-            AxisMarks(position: .leading, values: [0, 50, 100]) { v in
-                AxisGridLine().foregroundStyle(Color.secondary.opacity(0.18))
-                AxisValueLabel { if let d = v.as(Double.self) { Text("\(Int(d))\(Lang.percent)").font(.caption2) } }
-            }
+            AxisMarks(position: .leading, values: [0, 50, 100]) { _ in AxisGridLine().foregroundStyle(EmberTokens.Colors.track.opacity(0.6)) }
         }
         .chartXAxis {
             AxisMarks(values: info.ticks) { _ in
-                AxisGridLine().foregroundStyle(Color.secondary.opacity(0.12))
-                // Labels that would touch are dropped; their grid lines stay.
-                AxisValueLabel(format: fmt, collisionResolution: .greedy(minimumSpacing: 8)).font(.caption2)
+                // Labels that would touch are dropped.
+                AxisValueLabel(format: fmt, collisionResolution: .greedy(minimumSpacing: 8)).font(.caption).foregroundStyle(EmberTokens.Colors.muted)
             }
             AxisMarks(values: [info.end]) { _ in
-                AxisValueLabel(anchor: .topTrailing) { Text("reset").font(.caption2.weight(.semibold)) }
+                AxisValueLabel(anchor: .topTrailing) { Text("reset").font(.caption.weight(.semibold)).foregroundStyle(EmberTokens.Colors.muted) }
             }
         }
         .frame(height: height)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("Évolution du quota restant", "Remaining quota over time"))
         .accessibilityValue(accessibilitySummary)
+    }
+
+    /// An even burn down to the reset.
+    @ChartContentBuilder private var pace: some ChartContent {
+        ForEach([(info.start, 100.0), (info.end, 0.0)], id: \.0) { p in
+            LineMark(x: .value("t", p.0), y: .value("v", p.1), series: .value("s", "pace"))
+                .foregroundStyle(EmberTokens.Colors.muted.opacity(0.7)).lineStyle(StrokeStyle(lineWidth: 1.2, dash: [4, 4]))
+        }
+    }
+
+    @ChartContentBuilder private var projection: some ChartContent {
+        if let e = projEnd {
+            ForEach([(info.now, info.remaining), e], id: \.0) { p in
+                LineMark(x: .value("t", p.0), y: .value("v", p.1), series: .value("s", "proj"))
+                    .foregroundStyle(line).lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.5, 7]))
+            }
+        }
+    }
+
+    @ChartContentBuilder private var nowPoint: some ChartContent {
+        let at = info.isStale ? info.readAt ?? info.now : info.now
+        PointMark(x: .value("t", at), y: .value("v", info.remaining)).foregroundStyle(line.opacity(0.28)).symbolSize(520)
+        PointMark(x: .value("t", at), y: .value("v", info.remaining)).foregroundStyle(.white).symbolSize(190)
+        PointMark(x: .value("t", at), y: .value("v", info.remaining)).foregroundStyle(line).symbolSize(100)
+            .annotation(position: info.elapsed > 0.8 ? .leading : .trailing, spacing: 12) {
+                Text(info.isStale ? tr("Dernier relevé", "Last reading") : tr("Maintenant", "Now")).font(.caption.weight(.semibold))
+                    .foregroundStyle(EmberTokens.Colors.ink)
+            }
+    }
+
+    @ChartContentBuilder private var hovered: some ChartContent {
+        if let h = hover.date, let s = hoverSample(h) {
+            RuleMark(x: .value("t", s.t)).foregroundStyle(EmberTokens.Colors.ink.opacity(0.35))
+                .annotation(position: .top, spacing: 4, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) { tip(s) }
+            PointMark(x: .value("t", s.t), y: .value("v", s.v)).foregroundStyle(EmberTokens.Colors.ink).symbolSize(36)
+        }
+    }
+
+    private func tip(_ s: HS) -> HoverTip {
+        HoverTip(lines: [(s.future ? tr("Prévu", "Forecast") : tr("Restant", "Left"), decimal(s.v) + Lang.percent),
+                         (tr("Attendu", "On pace"), decimal(s.pace) + Lang.percent),
+                         (tr("Écart", "Gap"), decimal(s.v - s.pace, signed: true) + " pts")],
+                 title: s.t.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Lang.locale)) + (s.future ? " · projection" : ""))
     }
 
     /// What the chart shows, in one sentence, for VoiceOver.

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The cards of the home page that can be moved or hidden. The hero and the summary stay on top.
+/// The cards of the home page that can be moved or hidden.
 enum HomeCard: String, CaseIterable, Identifiable {
     case lookout, limits, value, small, money, analyses
     var id: String { rawValue }
@@ -22,7 +22,7 @@ struct HomeLayout: Equatable {
     var order: [HomeCard]
     var hidden: Set<HomeCard>
 
-    static let standard = HomeLayout(order: [.lookout, .limits, .value, .small, .money, .analyses], hidden: [])
+    static let standard = HomeLayout(order: [.limits, .money, .lookout, .small, .value, .analyses], hidden: [])
 
     init(order: [HomeCard], hidden: Set<HomeCard>) { self.order = order; self.hidden = hidden }
 
@@ -89,8 +89,8 @@ struct HiddenCardsBar: View {
                 .foregroundStyle(.secondary)
                 + Text(hidden.map(\.title).joined(separator: ", ")).foregroundStyle(.secondary)
             Spacer()
-            Button(tr("Tout réafficher", "Show all"), action: showAll).buttonStyle(.link)
+            Button(tr("Tout réafficher", "Show all"), action: showAll).emberSoft()
         }
-        .font(.callout)
+        .font(.callout).padding(14).emberCard(radius: EmberTokens.cornerRadius)
     }
 }

@@ -33,8 +33,9 @@ struct HoverTip: View {
             }
         }
         .padding(8).frame(minWidth: 130)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+        .emberInk()
+        .background(EmberTokens.Colors.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(EmberTokens.Colors.track, lineWidth: 1))
         .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
     }
 }

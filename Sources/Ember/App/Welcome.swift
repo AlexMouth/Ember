@@ -50,7 +50,7 @@ final class WelcomeTour: ObservableObject {
 }
 
 struct WelcomeView: View {
-    static let size = CGSize(width: 640, height: 580)
+    static let size = CGSize(width: 680, height: 660)
 
     @EnvironmentObject var store: Store
     /// Closes the window; `true` also opens the dashboard.
@@ -80,11 +80,14 @@ struct WelcomeView: View {
             .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                                                removal: .move(edge: .leading).combined(with: .opacity)))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(.horizontal, 40).padding(.top, 34)
+            .padding(.horizontal, 26).padding(.top, 18)
             footer
         }
+        .emberCard()
+        .padding(.horizontal, 18).padding(.top, 34).padding(.bottom, 18)
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(AmbientBackground(strength: 0.9))
+        .emberInk()
+        .background(AmbientBackground())
         .onAppear { access.refresh() }
         // Back from System Settings, where the permission may have changed.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in access.refresh() }
@@ -98,19 +101,19 @@ struct WelcomeView: View {
                 .background { glow }
                 .accessibilityHidden(true)
             VStack(spacing: 8) {
-                Text(tr("Bienvenue dans Ember", "Welcome to Ember")).font(.largeTitle.weight(.bold))
+                Text(tr("Bienvenue dans Ember", "Welcome to Ember")).font(.ember(34))
                 Text(tr("Sache ce que tes IA de code dépensent, et ce qu'il te reste.", "Know what your coding AIs spend, and what you have left."))
                     .font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
             VStack(alignment: .leading, spacing: 12) {
                 point("flame.fill", EmberTokens.Colors.accent, tr("Une flamme dans la barre des menus", "A flame in the menu bar"),
                       tr("Un clic montre la dépense du jour et les quotas.", "One click shows today's spend and the quotas."))
-                point("rectangle.grid.2x2.fill", .indigo, tr("Un tableau de bord", "A dashboard"),
+                point("rectangle.grid.2x2.fill", Palette.codex.color, tr("Un tableau de bord", "A dashboard"),
                       tr("Les dépenses par IA, par projet et par jour.", "Spend by AI, by project and by day."))
-                point("bell.badge.fill", .pink, tr("Des alertes utiles", "Useful alerts"),
+                point("bell.badge.fill", Palette.gemini.color, tr("Des alertes utiles", "Useful alerts"),
                       tr("Quand un quota s'épuise ou qu'une journée coûte trop.", "When a quota runs out or a day costs too much."))
             }
-            .padding(18).emberCard(radius: 14)
+            .padding(18).emberCard(radius: EmberTokens.cornerRadius)
             Label(tr("Tout est calculé sur ton Mac : tes données d'usage n'en sortent pas.", "Everything is computed on your Mac: your usage data never leaves it."),
                   systemImage: "lock.shield.fill")
                 .font(.callout).foregroundStyle(.secondary)
@@ -143,11 +146,11 @@ struct WelcomeView: View {
             } else if found.isEmpty {
                 Text(tr("Aucune IA pour l'instant. Dès que tu en utilises une, elle apparaît toute seule.",
                         "No AI yet. As soon as you use one, it shows up by itself."))
-                    .foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity).emberCard(radius: 14)
+                    .foregroundStyle(.secondary).padding(16).frame(maxWidth: .infinity).emberCard(radius: EmberTokens.cornerRadius)
             } else {
                 if total > 0 {
                     VStack(spacing: 2) {
-                        Text(money(total)).font(.system(size: 38, weight: .bold, design: .rounded)).monospacedDigit().rollingNumber(money(total))
+                        Text(money(total)).font(EmberTokens.Typography.heroNumber).monospacedDigit().rollingNumber(money(total))
                         Text(tr("sur les 30 derniers jours", "over the last 30 days")).font(.callout).foregroundStyle(.secondary)
                     }
                     .accessibilityElement(children: .combine)
@@ -161,8 +164,8 @@ struct WelcomeView: View {
                 Group {
                     if found.count > 5 { ScrollView { rows }.frame(height: 210) } else { rows }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .emberCard(radius: 14)
+                .clipShape(RoundedRectangle(cornerRadius: EmberTokens.cornerRadius, style: .continuous))
+                .emberCard(radius: EmberTokens.cornerRadius)
             }
             if total > 0 {
                 Text(tr("Les montants sont le prix qu'auraient coûté ces tokens payés à l'usage, même si tu as un abonnement.",
@@ -206,7 +209,7 @@ struct WelcomeView: View {
                 toggle("power", tr("Ouvrir Ember à l'ouverture de session", "Open Ember at login"),
                        tr("Sans fenêtre, juste la flamme.", "With no window, just the flame."), $login.enabled)
             }
-            .emberCard(radius: 14)
+            .emberCard(radius: EmberTokens.cornerRadius)
         }
     }
 
@@ -238,7 +241,7 @@ struct WelcomeView: View {
                 toggle("chart.line.uptrend.xyaxis", tr("Journée inhabituelle", "Unusual day"),
                        tr("Quand tu dépenses 3 fois plus que d'habitude.", "When you spend 3 times more than usual."), store.$unusualAlert)
             }
-            .emberCard(radius: 14)
+            .emberCard(radius: EmberTokens.cornerRadius)
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(tr("Budget par mois", "Monthly budget")).font(.body.weight(.semibold))
@@ -258,7 +261,7 @@ struct WelcomeView: View {
                         .textFieldStyle(.roundedBorder).controlSize(.large).frame(width: 86)
                 }
             }
-            .padding(14).emberCard(radius: 14)
+            .padding(14).emberCard(radius: EmberTokens.cornerRadius)
         }
     }
 
@@ -279,12 +282,12 @@ struct WelcomeView: View {
             }
             Spacer()
             if refused {
-                Button(tr("Ouvrir les réglages", "Open settings")) { Notifier.openSystemSettings() }.emberGlass()
+                Button(tr("Ouvrir les réglages", "Open settings")) { Notifier.openSystemSettings() }.emberSoft()
             } else if !allowed {
                 Button(tr("Autoriser", "Allow")) { access.ask() }.emberProminent()
             }
         }
-        .padding(14).emberCard(radius: 14)
+        .padding(14).emberCard(radius: EmberTokens.cornerRadius)
     }
 
     private func budget(_ label: String, _ value: Double) -> some View {
@@ -310,12 +313,12 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 point("cursorarrow.click", EmberTokens.Colors.accent, tr("Clique sur la flamme", "Click the flame"),
                       tr("Ta journée et tes quotas, en un coup d'œil.", "Your day and your quotas, at a glance."))
-                point("magnifyingglass", .indigo, tr("⌘K dans le tableau de bord", "⌘K in the dashboard"),
+                point("magnifyingglass", Palette.codex.color, tr("⌘K dans le tableau de bord", "⌘K in the dashboard"),
                       tr("Retrouve une conversation, un projet ou un réglage.", "Find a conversation, a project or a setting."))
-                point("questionmark.circle", .pink, tr("Un « ? » sur les cartes", "A “?” on the cards"),
+                point("questionmark.circle", Palette.gemini.color, tr("Un « ? » sur les cartes", "A “?” on the cards"),
                       tr("Explique en une phrase ce qu'elles montrent.", "Explains in one sentence what they show."))
             }
-            .padding(16).emberCard(radius: 14)
+            .padding(16).emberCard(radius: EmberTokens.cornerRadius)
         }
     }
 
@@ -346,7 +349,7 @@ struct WelcomeView: View {
         ZStack {
             HStack(spacing: 7) {
                 ForEach(Welcome.Step.allCases, id: \.self) { s in
-                    Capsule().fill(s == tour.step ? EmberTokens.Colors.accent : Color.primary.opacity(0.2))
+                    Capsule().fill(s == tour.step ? EmberTokens.Colors.accent : EmberTokens.Colors.quiet)
                         .frame(width: s == tour.step ? 18 : 7, height: 7)
                 }
             }
@@ -354,7 +357,7 @@ struct WelcomeView: View {
             .accessibilityLabel(tr("Étape \(tour.step.rawValue + 1) sur \(Welcome.Step.allCases.count)", "Step \(tour.step.rawValue + 1) of \(Welcome.Step.allCases.count)"))
             HStack {
                 if let back = Welcome.Step(rawValue: tour.step.rawValue - 1) {
-                    Button(tr("Retour", "Back")) { go(back) }.emberGlass().controlSize(.large)
+                    Button(tr("Retour", "Back")) { go(back) }.emberSoft().controlSize(.large)
                 } else {
                     Button(tr("Passer", "Skip")) { finish(open: false) }.buttonStyle(.plain).foregroundStyle(.secondary)
                 }
@@ -398,7 +401,7 @@ struct WelcomeView: View {
     private func header(_ symbol: String, _ title: String, _ text: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: symbol).font(.system(size: 28, weight: .semibold)).foregroundStyle(EmberTokens.Colors.accent).accessibilityHidden(true)
-            Text(title).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
+            Text(title).font(EmberTokens.Typography.verdict).accessibilityAddTraits(.isHeader)
             Text(text).multilineTextAlignment(.center).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

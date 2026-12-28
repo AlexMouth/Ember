@@ -46,8 +46,6 @@ import Testing
         #expect(q.map(\.title) == ["Session 5 h", "Hebdomadaire", "Hebdomadaire · Opus", "Hebdomadaire · Fable", "Hebdomadaire · abc"])
         #expect(q.map(\.windowMinutes) == [300, 10_080, 10_080, 10_080, 10_080])
         #expect(q.map(\.scope) == [nil, nil, "Opus", "Fable", "abc"])
-        #expect(primaryQuota(q)?.label == "7 j")
-        #expect(primaryQuota(Array(q.reversed().dropLast(2)) + [q[0]])?.label == "5 h")  // a model's limit is never the main one
         #expect(LiveClaude.scopeName("  Opus   4  ") == "Opus 4")
     }
 

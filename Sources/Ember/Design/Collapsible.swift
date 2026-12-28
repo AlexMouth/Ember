@@ -45,10 +45,10 @@ struct CollapsibleSection<Header: View, Content: View>: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: toggle)
             if !folded {
-                content().padding(.top, 10).transition(.opacity)
+                content().padding(.top, 14).transition(.opacity)
             }
         }
-        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, alignment: .leading)
+        .padding(EmberTokens.cardPadding).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         // While the height moves, nothing sticks out of the card.
         .clipShape(RoundedRectangle(cornerRadius: EmberTokens.cardRadius, style: .continuous))
         .emberCard()

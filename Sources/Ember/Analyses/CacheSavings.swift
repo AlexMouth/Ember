@@ -114,7 +114,7 @@ struct CacheSavingsCard: View {
 
     func fact(_ value: String, _ caption: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+            Text(value).font(.ember(24)).monospacedDigit()
             Text(caption).font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)

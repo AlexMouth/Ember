@@ -79,8 +79,8 @@ struct MonthGoalCard: View {
                 }
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(0.15))
-                        Capsule().fill(goal.onTrack ? EmberTokens.Colors.success : EmberTokens.Colors.warning).frame(width: g.size.width * min(ratio, 1))
+                        Capsule().fill(EmberTokens.Colors.track)
+                        Capsule().fill(goal.onTrack ? EmberTokens.Colors.accent : EmberTokens.Colors.hot).frame(width: g.size.width * min(ratio, 1))
                         Rectangle().fill(Color.primary.opacity(0.6)).frame(width: 2, height: 14)
                             .offset(x: g.size.width * min(mark, 1) - 1)
                     }

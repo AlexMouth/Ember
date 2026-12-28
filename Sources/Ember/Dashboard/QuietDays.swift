@@ -153,7 +153,7 @@ struct QuietDaysCard: View {
                 HStack(spacing: 4) {
                     ForEach(quiet.dots, id: \.day) { dot in
                         Circle().fill(color(dot.state)).frame(width: 9, height: 9)
-                            .overlay(Circle().strokeBorder(Color.secondary.opacity(dot.state == .future ? 0.4 : 0), lineWidth: 1))
+                            .overlay(Circle().strokeBorder(EmberTokens.Colors.muted.opacity(dot.state == .future ? 0.4 : 0), lineWidth: 1))
                             .help(shortDate(dot.day) + " — " + label(dot.state))
                     }
                 }
@@ -175,10 +175,10 @@ struct QuietDaysCard: View {
 
     func color(_ s: QuietDays.State) -> Color {
         switch s {
-        case .active: return EmberTokens.Colors.warning
-        case .quiet: return EmberTokens.Colors.success
+        case .active: return EmberTokens.Colors.accent
+        case .quiet: return Palette.cursor.color
         case .future: return .clear
-        case .unknown: return Color.secondary.opacity(0.15)
+        case .unknown: return EmberTokens.Colors.track
         }
     }
 
