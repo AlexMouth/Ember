@@ -45,6 +45,7 @@ extension EmberApp {
                     MainActor.assumeIsolated {
                         let ui = DashState()
                         @MainActor func save<V: View>(_ v: V, _ name: String, w: CGFloat, dark: Bool = true) {
+                            guard SnapshotMode.wants(name) else { return }
                             let r = ImageRenderer(content: v.environmentObject(store).frame(width: w)
                                 .emberInk().background(AmbientBackground())
                                 .environment(\.colorScheme, dark ? .dark : .light).environment(\.locale, Lang.locale))
@@ -69,6 +70,7 @@ extension EmberApp {
                         save(MenuBarView(), "popover-general-light", w: MenuBarView.width, dark: false)
                         // Native controls (switches, menus, fields) only draw in a window, kept off screen.
                         @MainActor func saveWindow<V: View>(_ v: V, _ name: String, w: CGFloat, h: CGFloat, dark: Bool = true) {
+                            guard SnapshotMode.wants(name) else { return }
                             let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: w, height: h),
                                                   styleMask: .borderless, backing: .buffered, defer: false)
                             window.isReleasedWhenClosed = false

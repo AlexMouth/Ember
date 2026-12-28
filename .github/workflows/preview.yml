@@ -1,4 +1,4 @@
-# Temporary: builds the branch and takes pictures of every screen with made-up data. Removed before the merge.
+# Temporary: builds the branch, runs the tests and takes pictures of the screens with made-up data. Removed before the merge.
 name: Preview
 on:
   push:
@@ -9,13 +9,21 @@ concurrency:
   group: preview
   cancel-in-progress: true
 jobs:
-  preview:
+  tests:
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: ./scripts/test.sh 2>&1 | grep -vE "passed after|started\.$|^\[" | tail -80; exit ${PIPESTATUS[0]}
+  pictures:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-26-intel, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+        only: ["window-", "popover-general,settings-general,settings-menuBar,settings-alerts,settings-data,settings-claude,settings-about,welcome-,search,export,filters,session-curve,update-found"]
+    runs-on: macos-26-intel
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,11 +35,6 @@ jobs:
           export CFFIXED_USER_HOME="$RUNNER_TEMP/home"
           mkdir -p "$RUNNER_TEMP/shots"
           python3 .github/preview_data.py "$CFFIXED_USER_HOME"
-          EMBER_LANG=fr perl -e 'alarm 600; exec @ARGV' "$RUNNER_TEMP/ember/Ember.app/Contents/MacOS/Ember" --snapshot "$RUNNER_TEMP/shots" || true
-          ls "$RUNNER_TEMP/shots" | wc -l
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shots-${{ matrix.os }}
-          path: ${{ runner.temp }}/shots
-      - name: Tests
-        run: ./scripts/test.sh 2>&1 | grep -vE "passed after|started\.$" | tail -80; exit ${pipestatus[1]:-${PIPESTATUS[0]}}
+          EMBER_LANG=fr perl -e 'alarm 900; exec @ARGV' "$RUNNER_TEMP/ember/Ember.app/Contents/MacOS/Ember" --snapshot "$RUNNER_TEMP/shots" --only "${{ matrix.only }}" || true
+          cd "$RUNNER_TEMP/shots"; ls -la
+          for f in *.png; do sips -Z 1500 -s format jpeg -s formatOptions 70 "$f" --out "${f%.png}.jpg" > /dev/null; echo "IMG ${f%.png} $(base64 -i "${f%.png}.jpg" | tr -d '\n')"; done

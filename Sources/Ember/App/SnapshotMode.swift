@@ -4,4 +4,8 @@ import Foundation
 /// neither downloaded nor saved.
 enum SnapshotMode {
     static let on = CommandLine.arguments.contains("--snapshot")
+    /// `--only window-,popover` draws just the pictures whose name starts with one of these.
+    static let only: [String] = CommandLine.arguments.firstIndex(of: "--only").flatMap { $0 + 1 < CommandLine.arguments.count ? CommandLine.arguments[$0 + 1] : nil }
+        .map { $0.split(separator: ",").map(String.init) } ?? []
+    static func wants(_ name: String) -> Bool { only.isEmpty || only.contains { name.hasPrefix($0) } }
 }
