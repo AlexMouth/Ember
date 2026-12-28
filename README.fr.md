@@ -149,7 +149,13 @@ Ember repère aussi les autres IA installées ou lancées sur le Mac (Copilot, C
 3. Lance Ember : la flamme apparaît dans la barre des menus.
 
 > [!NOTE]
-> Ember est signé en ad-hoc mais n'est pas notarisé par Apple. Au premier lancement, fais un clic droit sur Ember, puis **Ouvrir**, et confirme avec **Ouvrir**. Si macOS bloque toujours l'app :
+> Ember est signé en ad-hoc mais n'est pas notarisé par Apple : macOS bloque donc son premier lancement. Pour l'autoriser :
+>
+> 1. Ouvre Ember, puis ferme l'avertissement.
+> 2. Va dans *Réglages Système › Confidentialité et sécurité*, fais défiler vers le bas et clique sur **Ouvrir quand même**.
+> 3. L'avertissement revient : confirme.
+>
+> Sur macOS 14, tu peux aussi faire un clic droit sur Ember, puis **Ouvrir**. Si macOS bloque toujours l'app :
 >
 > ```bash
 > xattr -dr com.apple.quarantine /Applications/Ember.app

@@ -26,15 +26,36 @@ jobs:
       - name: Build the app
         run: ARCHS="arm64" BUILD_DIR="$RUNNER_TEMP/ember" ./scripts/build_app.sh
       - name: Check the app
+        run: ./scripts/check_app.sh "$RUNNER_TEMP/ember/Ember.app"
+      # Kept as an archive: an artifact loses the right to run a file.
+      - run: tar -czf "$RUNNER_TEMP/Ember.tar.gz" -C "$RUNNER_TEMP/ember" Ember.app
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Ember
+          path: ${{ runner.temp }}/Ember.tar.gz
+          retention-days: 1
+
+  # The same app on the oldest macOS GitHub still offers. Ember supports macOS 14, whose runners were
+  # retired in November 2026. It cannot be built there: the interface needs the macOS 26 SDK.
+  oldest-macos:
+    needs: test
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: Ember
+          path: ${{ runner.temp }}
+      - run: sw_vers
+      - run: tar -xzf "$RUNNER_TEMP/Ember.tar.gz" -C "$RUNNER_TEMP"
+      - name: Check the app
+        run: ./scripts/check_app.sh "$RUNNER_TEMP/Ember.app"
+      - name: Draw every page
         run: |
-          APP="$RUNNER_TEMP/ember/Ember.app"
-          ARCHS=" $(lipo -archs "$APP/Contents/MacOS/Ember") "
-          echo "Architectures:$ARCHS"
-          [[ "$ARCHS" == " arm64 " ]]
-          # A made-up log: its cost, 1 M input tokens at $3, is only right if the app finds its price table.
-          export CFFIXED_USER_HOME="$RUNNER_TEMP/home"
-          mkdir -p "$CFFIXED_USER_HOME/.claude/projects/demo"
-          echo '{"type":"assistant","timestamp":"2026-11-20T10:00:00Z","cwd":"/demo","sessionId":"s","requestId":"r","message":{"id":"m","model":"claude-sonnet-4-5","usage":{"input_tokens":1000000,"output_tokens":0}}}' > "$CFFIXED_USER_HOME/.claude/projects/demo/s.jsonl"
-          OUT=$("$APP/Contents/MacOS/Ember" --dump)
-          echo "$OUT"
-          [[ "$OUT" == *'cost=$3.00'* ]]
+          mkdir "$RUNNER_TEMP/pages"
+          "$RUNNER_TEMP/Ember.app/Contents/MacOS/Ember" --snapshot "$RUNNER_TEMP/pages"
+          ls "$RUNNER_TEMP/pages"
+          [[ -s "$RUNNER_TEMP/pages/overview.png" && -s "$RUNNER_TEMP/pages/settings-general.png" ]]
