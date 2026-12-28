@@ -200,14 +200,14 @@ Un modèle sans prix connu est compté **0 $** et signalé dans le popover, sous
 | Claude Haiku 5.5 | plus de 100 000 tokens envoyés | × 5 | × 5 |
 | Gemini 3.1 Pro Preview (et sa version `customtools`) | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
 | Gemini 2.5 Pro, jusqu'au 30 novembre 2026 | plus de 200 000 tokens envoyés | × 2 | × 1,5 |
-| GPT-5.4 et GPT-5.4 Pro (Codex) | plus de 272 000 tokens envoyés | × 2 | × 1,5 |
+| GPT-5.4, GPT-5.4 Pro, GPT-5.6 et GPT-6 à 6.3 (Codex) | plus de 272 000 tokens envoyés | × 2 | × 1,5 |
 | Claude Fable 5.2, Mythos 5.2, Opus 5.5 et Opus 5 | mode rapide | × 2 | × 2 |
 | Codex, tous les modèles | mode rapide (`priority`) | × 2 | × 2 |
 | Claude, tous les modèles | traitement aux États-Unis seulement | × 1,1 | × 1,1 |
 
 Claude compte aussi chaque recherche web 0,01 $, en plus des tokens. Les majorations se cumulent : une requête Opus 5.5 rapide traitée aux États-Unis coûte 2 × 1,1 = 2,2 fois le prix habituel.
 
-Les tokens envoyés comprennent le cache, et toute la requête passe au prix majoré. Quand Claude répond en plusieurs étapes internes (`iterations`), chaque étape est jugée seule : seules celles qui dépassent le seuil sont majorées. Ces règles ont été relevées sur les pages d'Anthropic, d'OpenAI et de Google le 2 décembre 2026. Elles sont dans `Sources/Ember/Resources/price-rules.json`, avec les modèles facturés au prix d'un autre. Une copie vient avec l'app, et Ember télécharge la version publiée sur GitHub en même temps que les prix de models.dev : un nouveau modèle ou un changement de règle ne demande pas de mise à jour d'Ember. Le fichier téléchargé n'est gardé que s'il est signé avec la clé des mises à jour, valide et plus récent (champ `updated`) que celui utilisé ; sinon Ember garde ses règles. Elles ne s'appliquent ni à tes prix personnalisés, ni aux prix intégrés ou de même famille (≈). Quelques limites :
+Les tokens envoyés comprennent le cache, et toute la requête passe au prix majoré. Quand Claude répond en plusieurs étapes internes (`iterations`), chaque étape est jugée seule : seules celles qui dépassent le seuil sont majorées. Ces règles ont été relevées sur les pages d'Anthropic, d'OpenAI et de Google le 2 décembre 2026, puis de nouveau pour OpenAI le 28 décembre. Elles sont dans `Sources/Ember/Resources/price-rules.json`, avec les modèles facturés au prix d'un autre. Une copie vient avec l'app, et Ember télécharge la version publiée sur GitHub en même temps que les prix de models.dev : un nouveau modèle ou un changement de règle ne demande pas de mise à jour d'Ember. Le fichier téléchargé n'est gardé que s'il est signé avec la clé des mises à jour, valide et plus récent (champ `updated`) que celui utilisé ; sinon Ember garde ses règles. Elles ne s'appliquent ni à tes prix personnalisés, ni aux prix intégrés ou de même famille (≈). Quelques limites :
 
 - Codex : la taille d'une requête n'est connue que si une seule requête a eu lieu depuis le total précédent dans le journal. Sinon, la majoration des requêtes longues n'est pas appliquée ;
 - l'usage estimé garde le prix habituel, comme celui des journaux supprimés avant cette version d'Ember ;
