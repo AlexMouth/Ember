@@ -368,3 +368,7 @@ One folder per subject. [ARCHITECTURE.md](ARCHITECTURE.md) says how they work to
 Model prices provided by [models.dev](https://models.dev).
 
 Ember is an independent project, not affiliated with Anthropic, OpenAI, Google, Amazon or Anysphere. Agent names belong to their respective owners.
+
+## License
+
+Ember is released under the [MIT license](LICENSE).

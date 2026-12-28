@@ -368,3 +368,7 @@ Un dossier par sujet. [ARCHITECTURE.md](ARCHITECTURE.md) (en anglais) explique c
 Prix des modèles fournis par [models.dev](https://models.dev).
 
 Ember est un projet indépendant, sans lien avec Anthropic, OpenAI, Google, Amazon ou Anysphere. Les noms des agents appartiennent à leurs propriétaires respectifs.
+
+## Licence
+
+Ember est publié sous [licence MIT](LICENSE).
